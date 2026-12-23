@@ -31,7 +31,11 @@ removed, other workflows with access to repository secrets can still reference t
 4. The first job checks the tag and revision against `main`, reruns [the checks](../scripts/check.sh)
    and builds an unsigned APK. Review that run before approving the environment deployment.
 5. The signing job receives only the unsigned artifact and signs it with Android
-   [apksigner](https://developer.android.com/tools/apksigner). Only the publisher can write
+   [apksigner](https://developer.android.com/tools/apksigner). Before uploading the signed
+   APK it checks the public SHA-256 certificate fingerprint against releases v1.0.2
+   and v1.1.0. A mismatch stops publication. Restore the original signing key
+   and investigate any difference before changing the expected fingerprint.
+   Only the publisher can write
    releases. It checks that the tag object still matches the reviewed one.
 
 If verification fails, stop and inspect the failing job. Never repoint a published tag.
