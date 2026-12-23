@@ -9,8 +9,7 @@ De server bewaakt de grenzen van de Hoofdmap en de toegang tot de Foto’s. Een 
 verandert nooit vanzelf een bestand. Voor schrijven blijven de afspraken over
 [bestandsmetadata](0019-bestandsmetadata-als-bron-van-waarheid.md) gelden.
 
-Het [implementatieplan](../design/mcp-server.md) begint met een lokaal proces dat alleen kan
-lezen. De eerste proef moet met twee onafhankelijke MCP-clients werken. Zo kunnen we de
+De [lokale server](../design/mcp-server.md) begint met alleen leesrechten. De eerste proef moet met twee onafhankelijke MCP-clients werken. Zo kunnen we de
 agent en het model wisselen zonder de fotofuncties opnieuw te bouwen. Een client die
 uitsluitend externe servers kan bereiken, vraagt later een extra transport en toegangsbeheer.
 

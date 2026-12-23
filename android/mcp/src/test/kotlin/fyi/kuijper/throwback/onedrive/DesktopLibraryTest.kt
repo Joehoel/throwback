@@ -134,9 +134,14 @@ class DesktopLibraryTest {
 
     @Test fun replacementUsesAnEtagSessionAndASingleUnauthenticatedPut() = runBlocking {
         val bytes = "edit".encodeToByteArray()
-        denied { library().replace(ref, bytes) }
+        assertNull(library().editor)
         assertTrue(requests.isEmpty())
-        val updated = library(write = true).replace(ref, bytes)
+        var recorded = false
+        val updated = checkNotNull(library(write = true).editor).replace(ref, bytes) {
+            assertTrue(requests.none { it.method == "PUT" })
+            recorded = true
+        }
+        assertTrue(recorded)
         assertEquals(ref.copy(version = "v2"), updated)
         assertEquals("v1", requests.single { it.method == "POST" }.header("If-Match"))
         val put = requests.single { it.method == "PUT" }
@@ -147,7 +152,7 @@ class DesktopLibraryTest {
     @Test fun lostUploadReplyNeverReplaysTheWrite() = runBlocking {
         onRequest = { if (it.method == "PUT") throw IOException("Lost final response") }
         try {
-            library(write = true).replace(ref, "edit".encodeToByteArray())
+            checkNotNull(library(write = true).editor).replace(ref, "edit".encodeToByteArray()) {}
             fail("A lost upload response must be verified before proceeding")
         } catch (_: IOException) {
             assertEquals(1, requests.count { it.method == "PUT" })
@@ -159,11 +164,11 @@ class DesktopLibraryTest {
         val source = library(write = true)
         val bytes = "edit".encodeToByteArray()
         createStatus = 412
-        denied { source.replace(ref, bytes) }
+        denied { checkNotNull(source.editor).replace(ref, bytes) { fail("No upload should be journalled") } }
         assertEquals(1, requests.count { it.method == "POST" })
         createStatus = 200
         onRequest = { if (it.method == "POST") albumParent = "foreign" }
-        denied { source.replace(ref, bytes) }
+        denied { checkNotNull(source.editor).replace(ref, bytes) { fail("No upload should be journalled") } }
         assertEquals(2, requests.count { it.method == "POST" })
         assertTrue(requests.none { it.method == "PUT" })
     }

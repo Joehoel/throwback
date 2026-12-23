@@ -4,6 +4,7 @@ import fyi.kuijper.throwback.library.ExifCaption
 import fyi.kuijper.throwback.db.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.db.withMetadata
+import fyi.kuijper.throwback.db.merge
 import fyi.kuijper.throwback.engine.FakePhotoDao
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -15,6 +16,15 @@ import java.nio.ByteOrder
 class CaptureDateTest {
     private val scan = PhotoRow("p", "scan.jpg", "Texel", null, null, null, "1998/Texel",
         rootId = "album", version = "1", folderYear = 1998)
+
+    @Test fun replacingTheOriginalCanClearGpsAndItsDerivedLabel() {
+        val located = scan.copy(lat = 53.0, lon = 4.8, place = "Texel")
+        assertEquals(located, scan.merge(located))
+        val replaced = scan.copy(version = "2").merge(located)
+        assertNull(replaced.lat)
+        assertNull(replaced.lon)
+        assertNull(replaced.place)
+    }
 
     /** Real APP1 with IFD0 pointing to an EXIF subdirectory containing DateTimeOriginal. */
     private fun jpeg(value: String, tag: Int = 0x9003): ByteArray {

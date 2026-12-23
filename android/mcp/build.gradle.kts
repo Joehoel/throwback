@@ -21,6 +21,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.metadata.extractor)
+    implementation(libs.xmpcore)
     implementation(libs.mcp.server)
     runtimeOnly(libs.slf4j.nop)
     testImplementation(libs.junit)

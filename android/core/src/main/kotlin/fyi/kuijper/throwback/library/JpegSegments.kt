@@ -25,6 +25,14 @@ object JpegSegments {
     private const val TEM = 0x01   // standalone marker, no length
     private const val SOS_MARKER_LEN = 2
 
+    /** When the whole file fits in the header budget, reject an obviously truncated scan. */
+    fun hasImageEnd(bytes: ByteArray): Boolean {
+        val scan = headerEnd(bytes) ?: return false
+        if (scan > bytes.size || u8(bytes, scan - 1) != SOS) return false
+        // Search backwards since some cameras append data beyond the EOI marker.
+        return (bytes.lastIndex downTo scan + 1).any { u8(bytes, it) == EOI && u8(bytes, it - 1) == 255 }
+    }
+
     /**
      * Number of leading bytes that cover every JPEG header segment up to (and including) the SOS
      * marker — i.e. the smallest slice the parser can read without hitting a truncated segment.

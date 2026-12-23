@@ -20,6 +20,7 @@ internal suspend fun LibrarySource.original(ref: PhotoRef): Pair<PhotoDetails, B
 
 /** Decode from memory at reduced resolution. Only new RGB pixels reach the encoder. */
 internal fun preview(bytes: ByteArray): ByteArray {
+    require(JpegSegments.hasImageEnd(bytes))
     val orientation = ExifCaption.read(bytes)?.takeIf { it.complete }?.let { it.orientation ?: 1 }
         ?: error("Unknown orientation")
     val reader = ImageIO.getImageReadersByFormatName("jpeg").next()

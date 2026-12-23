@@ -68,6 +68,15 @@ class ServerTest {
             assertEquals(JsonNull, page["cursor"])
             val ref = """"photoRef":${photos.first().jsonObject["photoRef"]}"""
             assertEquals(photos.first(), call("get_photo", ref))
+            call("prepare_changes", """$ref,"rotate":91""", "invalid_input")
+            call("prepare_changes", """$ref,"latitude":5""", "invalid_input")
+            call("prepare_changes", """$ref,"latitude":90,"longitude":181""", "invalid_input")
+            call("prepare_changes", """$ref,"date":"2020-05-04"""", "invalid_input")
+            val prepared = call("prepare_changes", """$ref,"description":"Zee","rotate":90""")
+            val proposal = """"proposalRef":${prepared["proposalRef"]}"""
+            call("apply_changes", """$proposal,"approved":true""", "invalid_input")
+            call("apply_changes", proposal, "read_only")
+            call("apply_changes", proposal, "expired_proposal")
             source.images = false
             val before = source.reads
             call("get_preview", ref, "images_disabled")

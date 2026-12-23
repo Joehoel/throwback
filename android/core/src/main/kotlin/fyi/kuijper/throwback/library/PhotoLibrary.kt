@@ -66,7 +66,9 @@ class PhotoLibrary(val source: LibrarySource) {
 
     private suspend fun describe(details: PhotoDetails): Photo {
         val embedded = if (details.jpeg && details.size > 0) {
-            ExifCaption.read(source.read(details.ref, 1024 * 1024))
+            val bytes = source.read(details.ref, 1024 * 1024)
+            if (bytes.size.toLong() == details.size && !JpegSegments.hasImageEnd(bytes)) null
+            else ExifCaption.read(bytes)
         } else null
         return Photo(details, embedded)
     }

@@ -41,6 +41,10 @@ internal class Operation(
             when (rule.getValue("type").jsonPrimitive.content) {
                 "string" -> if (!value.isString || value.content.isBlank() || value.content.length > 2048) invalid()
                 "boolean" -> if (value.isString || value.booleanOrNull == null) invalid()
+                "number" -> {
+                    val n = value.doubleOrNull ?: invalid()
+                    if (value.isString || n !in rule.getValue("minimum").jsonPrimitive.double..rule.getValue("maximum").jsonPrimitive.double) invalid()
+                }
                 "integer" -> {
                     val n = value.intOrNull ?: invalid()
                     if (value.isString || n !in rule.getValue("minimum").jsonPrimitive.int..rule.getValue("maximum").jsonPrimitive.int) invalid()
@@ -65,6 +69,12 @@ private val photoOutput = output(
         choice(Presence.entries.map { it.name.lowercase() })
     })).jsonObject, "jpeg" to flag,
 )
+private val changeFields = Json.encodeToJsonElement(output(
+    "description" to nullableText, "orientation" to integer(1, 8),
+    "location" to choice(Presence.entries.map { it.name.lowercase() }),
+)).jsonObject
+private fun coordinate(max: Int) = field("number") { put("minimum", -max); put("maximum", max) }
+
 private const val paging = " Repeat the same filters with cursor, even after an empty page, until cursor is null."
 internal val operations = listOf(
     Operation("list_sources", "Check the configured library and local permissions.",
@@ -88,4 +98,17 @@ internal val operations = listOf(
             "resolved" to flag)), schema(pagination + mapOf("reason" to choice(reasons), "resolved" to flag), emptyList())),
     Operation("resolve_mark", "Close a reviewed mark on request. The photo stays unchanged.",
         output("resolved" to flag), output("markRef" to string), false),
+    Operation("prepare_changes", "Propose exact JPEG edits without uploading. Omit unchanged fields. Use clearDescription or clearLocation to erase. Supply both coordinates, or rotate clockwise by 90, 180 or 270 degrees. Supersedes earlier proposals for this photo in this session.",
+        output("proposalRef" to string, "before" to changeFields, "after" to changeFields, "locationChanged" to flag,
+            "providerDescription" to nullableText, "writable" to flag),
+        schema(mapOf("photoRef" to string, "description" to string, "clearDescription" to flag,
+            "latitude" to coordinate(90), "longitude" to coordinate(180), "clearLocation" to flag,
+            "rotate" to field("integer") {
+                put("minimum", 90); put("maximum", 270)
+                putJsonArray("enum") { add(90); add(180); add(270) }
+            }), listOf("photoRef")), false),
+    Operation("apply_changes", "Only on request. Ask for local, single-use approval of a prepared JPEG change and verify the upload. Never retry. After interruption find a fresh photoRef and call verify_change.",
+        output("photoRef" to string, "verified" to flag), output("proposalRef" to string), false),
+    Operation("verify_change", "Check an interrupted write against the current photoRef. Never uploads. A conflict keeps further edits blocked.",
+        output("status" to choice(listOf("verified", "unchanged", "conflict", "no_pending_change"))), photoInput, false),
 )

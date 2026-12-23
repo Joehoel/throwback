@@ -21,10 +21,10 @@ import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     try {
-        when (args.singleOrNull() ?: if (args.isEmpty()) "serve" else "") {
-            "configure" -> DesktopDrive.configure()
-            "disconnect" -> DesktopDrive.disconnect()
-            "serve" -> stdio() {
+        when (args.toList()) {
+            listOf("configure") -> DesktopDrive.configure()
+            listOf("disconnect") -> DesktopDrive.disconnect()
+            emptyList<String>(), listOf("serve") -> stdio {
                 Session(DesktopDrive.open(), Path.of(System.getProperty("user.home"), ".throwback-mcp"))
             }
             else -> {

@@ -4,6 +4,7 @@ import fyi.kuijper.throwback.library.Entry
 import fyi.kuijper.throwback.library.LibrarySource
 import fyi.kuijper.throwback.library.Page
 import fyi.kuijper.throwback.library.PhotoDetails
+import fyi.kuijper.throwback.library.PhotoEditor
 import fyi.kuijper.throwback.library.PhotoId
 import fyi.kuijper.throwback.library.PhotoRef
 import fyi.kuijper.throwback.library.SourceId
@@ -56,7 +57,7 @@ internal class DesktopLibrary(
     override val id: SourceId,
     override val root: String,
     override val images: Boolean,
-    override val writable: Boolean,
+    writable: Boolean,
     private val active: () -> Unit,
     private val token: suspend () -> String,
     private val http: OkHttpClient = oneDriveHttp,
@@ -131,12 +132,14 @@ internal class DesktopLibrary(
         return bytes
     }
 
-    override suspend fun replace(ref: PhotoRef, bytes: ByteArray): PhotoRef {
-        check(writable)
+    override val editor = if (!writable) null else PhotoEditor { ref, bytes, beforeUpload ->
         require(bytes.size in 1..MAX_BYTES)
         check(GraphSchema.mimeType(checked(ref)).equals("image/jpeg", ignoreCase = true))
-        val updated = upload(http, accessToken(), ref, bytes) { verify(ref) }
+        val updated = upload(http, accessToken(), ref, bytes) {
+            verify(ref)
+            beforeUpload()
+        }
         verify(updated)
-        return updated
+        updated
     }
 }

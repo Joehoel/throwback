@@ -30,11 +30,15 @@ interface LibrarySource {
     val id: SourceId
     val root: String
     val images: Boolean
-    val writable: Boolean get() = false
+    val editor: PhotoEditor? get() = null
     suspend fun verifyFolder(folder: String)
     suspend fun list(folder: String, cursor: String?): Page
     suspend fun inspect(item: String): PhotoDetails
     suspend fun read(ref: PhotoRef, limit: Int): ByteArray
     suspend fun verify(ref: PhotoRef)
-    suspend fun replace(ref: PhotoRef, bytes: ByteArray): PhotoRef = error("Read only")
+}
+
+/** Call beforeUpload once, after preconditions succeed and before transmitting any bytes. */
+fun interface PhotoEditor {
+    suspend fun replace(ref: PhotoRef, bytes: ByteArray, beforeUpload: () -> Unit): PhotoRef
 }

@@ -7,7 +7,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
 
-/** Caller journals before entering. A failed PUT is never retried, even when the response was lost. */
+/** The callback rechecks access and journals immediately before PUT. A failed PUT is never retried, even when the response was lost. */
 internal suspend fun upload(
     http: OkHttpClient, token: String, ref: PhotoRef, bytes: ByteArray, recheck: suspend () -> Unit,
 ): PhotoRef {

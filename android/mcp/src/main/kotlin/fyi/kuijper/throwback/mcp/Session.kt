@@ -1,6 +1,8 @@
 package fyi.kuijper.throwback.mcp
 
 import fyi.kuijper.throwback.library.*
+import fyi.kuijper.throwback.jpeg.Coordinates
+import fyi.kuijper.throwback.jpeg.Edits
 import fyi.kuijper.throwback.tv.Throwback
 import kotlinx.serialization.json.*
 import java.nio.file.Path
@@ -23,6 +25,7 @@ internal data class Answer(val data: JsonObject, val image: ByteArray? = null)
 internal class Session(private val source: LibrarySource, directory: Path) {
     private val library = PhotoLibrary(source)
     private val reviews = Reviews(source, directory)
+    private val changes = Changes(source, directory)
     private val cursors = References<Cursor>(64)
     private val events = References<Entry>(512)
     private val photos = References<PhotoRef>(1024)
@@ -67,7 +70,7 @@ internal class Session(private val source: LibrarySource, directory: Path) {
                         addJsonObject {
                             put("provider", source.id.provider)
                             put("images", source.images)
-                            put("writable", source.writable)
+                            put("writable", source.editor != null)
                         }
                     }
                 }
@@ -139,6 +142,30 @@ internal class Session(private val source: LibrarySource, directory: Path) {
                 val (mark, ref) = marks[required("markRef")]
                 reviews.resolve(mark, ref)
                 buildJsonObject { put("resolved", true) }
+            }
+            "prepare_changes" -> {
+                val latitude = text("latitude")?.toDouble()
+                val longitude = text("longitude")?.toDouble()
+                if ((latitude == null) != (longitude == null)) throw ToolError("invalid_input")
+                val edits = Edits(
+                    description = text("description"),
+                    location = if (latitude != null && longitude != null) Coordinates(latitude, longitude) else null,
+                    rotate = text("rotate")?.toInt(),
+                    clearDescription = text("clearDescription") == "true",
+                    clearLocation = text("clearLocation") == "true",
+                )
+                changes.prepare(photos[required("photoRef")], edits)
+            }
+            "apply_changes" -> {
+                val updated = changes.apply(required("proposalRef"))
+                buildJsonObject {
+                    put("photoRef", photos.add(updated))
+                    put("verified", true)
+                }
+            }
+            "verify_change" -> {
+                val status = changes.verify(photos[required("photoRef")])
+                buildJsonObject { put("status", status) }
             }
             else -> throw ToolError("unknown_tool")
         }
