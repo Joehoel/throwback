@@ -1,6 +1,7 @@
 # Research: AI-modellen voor locatiebepaling uit foto's
 
-Status: **onderzoek afgerond** · Datum: 2026-06-06
+Historische vergelijking van 6 juni 2026. De prijzen en aanbevelingen gelden voor die proef.
+Bij [fotobeheer via MCP](../design/mcp-server.md) kiest de Curator zelf de agent en het model.
 
 ## Aanleiding
 
@@ -87,15 +88,15 @@ for name, (tin, tout) in scenarios.items():
     print(f"{name:<12} ${total:,.2f}")
 ```
 
-## Aanbeveling voor Throwback
+## Aanbeveling uit juni 2026
 
 1. **Pilot** op een sample van ~100 foto's zonder GPS met **Gemini 2.5 Flash**, thinking uit,
    gestructureerde output (land + plaats + lat/long + confidence). Meet echte tokencounts.
 2. Bij voldoende kwaliteit: hele backlog via Flash, budget **~$20–25**.
 3. **Confidence-drempel** hanteren: alleen suggesties tonen/opslaan boven een zekerheidsgrens; lage
    confidence = niet invullen (model raadt liever fout dan niets).
-4. Locatie blijft een *suggestie ter verificatie*, niet automatisch geschreven als waarheid. Sluit
-   aan op [ADR 0008](../adr/0008-locatie-via-exif-gps-re-upload.md).
+4. Laat de Curator een voorgestelde Locatie controleren voordat de coördinaten in het bestand
+   terechtkomen. Zie de [afspraken over bestandsmetadata](../adr/0019-bestandsmetadata-als-bron-van-waarheid.md).
 
 ## Bronnen
 

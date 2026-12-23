@@ -1,8 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "include": ["src/client/generated/**/*.ts"],
-  "exclude": ["node_modules", "tools/oxlint/anti-slop"],
-  "compilerOptions": {
-    "exactOptionalPropertyTypes": false
-  }
-}

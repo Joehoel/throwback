@@ -1,92 +1,90 @@
 # Throwback
 
-Een Android TV-app die de familiefotobibliotheek uit OneDrive als schermvullende slideshow op de TV toont, met titel en jaar in beeld. Gebruikt tijdens de zondagse borrel.
+De familie bekijkt Foto’s uit OneDrive via de Fotoshow op Android TV. Voor het beheer van
+diezelfde Bibliotheek is een [MCP-server](design/mcp-server.md) gepland. De TV-app werkt
+onafhankelijk van de server.
 
-## Language
+## Indeling van de fotobibliotheek
 
-**Bibliotheek**:
-De volledige verzameling familiefoto's, opgeslagen als mappenboom in OneDrive (jaar → maand → gebeurtenis). De bron van waarheid voor de app. De Hoofdmap wordt niet hardcoded maar in de app zelf gekozen na het koppelen van het OneDrive-account; de app toont en bewerkt uitsluitend die tak.
-_Avoid_: Album, collectie
+### Bibliotheek
 
-**Curator**:
-De ene persoon die de **Beheer-webapp** mag gebruiken en de **Bibliotheek** beheert, op één of meer eigen apparaten. De Curator claimt een installatie één keer met een Microsoft-account; daarna volgt autorisatie de stabiele provideridentiteit van dat account, nooit een e-mailadres. Een ander Microsoft-account koppelen is een administratieve reset, geen gewone login.
-_Avoid_: Gebruiker, beheerder, e-mailadres als identiteit
+De verzameling familiefoto’s in OneDrive. De mappenboom volgt doorgaans jaar, maand en
+Gebeurtenis.
 
-**Foto**:
-Eén afbeeldingsbestand in de **Bibliotheek**. Hernoemen of verplaatsen maakt er geen andere Foto van; een kopie of een verwijderd en opnieuw toegevoegd bestand is wél een nieuwe Foto, ook als naam, pad of beeldinhoud gelijk is. Reviewhistorie volgt daarom de bestandsidentiteit, niet het pad of een inhoudshash.
-_Avoid_: Pad of inhoudshash als identiteit
+### Hoofdmap
 
-**Gebeurtenis**:
-Een map op het diepste niveau (onder jaar/maand) die één voorval bevat; de mapnaam dient als titel.
-_Avoid_: Event, album, map
+De gekozen map die de Bibliotheek begrenst. De Fotoshow en de MCP-server krijgen ieder
+een eigen configuratie. Geen van beide mag buiten de gekozen tak Foto’s ophalen.
 
-**Beschrijving**:
-De per-foto tekst die de vader vastlegt in de **metadata van het bestand** (canoniek **XMP `dc:description`**, UTF-8) — zelf getypt óf een AI-suggestie die hij goedkeurt (zie de **Beheer-webapp**). Blijft "zijn" tekst: niets landt zonder goedkeuring. Optioneel — niet elke foto heeft er een. Dezelfde tekst wordt gespiegeld naar XMP `dc:title` en de accent-veilige Windows-tags `XPTitle` en `XPSubject`; het onbetrouwbare EXIF `ImageDescription` is geen geldige mirror.
-_Avoid_: Caption, bijschrift
+### Gebeurtenis
 
-**Suggestie**:
-Een tijdelijk, door AI gegenereerd voorstel voor de Beschrijving of Locatie van één **Foto**. Een Suggestie mag een leeg, onaangeraakt veld zichtbaar voorinvullen, maar blijft herkenbaar als AI-voorstel en wordt nooit vanzelf een **Concept**, **Beschrijving** of **Locatie**. Alleen bewerken of expliciet goedkeuren maakt de voorgestelde waarde tot menselijke intentie.
-_Avoid_: Concept, goedgekeurde metadata
+De map voor één voorval. De mapnaam levert de titel voor de Fotoshow.
 
-**Concept**:
-De duurzaam bewaarde, maar nog niet goedgekeurde bewerking van Beschrijving, Locatie en Oriëntatie voor één **Foto**. Ontstaat pas door een handeling van de curator; een onaangeraakte AI-suggestie is dus geen Concept. Een Concept mag tussen apparaten worden hervat, maar wordt nooit naar de **Bibliotheek** geschreven zonder expliciete goedkeuring.
-_Avoid_: Suggestie, opgeslagen metadata
+### Foto
 
-**Generatieopdracht**:
-De begrensde opdracht om voor één versie van een **Foto** een nieuwe **Suggestie** te vragen. De opdracht kan slagen, niets bruikbaars opleveren, mislukken of worden geannuleerd zonder een bestaande Suggestie, een Concept of goedgekeurde metadata te veranderen.
-_Avoid_: Suggestie, Goedkeuringsopdracht
+Eén afbeeldingsbestand in de Bibliotheek. De combinatie van drive-id en item-id bepaalt
+de identiteit. Hernoemen en verplaatsen binnen de drive behouden die identiteit. Een
+kopie is een andere Foto.
 
-**Goedkeuringsopdracht**:
-De duurzame, onveranderlijke opdracht die ontstaat wanneer de curator de volledige zichtbare metadata-intentie voor één **Foto** expliciet goedkeurt. Zij bevat de volledige doelstaat van Beschrijving, Locatie en Oriëntatie; een ontbrekende Beschrijving of Locatie betekent verwijderen, niet ongewijzigd laten. De opdracht bewaakt de technische schrijfvoortgang; pas een geverifieerd geslaagde opdracht maakt de Foto afgehandeld.
-_Avoid_: Concept, reviewstatus
+## Bestandsmetadata
 
-**Locatie**:
-De geografische plek waar een **Foto** is gemaakt, als latitude en longitude. Bron van waarheid is de **EXIF GPS-IFD** in het bestand; hoogte behoort niet tot de door de Curator beheerde Locatie. De **Fotoshow** leest Locatie voorlopig via het afgeleide Graph `location`-facet (`PhotoParser`, `item.location`). Optioneel — niet elke foto heeft een Locatie (~34% wél; zie `docs/research/gps-coverage.md`). Wordt toegekend op **Gebeurtenis**-niveau (één punt voor de hele map als default), met afwijking per **Foto** mogelijk.
-_Avoid_: GPS, geotag, plaats
+De [afspraken over de bestandsindeling](adr/0019-bestandsmetadata-als-bron-van-waarheid.md)
+gelden voor de Fotoshow en het geplande fotobeheer.
 
-**Oriëntatie**:
-De lossless weergavetransformatie van een **Foto**, uitgedrukt als één van de acht EXIF-Orientation-waarden. Een ontbrekende waarde betekent rechtop. De Curator draait de weergave linksom of rechtsom; de oorspronkelijke beeldpixels veranderen niet en een bestaande spiegeling blijft behouden.
-_Avoid_: Pixels draaien, afbeelding opnieuw coderen
+### Beschrijving
 
-**Fotoshow**:
-De schermvullende slideshow op de TV met onderschrift in beeld. Primair een gewone app die je handmatig opent; daarnaast óók als screensaver (DreamService) aangeboden, selecteerbaar waar het kastje dat toelaat. Zie ADR-0003.
-_Avoid_: Screensaver, diashow
+De optionele tekst bij één Foto. In het bestand is XMP `dc:description` leidend.
 
-**Onderschrift**:
-Het tekstblok over de foto. Twee delen: een **Kop** (altijd) en een **Beschrijving** (optioneel).
-_Avoid_: Titel (te dubbelzinnig — gebruik Kop)
+### Locatie
 
-**Kop**:
-De eerste regel van het onderschrift: gebeurtenis-naam + jaar (bijv. "Bruiloft Anne & Tom · 2019"). Altijd aanwezig. Het jaar komt uit de **jaar-map**, niet uit de EXIF-opnamedatum (die is onbetrouwbaar bij ingescande foto's). EXIF alleen als terugval.
+De optionele breedte- en lengtegraad van de opname, vastgelegd in EXIF GPS. De Fotoshow
+leest het afgeleide veld van OneDrive. Zie het [onderzoek naar GPS-dekking](research/gps-coverage.md).
 
-**Hoofdmap**:
-De map binnen de **Bibliotheek** die de Curator na het koppelen kiest als startpunt; de app toont en bewerkt uitsluitend díe tak. Eén tegelijk; een andere Hoofdmap kiezen is een expliciete reset van de gekoppelde Bibliotheek.
-_Avoid_: Root, startmap
+### Oriëntatie
 
-**Hervatpunt**:
-De laatst geopende of na een beslissing eerstvolgende **Foto**, samen met het actieve reviewfilter. De **Beheer-webapp** bewaart per **Bibliotheek** één Hervatpunt om een sessie op een ander apparaat voort te zetten. Het is navigatiestaat, geen lock of reviewuitkomst.
-_Avoid_: Lock, claim
+De EXIF-waarde die aangeeft hoe de Foto bij weergave gedraaid of gespiegeld wordt.
 
-**Herstelvereiste**:
-De veiligheidsblokkade op een **Foto** wanneer een schrijfopdracht mogelijk bytes heeft gewijzigd, maar de **Beheer-webapp** niet kan bewijzen dat de volledige goedgekeurde doelstaat of de geverifieerde vorige versie aanwezig is. Alleen nieuwe byteverificatie kan de blokkade opheffen; een visuele bevestiging, conflictstatus of gewone retry volstaat niet.
-_Avoid_: Fout, conflict, handmatig afgehandeld
+## Fotobeheer via MCP
 
-**Beheer-webapp**:
-De webapp (in `web/`, TanStack Start op Cloudflare) waarmee de vader zijn **Bibliotheek** cureert: interactief door foto's lopen die nog een **Beschrijving** of **Locatie** missen, AI-suggesties goedkeuren/overslaan, en handmatig bijsturen via een kaart. Kan ook scheef-staande foto's lossless rechtzetten via **Oriëntatie**. Schrijft de volledige goedgekeurde metadata-intentie via één geverifieerde, conditionele JPEG-vervanging terug naar OneDrive. Apart van de **Fotoshow** (de TV-app), maar op dezelfde **Bibliotheek**.
-_Avoid_: Companion-app, admin-app
+### Curator
 
-## Relationships
+De persoon die de Hoofdmap kiest, bepaalt welke gegevens de AI-agent mag bekijken en
+beslist over wijzigingen.
 
-- De **Bibliotheek** ordent **Gebeurtenissen** per jaar en maand
-- Een **Gebeurtenis** bevat meerdere **Foto's**
-- Een **Foto** heeft optioneel één **Beschrijving**
-- Een **Foto** heeft optioneel één **Locatie**; de default komt van de **Gebeurtenis**
-- Een onzekere schrijfuitkomst kan een **Herstelvereiste** op een **Foto** plaatsen
-- Het **Onderschrift** van een **Foto** = **Kop** (gebeurtenis + jaar) + optioneel de **Beschrijving**
+### MCP-server
 
-## Observability
+De geplande koppeling tussen de AI-agent van de Curator en de Bibliotheek. De server
+controleert de toegang tot Foto’s en biedt afgebakende handelingen aan.
 
-De app meldt fouten en de duur van de zware operaties (`index.crawl`, `index.delta`, login, Graph-calls)
-aan **Sentry**, geïnitialiseerd in `ThrowbackApp`. Alle Sentry-aanroepen lopen via de `Telemetry`-façade.
-Privacy-bewust: géén Session Replay (privé-familiefoto's), geen PII, en SAS-tokens worden uit
-breadcrumb-URL's gestript. Zie ADR-0007.
+### Suggestie
+
+Een idee van de AI-agent voor een Beschrijving, Locatie of Oriëntatie. Een Suggestie
+blijft in het gesprek tot de Curator er iets mee wil doen.
+
+### Wijzigingsvoorstel
+
+De precieze verschillen tussen de huidige en gewenste metadata voor één versie van één
+Foto. Alleen de Curator kan die wijzigingen goedkeuren. Bij een gewijzigde bronversie
+vervalt het voorstel.
+
+## Weergave op Android TV
+
+### Fotoshow
+
+De schermvullende slideshow op de TV. De familie start de app handmatig of kiest deze
+als screensaver waar het toestel dat ondersteunt. Zie [ADR-0003](adr/0003-gewone-app-geen-screensaver.md).
+
+### Onderschrift
+
+Het tekstblok over de Foto, bestaande uit de Kop en eventueel de Beschrijving.
+
+### Kop
+
+De naam van de Gebeurtenis en het jaar, bijvoorbeeld “Bruiloft · 2019”. Het jaar komt
+bij voorkeur uit de jaarmap. De opnamedatum in EXIF is bij scans soms onbetrouwbaar
+en dient als terugval.
+
+### Foutmeldingen
+
+De TV-app meldt fouten en de duur van zware bewerkingen via `Telemetry` aan Sentry.
+[ADR-0007](adr/0007-observability-met-sentry.md) beschrijft de privacymaatregelen.

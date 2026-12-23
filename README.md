@@ -8,7 +8,16 @@ Foto's blijven in OneDrive staan (de bron van waarheid). De app indexeert een
 gekozen map lokaal via Microsoft Graph delta, cachet thumbnails en speelt ze af
 als doorlopende slideshow met onderschrift.
 
-## Bouwen & draaien
+## Fotobeheer via een AI-agent
+
+Het [plan voor de MCP-server](docs/design/mcp-server.md) staat in
+[issue #62](https://github.com/Joehoel/throwback/issues/62). De eerste versie moet een eigen
+AI-agent foto's in één gekozen OneDrive-map laten vinden en bekijken. De agent doet suggesties.
+Bestanden wijzigen komt pas later, met expliciete goedkeuring per foto.
+
+De server is nog niet gebouwd. De TV-app werkt zelfstandig.
+
+## Android TV bouwen en draaien
 
 Vereist een JDK 17+ en de Android SDK (compileSdk 36, minSdk 26).
 
@@ -38,5 +47,5 @@ export SENTRY_AUTH_TOKEN=…        # of `sentryAuthToken` in ~/.gradle/gradle.p
 ## Documentatie
 
 - [CONTEXT.md](./docs/CONTEXT.md) — de domeintaal (Bibliotheek, Gebeurtenis, Onderschrift, …)
-- [PRD.md](./docs/PRD.md) — wat de app moet doen
+- [PRD.md](./docs/PRD.md) — wat de TV-app moet doen
 - [docs/adr/](./docs/adr/) — de dragende ontwerpbeslissingen

@@ -1,13 +1,13 @@
-# Microsoft Graph delta scope for the Curation webapp
+# Microsoft Graph delta scope for OneDrive Personal
 
-Status: **research complete; production choice recorded in ADR-0024** · Date: 2026-09-12 · Issue:
-[Kies de synchronisatie- en clientstate-architectuur](https://github.com/Joehoel/throwback/issues/38)
+Research from 12 September 2026, originally recorded in
+[issue #38](https://github.com/Joehoel/throwback/issues/38).
 
 ## Finding
 
-Throwback must use the documented drive-root delta endpoint for OneDrive Personal and derive the selected
-root-folder subtree from an id-based hierarchy in D1. It must not make correctness depend on item-scoped
-delta.
+For a complete synchronized index, use the documented drive-root delta endpoint for OneDrive
+Personal and derive the selected subtree from the parent ids. The initial
+[MCP plan](../design/mcp-server.md) only needs paged reads within the chosen folder.
 
 The current Microsoft Graph v1.0 reference, updated June 6, 2026, describes `driveItem: delta` as tracking
 a DriveItem and its children, and several generated SDK snippets expose an item-id request builder. The
@@ -29,18 +29,11 @@ Graph also documents that:
 - identity and ancestry must therefore use item ids, not paths; and
 - a deleted folder is removed only after all changes have been synchronized.
 
-## Projection consequence
+## Implications for a future index
 
-D1 stores a minimal whole-drive skeleton outside the selected root folder: DriveItem id, parent id,
-node kind, and tombstone state. Names, tags, projected metadata, and other Foto details are retained only
-for the selected subtree. Moving an ancestor into the subtree triggers hydration of its known descendants;
-moving or deleting one outside recursively removes those descendants from the active Foto projection
-without deleting durable review history.
-
-Every complete delta traversal is staged. Initial enumeration and cursor recovery publish a new projection
-generation only after the final delta link. Incremental application uses per-item projection-revision CAS;
-if a newer Workflow result wins during the traversal, delta skips that stale staged row and immediately
-schedules a follow-up traversal.
+The root feed can include items outside the selected folder. Account for that wider access before
+enabling synchronization. A folder move can change the scope of every descendant. Recompute membership
+from the parent ids after the full traversal and check current ancestry before returning photo data.
 
 ## Primary source
 
