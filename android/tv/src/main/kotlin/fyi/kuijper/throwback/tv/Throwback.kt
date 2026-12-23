@@ -2,6 +2,7 @@ package fyi.kuijper.throwback.tv
 
 import fyi.kuijper.throwback.remote.Action
 import fyi.kuijper.throwback.remote.Command
+import fyi.kuijper.throwback.remote.IndexQuery
 import fyi.kuijper.throwback.remote.SettingsChange
 import fyi.kuijper.throwback.remote.TvStatus
 import java.nio.file.Path
@@ -77,12 +78,15 @@ class ThrowbackTv internal constructor(
         Status(version, link.foreground())
     }
 
-    fun control(action: Action): TvStatus = send(Command(action))
-    fun settings(change: SettingsChange): TvStatus = send(Command(Action.SETTINGS, change))
+    fun control(action: Action): TvStatus = checkNotNull(send(Command(action)).status)
+    fun settings(change: SettingsChange): TvStatus = checkNotNull(send(Command(Action.SETTINGS, change)).status)
+    fun photoIndex(query: IndexQuery) = checkNotNull(send(Command(Action.PHOTO_INDEX, index = query)).index)
 
     private fun send(command: Command) = connected { link ->
         val reply = link.exchange(command)
-        reply.status ?: when (reply.error) {
+        when (reply.error) {
+            null -> reply
+            "index_unavailable" -> fail("index_unavailable", "Connect an account and choose a folder on the TV first.")
             "show_not_ready" -> fail("show_not_ready", "Start the slideshow on the TV first.")
             "not_in_focus" -> fail("not_in_focus", "Bring Throwback to the foreground.")
             else -> fail("invalid_command", "The app did not accept this command.")

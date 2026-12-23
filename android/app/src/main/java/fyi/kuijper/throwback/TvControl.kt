@@ -42,7 +42,7 @@ internal fun Command.applyTo(player: Playback, screen: Screen, update: (Settings
 }
 
 /** An abstract Unix socket, reachable over ADB without a TCP port or exported Android component. */
-internal class TvControl(private val handle: (Command) -> Reply) {
+internal class TvControl(private val handle: suspend (Command) -> Reply) {
     private var socket: LocalServerSocket? = null
     private var listener: Job? = null
 

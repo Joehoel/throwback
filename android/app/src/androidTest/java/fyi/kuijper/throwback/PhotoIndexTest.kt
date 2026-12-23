@@ -6,6 +6,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import fyi.kuijper.throwback.db.AppDatabase
 import fyi.kuijper.throwback.db.IndexStats
 import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.db.EmbeddedMetadata
+import fyi.kuijper.throwback.remote.IndexQuery
+import fyi.kuijper.throwback.remote.IndexSummary
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,6 +22,66 @@ class PhotoIndexTest {
     val migrations = MigrationTestHelper(instrumentation, AppDatabase::class.java)
 
     @Test
+    fun migrationRetriesOnlyIncompleteRowsAndKeepsTheCheckpoint() = runBlocking {
+        val name = "windows-migration-test.db"
+        migrations.createDatabase(name, 3).use { db ->
+            db.execSQL("""INSERT INTO photo(id, name, event, path, rootId, version, year, taken, description, metadataRead)
+                VALUES ('a','a.jpg','E','/E','root','v1',1998,NULL,NULL,1),
+                       ('b','b.jpg','E','/E','root','v1',2001,'2001-02-03T04:05:06',NULL,1),
+                       ('c','c.jpg','E','/E','root','v1',2001,'2001-02-03T04:05:06','Opa',1)""")
+            db.execSQL("INSERT INTO meta VALUES ('delta_link:root', 'cursor')")
+        }
+        migrations.runMigrationsAndValidate(name, 4, true, AppDatabase.windowsMetadata).close()
+        val database = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).build()
+        try {
+            val dao = database.photoDao()
+            assertEquals("cursor", dao.deltaLinkFor("root"))
+            assertNull(dao.get("root", "a")?.year)
+            assertEquals("2001-02-03T04:05:06", dao.get("root", "b")?.taken)
+            assertEquals(true, dao.get("root", "c")?.metadataRead)
+            assertEquals(IndexSummary(3, 2, 2, 1, 1), dao.indexSummary("root"))
+            val new = EmbeddedMetadata("1999-06-05", "Oma", true, "IPTC.DateCreated", "IPTC.Caption")
+            dao.enrich(checkNotNull(dao.get("root", "a")), new)
+            val photo = dao.indexPage("root", IndexQuery("current"), "a", true).photos.single()
+            assertEquals("1999-06-05", photo.taken)
+            assertEquals("IPTC.DateCreated", photo.dateSource)
+            assertEquals("IPTC.Caption", photo.descriptionSource)
+            assertEquals(true, photo.visible)
+            assertEquals(true, dao.playlist("root").first { it.id == "a" }.hasDescription)
+        } finally {
+            database.close()
+            instrumentation.targetContext.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun readIndexByFolderWithBoundedPagesAndMissingFieldFilters() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(instrumentation.targetContext, AppDatabase::class.java).build()
+        try {
+            val dao = database.photoDao()
+            val photo = PhotoRow("a", "scan.jpg", "Texel", null, null, null, "/Texel")
+            dao.upsertAll("elsewhere", listOf(photo.copy(description = "Private")))
+            dao.upsertAll("root", listOf(photo, photo.copy(id = "b", description = "Strand"),
+                photo.copy(id = "c", taken = "2001-01-02", year = 2001, metadataRead = true)))
+            suspend fun page(filter: String, after: String = "", limit: Int = 10) =
+                dao.indexPage("root", IndexQuery(filter, after, limit), "b", false)
+            assertEquals(IndexSummary(3, 2, 1, 1, 1), page("all", limit = 0).summary)
+            assertEquals(emptyList<String>(), page("all", limit = 0).photos.map { it.id })
+            assertEquals(listOf("a", "b"), page("pending").photos.map { it.id })
+            assertEquals(listOf("a", "c"), page("missing_description").photos.map { it.id })
+            assertEquals(listOf("a", "b"), page("missing_date").photos.map { it.id })
+            assertNull(page("missing_both").photos.single().description)
+            val first = page("all", limit = 1)
+            assertEquals("a", first.nextAfter)
+            val rest = page("all", checkNotNull(first.nextAfter))
+            assertEquals(listOf("b", "c"), rest.photos.map { it.id })
+            assertNull(rest.nextAfter)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun migrateAndKeepOverlappingRootsIndependent() = runBlocking {
         val name = "migration-test.db"
         migrations.createDatabase(name, 1).use { db ->
@@ -27,6 +90,7 @@ class PhotoIndexTest {
         }
         migrations.runMigrationsAndValidate(name, 2, true, AppDatabase.scopedPhotos).close()
         migrations.runMigrationsAndValidate(name, 3, true, AppDatabase.captureDates("scope:")).close()
+        migrations.runMigrationsAndValidate(name, 4, true, AppDatabase.windowsMetadata).close()
         val database = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).build()
         try {
             val dao = database.photoDao()

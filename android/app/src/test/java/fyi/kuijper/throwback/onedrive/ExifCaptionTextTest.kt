@@ -36,23 +36,23 @@ class ExifCaptionTextTest {
     // last resort. A Windows photo carries the caption in several places at once, so when XMP is
     // present its clean value must win over a mojibake EXIF one.
     @Test fun `XMP wins over the EXIF ImageDescription`() {
-        assertEquals("Joël", pickCaption("Joël", "Joël", null, null, "JoÃ«l"))
+        assertEquals("Joël", pickCaption("Joël", "Joël", null, null, "JoÃ«l")?.value)
     }
 
     // The bug the user hit: the caption lives ONLY in a Windows XP tag (no XMP, no ImageDescription).
     // The old reader looked only at ImageDescription + XMP, so these came back empty on the TV.
     @Test fun `recovers a caption that lives only in an XP tag`() {
-        assertEquals("Wokken op vaderdag", pickCaption(null, "Wokken op vaderdag", null, null, null))
+        assertEquals("Wokken op vaderdag", pickCaption(null, "Wokken op vaderdag", null, null, null)?.value)
     }
 
     @Test fun `falls back XPTitle then XPSubject then XPComment`() {
-        assertEquals("Onderwerp", pickCaption(null, null, "Onderwerp", "Opmerking", null))
-        assertEquals("Opmerking", pickCaption(null, null, null, "Opmerking", null))
+        assertEquals("Onderwerp", pickCaption(null, null, "Onderwerp", "Opmerking", null)?.value)
+        assertEquals("Opmerking", pickCaption(null, null, null, "Opmerking", null)?.value)
     }
 
     // Nothing clean anywhere → fall through to EXIF ImageDescription rather than returning null.
     @Test fun `uses EXIF ImageDescription only as the last resort`() {
-        assertEquals("Vakantie", pickCaption(null, null, null, null, "Vakantie"))
+        assertEquals("Vakantie", pickCaption(null, null, null, null, "Vakantie")?.value)
         assertNull(pickCaption(null, null, null, null, null))
         assertNull(pickCaption("  ", "", null, "\t", null)) // all blank/control → null
     }

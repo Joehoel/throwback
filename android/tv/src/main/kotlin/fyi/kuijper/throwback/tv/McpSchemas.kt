@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.tv
 
+import fyi.kuijper.throwback.remote.IndexQuery
 import fyi.kuijper.throwback.remote.SLIDE_SECONDS
 import fyi.kuijper.throwback.remote.Screen
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
@@ -52,6 +53,43 @@ internal object McpSchemas {
         put("enum", JsonArray(playback.keys.map(::JsonPrimitive)))
     }))
     val update = schema(targetFields + settings, required = listOf("device"))
+
+    val indexQuery = schema(targetFields + mapOf(
+        "filter" to buildJsonObject {
+            put("type", "string")
+            put("enum", JsonArray(IndexQuery.FILTERS.map(::JsonPrimitive)))
+        },
+        "after" to buildJsonObject {
+            put("type", "string")
+            put("maxLength", IndexQuery.MAX_CURSOR)
+            put("description", "Use nextAfter from the previous page with the same filter.")
+        },
+        "limit" to buildJsonObject {
+            put("type", "integer")
+            put("minimum", 0)
+            put("maximum", IndexQuery.MAX_LIMIT)
+            put("description", "10 by default. Set to 0 for totals without photo details.")
+        },
+    ), required = listOf("device"))
+
+    private val photo = schema(mapOf(
+        "id" to string, "name" to string, "path" to string, "version" to nullable("string"),
+        "taken" to nullable("string"), "year" to nullable("integer"), "folderYear" to nullable("integer"),
+        "dateSource" to nullable("string"), "description" to nullable("string"),
+        "descriptionSource" to nullable("string"), "embeddedCaption" to nullable("string"),
+        "metadataRead" to boolean, "visible" to boolean, "truncated" to boolean,
+    ))
+    private val totals = schema(listOf("total", "pending", "dated", "described", "missingBoth")
+        .associateWith { type("integer") })
+    val photoIndex = schema(device + mapOf(
+        "syncing" to boolean,
+        "summary" to Json.encodeToJsonElement(totals).jsonObject,
+        "photos" to buildJsonObject {
+            put("type", "array")
+            put("items", Json.encodeToJsonElement(photo))
+        },
+        "nextAfter" to nullable("string"),
+    ))
 
     val devices = schema(mapOf("devices" to buildJsonObject {
         put("type", "array")

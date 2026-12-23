@@ -77,6 +77,37 @@ class ExifCaptionParseTest {
         </x:xmpmeta>
     """.trimIndent()
 
+    @Test fun windowsXmpDateKeepsTheDayRecordedOnTheLaptop() {
+        for (field in listOf("xmp:CreateDate", "exif:DateTimeOriginal")) {
+            val packet = """
+                <x:xmpmeta xmlns:x="adobe:ns:meta/">
+                  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                    <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+                        xmlns:exif="http://ns.adobe.com/exif/1.0/" $field="2003-05-01T00:15:00+02:00"/>
+                  </rdf:RDF>
+                </x:xmpmeta>
+            """.trimIndent()
+            assertEquals(field, "2003-05-01T00:15:00", ExifCaption.read(jpeg(xmp = packet))?.original)
+        }
+    }
+
+    @Test fun windowsCommentCanLiveOnlyInXmp() {
+        val xmp = xmpPacket("exif:UserComment", "Bij opa en oma")
+            .replace("xmlns:dc=", "xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" xmlns:dc=")
+        assertEquals("Bij opa en oma", ExifCaption.read(jpeg(xmp = xmp))?.caption)
+    }
+
+    @Test fun windowsIptcDateAndCaptionCanStandAlone() {
+        fun field(id: Int, text: String) = byteArrayOf(28, 2, id.toByte(), 0, text.length.toByte()) + text.toByteArray()
+        val iptc = field(55, "19990605") + field(120, "Op het strand")
+        val block = "Photoshop 3.0\u00008BIM".toByteArray() +
+            byteArrayOf(4, 4, 0, 0, 0, 0, 0, iptc.size.toByte()) + iptc + ByteArray(iptc.size % 2)
+        val bytes = byteArrayOf(-1, -40, -1, -19, 0, (block.size + 2).toByte()) + block + byteArrayOf(-1, -38)
+        val metadata = checkNotNull(ExifCaption.read(bytes))
+        assertEquals("1999-06-05", metadata.original)
+        assertEquals("Op het strand", metadata.caption)
+    }
+
     // The user's bug: caption lives ONLY in the Windows XPTitle (UTF-16). The old reader (and
     // androidx.exifinterface) never looked there, so it was missing on the TV. And the trema survives.
     @Test fun `recovers an XPTitle-only caption with accents`() {

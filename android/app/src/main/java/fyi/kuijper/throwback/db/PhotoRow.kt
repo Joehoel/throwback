@@ -28,10 +28,15 @@ data class PhotoRow(
     val embeddedCaption: String? = null,
     val folderYear: Int? = null,
     @ColumnInfo(defaultValue = "0") val metadataRead: Boolean = false,
+    val dateSource: String? = null,
+    val descriptionSource: String? = null,
 )
 
 /** A null date is meaningful only after reading a complete, supported header. */
-data class EmbeddedMetadata(val original: String?, val caption: String?, val complete: Boolean)
+data class EmbeddedMetadata(
+    val original: String?, val caption: String?, val complete: Boolean,
+    val dateSource: String? = null, val captionSource: String? = null,
+)
 
 fun PhotoRow.withMetadata(metadata: EmbeddedMetadata): PhotoRow {
     val date = metadata.original ?: taken
@@ -42,19 +47,28 @@ fun PhotoRow.withMetadata(metadata: EmbeddedMetadata): PhotoRow {
         description = description ?: metadata.caption,
         embeddedCaption = metadata.caption ?: embeddedCaption,
         metadataRead = known,
+        dateSource = metadata.dateSource ?: dateSource,
+        descriptionSource = if (description != null) descriptionSource else metadata.captionSource,
     )
 }
 
 internal fun PhotoRow.merge(old: PhotoRow?): PhotoRow {
     if (old == null) return this
     val same = version != null && version == old.version
-    val keepDate = same && old.metadataRead && !metadataRead
+    val keepDate = same && (old.metadataRead || old.taken != null) && !metadataRead
     val moved = (lat != null && lat != old.lat) || (lon != null && lon != old.lon)
     return copy(
         lat = lat ?: old.lat, lon = lon ?: old.lon, place = if (moved) null else old.place,
         year = if (keepDate) old.taken?.take(4)?.toIntOrNull() ?: folderYear else year,
         taken = if (keepDate) old.taken else taken,
-        metadataRead = keepDate || metadataRead,
+        metadataRead = (keepDate && old.metadataRead) || metadataRead,
+        dateSource = if (keepDate) old.dateSource else dateSource,
+        descriptionSource = when {
+            description != null -> descriptionSource
+            same && old.embeddedCaption != null -> old.descriptionSource?.takeIf { old.description == old.embeddedCaption }
+                ?: "embedded"
+            else -> null
+        },
         embeddedCaption = old.embeddedCaption.takeIf { same },
         description = description ?: old.embeddedCaption.takeIf { same },
     )

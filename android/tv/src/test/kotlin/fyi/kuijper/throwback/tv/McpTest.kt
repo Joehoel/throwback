@@ -25,13 +25,13 @@ class McpTest {
     fun catalogUsesDistinctTasksAndDescribesReadsAndSideEffects() = session {
         assertEquals(
             setOf("list_tvs", "get_tv_status", "open_throwback", "install_throwback",
-                "control_slideshow", "get_settings", "update_slideshow_settings"),
+                "control_slideshow", "get_settings", "update_slideshow_settings", "get_photo_index"),
             tools.keys,
         )
         for ((name, tool) in tools) {
             assertEquals("object", tool.getValue("outputSchema").jsonObject.getValue("type").jsonPrimitive.content)
             assertEquals(
-                name in setOf("list_tvs", "get_tv_status", "get_settings"),
+                name in setOf("list_tvs", "get_tv_status", "get_settings", "get_photo_index"),
                 tool.getValue("annotations").jsonObject.getValue("readOnlyHint").jsonPrimitive.boolean,
             )
         }
@@ -58,6 +58,28 @@ class McpTest {
             rejected(update, """{"device":"woonkamer","interval":$invalid,"shuffle":true}""", hint = "3 to 30")
         }
         assertTrue(fixture.televisions.all { it.versionReads == 0 && it.opens == 0 && it.commands.isEmpty() })
+    }
+
+    @Test(timeout = 15_000)
+    fun explicitIndexReadIsPagedAndLeavesPlaybackAlone() = session {
+        val tool = "get_photo_index"
+        rejected(tool, """{"device":"woonkamer","limit":26}""", hint = "limit")
+        rejected(tool, """{"device":"woonkamer","limit":"2"}""", hint = "limit")
+        rejected(tool, """{"device":"woonkamer","filter":"SQL"}""", hint = "filter")
+        rejected(tool, """{"device":"woonkamer","root":"other"}""", hint = "only")
+        assertTrue(lounge.commands.isEmpty())
+        val counts = call(tool, """{"device":"woonkamer","limit":0}""")
+        assertEquals(JsonPrimitive(1), counts.getValue("summary").jsonObject["total"])
+        assertTrue(counts.getValue("photos").jsonArray.isEmpty())
+        val page = call(tool, """{"device":"woonkamer","filter":"missing_description"}""")
+        val photo = page.getValue("photos").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("IPTC.DateCreated"), photo["dateSource"])
+        assertEquals(JsonNull, photo["description"])
+        assertEquals(JsonNull, page["nextAfter"])
+        val end = call(tool, """{"device":"woonkamer","after":"a"}""")
+        assertTrue(end.getValue("photos").jsonArray.isEmpty())
+        assertEquals(List(3) { Action.PHOTO_INDEX }, lounge.commands)
+        assertFalse(call("get_tv_status", target).toString().contains("scan.jpg"))
     }
 
     @Test(timeout = 15_000)

@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 class MainViewModel(app: Application, container: AppContainer) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, (app as ThrowbackApp).container)
 
+    private val db = container.db
     private val provider = container.provider
     private val source get() = provider.sources.value.singleOrNull()
     private val settings = container.settings
@@ -257,7 +258,22 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     fun closeSettings() = startShow()
 
     /** Same operations as the remote control. Never offer login, folder selection or disconnect. */
-    internal fun control(command: Command, showHint: Boolean): Reply {
+    internal suspend fun control(command: Command, showHint: Boolean): Reply {
+        command.index?.let { request ->
+            val selected = source ?: return Reply(error = "index_unavailable")
+            fun available() = provider.account.value == Account.Connected &&
+                source === selected && !selected.status.value.rootMissing
+            if (!available()) return Reply(error = "index_unavailable")
+            val visible = slideshow.state.value.frame?.photo?.takeIf { it.rootId == selected.scopeId }
+            val page = try {
+                db.indexPage(selected.scopeId, request, visible?.id, selected.status.value.syncing)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return Reply(error = "index_unavailable")
+            }
+            return if (available()) Reply(index = page) else Reply(error = "index_unavailable")
+        }
         val screen = when (state.value) {
             is UiState.Show -> if (showHint) Screen.SETUP else Screen.SHOW
             UiState.Loading -> Screen.LOADING

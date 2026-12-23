@@ -13,7 +13,9 @@ XMP en de Windows-velden wel correct leesbaar waren.
 
 - **Beschrijving** staat in XMP `dc:description` (UTF-8). Gebruik bij het lezen van oudere
   Foto’s achtereenvolgens XMP `dc:title`, Windows `XPTitle`, `XPSubject`, `XPComment` en
-  als laatste EXIF `ImageDescription` als terugval. Spiegel bij een wijziging de Beschrijving
+  daarna de [Windows-opmerkingen](https://learn.microsoft.com/en-us/windows/win32/wic/-wic-photoprop-system-comment)
+  in XMP en EXIF `UserComment`, [IPTC Caption](https://learn.microsoft.com/en-us/windows/win32/wic/-wic-photoprop-system-title)
+  en als laatste EXIF `ImageDescription`. Spiegel bij een wijziging de Beschrijving
   naar `dc:title`, `XPTitle` en `XPSubject`. Schrijf geen nieuwe tekst in `ImageDescription`.
 - **Locatie** is de breedte- en lengtegraad in het EXIF GPS-blok.
 - **Oriëntatie** volgt de acht EXIF-waarden. Een ontbrekende waarde betekent rechtop.
