@@ -3,6 +3,7 @@ package fyi.kuijper.throwback
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.os.Process
+import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import fyi.kuijper.throwback.engine.Playback
@@ -80,8 +81,16 @@ internal class TvControl(private val handle: (Command) -> Reply) {
         listener = null
         socket?.let {
             // Wake accept() on the IO thread even if there is no client.
-            runCatching { Os.shutdown(it.fileDescriptor, OsConstants.SHUT_RDWR) }
-            runCatching { it.close() }
+            try {
+                Os.shutdown(it.fileDescriptor, OsConstants.SHUT_RDWR)
+            } catch (_: ErrnoException) {
+                // Some Android versions report an unconnected listening socket.
+            }
+            try {
+                it.close()
+            } catch (_: IOException) {
+                // Nothing left to serve after the listener has stopped.
+            }
         }
         socket = null
     }

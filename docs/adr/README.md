@@ -11,7 +11,7 @@ een herziening vanuit het oude besluit naar de opvolger. Nummers blijven gereser
 | [0004](0004-lokale-index-met-graph-delta-en-coil-cache.md) | Lokale index, Graph-delta en Coil-cache | TV |
 | [0005](0005-device-code-via-directe-http.md) | Aanmelden met een apparaatcode via HTTP | TV |
 | [0006](0006-boot-handshake-blijft-in-de-coordinator.md) | De coördinator regelt het opstarten van de Fotoshow | TV |
-| [0007](0007-observability-met-sentry.md) | Foutmeldingen en prestatiemetingen via Sentry | TV |
+| [0007](0007-observability-met-sentry.md) | Foutmeldingen en prestatiemetingen via Sentry (vervallen) | TV |
 | [0019](0019-bestandsmetadata-als-bron-van-waarheid.md) | Bestandsmetadata voor Beschrijving, Locatie en Oriëntatie | Gedeeld |
 | [0029](0029-fotobeheer-via-mcp.md) | Fotobeheer via een agent-onafhankelijke MCP-server | MCP |
 

@@ -1,6 +1,5 @@
 package fyi.kuijper.throwback.onedrive
 
-import io.sentry.okhttp.SentryOkHttpInterceptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -22,8 +21,8 @@ class GraphFailure(val code: Int) : Exception("Microsoft Graph HTTP $code")
 
 interface GraphHttp {
     suspend fun getJson(pathOrUrl: String): JSONObject = getJsonOrNull(pathOrUrl) ?: throw GraphFailure(404)
-    suspend fun getJsonOrNull(pathOrUrl: String): JSONObject?
-    suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray?
+    suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit = {}): JSONObject?
+    suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit = {}): ByteArray?
 
     /** Consume a page before requesting the next, so a large folder never has to fit in memory. */
     suspend fun paginate(firstPathOrUrl: String, onPage: suspend (JSONObject) -> Unit): JSONObject {
@@ -40,7 +39,6 @@ interface GraphHttp {
 }
 
 internal val oneDriveHttp = OkHttpClient.Builder()
-    .addInterceptor(SentryOkHttpInterceptor())
     .callTimeout(30, TimeUnit.SECONDS)
     .build()
 
@@ -70,10 +68,11 @@ class OkHttpGraphHttp(
 ) : GraphHttp {
     private val origin = base.toHttpUrl()
 
-    override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = get(pathOrUrl, parse = Response::readJson)
+    override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? =
+        get(pathOrUrl, beforeRetry, parse = Response::readJson)
 
-    override suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray? =
-        get(pathOrUrl, byteCount) { response ->
+    override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? =
+        get(pathOrUrl, beforeRetry, byteCount) { response ->
             // Some hosts ignore Range. Never buffer the whole file, even for a 200 response.
             val bytes = ByteArray(byteCount)
             val input = response.body.byteStream()
@@ -86,11 +85,18 @@ class OkHttpGraphHttp(
             if (offset == byteCount) bytes else bytes.copyOf(offset)
         }
 
-    private suspend fun <T> get(path: String, byteCount: Int? = null, parse: (Response) -> T): T? {
+    private suspend fun <T> get(
+        path: String,
+        beforeRetry: suspend () -> Unit,
+        byteCount: Int? = null,
+        parse: (Response) -> T,
+    ): T? {
         val url = (if (path.startsWith('/')) base + path else path).toHttpUrlOrNull()
             ?: throw GraphFailure(502)
         // Pagination and delta URLs come from the server. Never attach credentials to a different origin.
-        if (url.host != origin.host || url.scheme != origin.scheme || url.port != origin.port) throw GraphFailure(502)
+        if (url.host != origin.host || url.scheme != origin.scheme || url.port != origin.port ||
+            url.username.isNotEmpty() || url.password.isNotEmpty()
+        ) throw GraphFailure(502)
         val builder = Request.Builder().url(url)
         if (byteCount != null) builder.header("Range", "bytes=0-${byteCount - 1}")
         for (attempt in 0..MAX_RETRIES) {
@@ -112,6 +118,7 @@ class OkHttpGraphHttp(
             }
             val wait = waitSeconds ?: return result
             delay(TimeUnit.SECONDS.toMillis(wait))
+            beforeRetry()
         }
         error("Retry limit reached")
     }

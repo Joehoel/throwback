@@ -38,6 +38,15 @@ class GraphHttpTest {
         assertEquals(8, requests.size)
     }
 
+    @Test fun `a moved item blocks the retry of both content and thumbnail requests`() = runBlocking {
+        val http = graph(429, 503)
+        val bytes = runCatching { http.getBytes("/content", 3) { throw OutsideLibrary() } }
+        assertTrue(bytes.exceptionOrNull() is OutsideLibrary)
+        val link = runCatching { http.getJsonOrNull("/thumbnails") { throw OutsideLibrary() } }
+        assertTrue(link.exceptionOrNull() is OutsideLibrary)
+        assertEquals(2, requests.size)
+    }
+
     @Test fun `missing item, expired login and malformed response stay distinct`() = runBlocking {
         val http = graph(404, 401, 200, body = "private content")
         assertNull(http.getJsonOrNull("/gone"))

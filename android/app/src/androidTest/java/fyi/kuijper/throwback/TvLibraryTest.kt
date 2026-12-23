@@ -1,0 +1,315 @@
+package fyi.kuijper.throwback
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.ViewModelStore
+import fyi.kuijper.throwback.onedrive.DriveIdentity
+import fyi.kuijper.throwback.onedrive.GraphFailure
+import fyi.kuijper.throwback.onedrive.GraphHttp
+import fyi.kuijper.throwback.onedrive.OneDriveAuth
+import fyi.kuijper.throwback.onedrive.PhotoRow
+import fyi.kuijper.throwback.ui.ConnectFlow
+import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/** Only runs against the isolated fixture package. No Microsoft login, real photos or network. */
+class TvLibraryTest {
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var app: AppContainer
+    private lateinit var vm: MainViewModel
+    private val hosts = ViewModelStore()
+    private val userA = DriveIdentity("drive", "A")
+    private val tokens = OneDriveAuth.Tokens("test", "synthetic-refresh", Long.MAX_VALUE)
+    private var empty = false
+    private var missingRoot = false
+    private var moved = false
+    private var denied = false
+    private var block: CompletableDeferred<Unit>? = null
+    private var remainingPhotos: CompletableDeferred<Unit>? = null
+    private var offline = false
+    private var decodeFailures = 0
+    private var downloads = 0
+    private var thumbnailRequests = 0
+
+    private val graph = object : GraphHttp {
+        override suspend fun getJson(pathOrUrl: String): JSONObject {
+            if (missingRoot && (pathOrUrl == "delta" || "/items/album/" in pathOrUrl)) throw GraphFailure(404)
+            val path = pathOrUrl.substringBefore('?')
+            val photo = """{"id":"photo","photo":{},"name":"fixture.jpg","description":"Testfoto","parentReference":{"driveId":"drive","id":"album"}}"""
+            return when {
+                path.endsWith("root/children") -> {
+                    if (denied) throw OneDriveAuth.ReauthRequired("expired")
+                    JSONObject("""{"value":[{"id":"album","name":"Testmap","folder":{}}]}""")
+                }
+                path.endsWith("album/children") && "photo" !in pathOrUrl -> JSONObject("""{"value":[]}""")
+                path.endsWith("album/children") -> {
+                    if (offline) throw java.io.IOException()
+                    block?.await()
+                    if (remainingPhotos != null) {
+                        val album = org.json.JSONArray()
+                        repeat(6) { album.put(JSONObject(photo).put("id", "sample$it")) }
+                        JSONObject().put("value", album).put("@odata.nextLink", "remaining")
+                    } else JSONObject(if (empty) """{"value":[]}""" else """{"value":[$photo]}""")
+                }
+                path == "remaining" -> {
+                    remainingPhotos!!.await()
+                    val album = org.json.JSONArray()
+                    for (n in 6 until 48) album.put(JSONObject(photo).put("id", "sample$n"))
+                    JSONObject().put("value", album)
+                }
+                path.endsWith("photo") -> JSONObject(photo).also {
+                    if (moved) it.getJSONObject("parentReference").put("driveId", "other")
+                }
+                path.substringAfterLast('/').startsWith("sample") -> {
+                    val id = path.substringAfterLast('/')
+                    JSONObject(photo).put("id", id)
+                }
+                "thumbnails" in path -> {
+                    thumbnailRequests++
+                    JSONObject("""{"c1920x1920":{"url":"https://synthetic.invalid/$thumbnailRequests"}}""")
+                }
+                path.endsWith("delta") -> JSONObject("""{"value":[],"@odata.deltaLink":"delta"}""")
+                else -> error("Unexpected Graph call")
+            }
+        }
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) =
+            if ("/special/" in pathOrUrl) null else getJson(pathOrUrl)
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray = error("No content expected")
+    }
+
+    @Before fun setup() {
+        val application = ui.activity.application
+        check(application.packageName.endsWith(".fixture")) { "Use -PtvTest on a disposable emulator" }
+        app = AppContainer(application, graph) {
+            downloads++
+            if (downloads <= decodeFailures) null else Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        }
+        app.store.clear()
+        app.settings.captionEnabled = true
+        app.settings.surfaceRenderer = false
+        app.settings.slideSeconds = 30
+        login(userA)
+    }
+
+    private fun login(identity: DriveIdentity) = runBlocking {
+        withContext(Dispatchers.Main) { app.session.acceptLogin(tokens, identity) }
+    }
+
+    @After fun cleanup() {
+        if (!::app.isInitialized) return
+        ui.runOnIdle {
+            app.session.clear()
+            hosts.clear()
+        }
+        runBlocking { withContext(Dispatchers.Main) { app.clearIndex() } }
+    }
+
+    private fun start(selected: Boolean = true) {
+        if (selected) app.store.selectFolder("album")
+        ui.runOnIdle { vm = MainViewModel(ui.activity.application, app).also { hosts.put("activity", it) } }
+        ui.setContent {
+            val state by vm.state.collectAsState()
+            ThrowbackTheme { ConnectFlow(state, vm, {}, {}, false) }
+        }
+    }
+
+    private fun key(key: Key) {
+        ui.waitForIdle()
+        ui.onRoot().performKeyInput { pressKey(key) }
+    }
+    private fun waitFor(condition: () -> Boolean) = ui.waitUntil(10_000, condition)
+    private fun awaitPhoto() {
+        waitFor { (vm.state.value as? UiState.Show)?.frame != null }
+        ui.waitForIdle()
+        ui.onNodeWithText("Testfoto").assertIsDisplayed()
+    }
+
+    @Test fun roomRetainsOverlappingMembershipsAndDeletesOnlyWithinOneRoot() = runBlocking {
+        val row = PhotoRow("same", "fixture", "event", 2019, null, null, "")
+        val dao = app.db
+        dao.upsertAll("parent", listOf(row, row.copy(id = "sibling")))
+        dao.upsertAll("child", listOf(row.copy(description = "child")))
+        dao.updatePlace("child", "same", "test")
+        assertNull(dao.get("parent", "same")?.place)
+        assertNull(dao.get("parent", "same")?.description)
+        assertEquals(2, dao.stats("parent").indexed)
+        assertEquals(1, dao.stats("child").indexed)
+        dao.deleteIds("child", listOf("same"))
+        assertEquals(2, dao.stats("parent").indexed)
+        assertEquals(0, dao.stats("child").indexed)
+    }
+
+    @Test fun encryptedCredentialRejectsRestoreWithoutItsKey() {
+        assertEquals(tokens.refreshToken, app.store.refreshToken())
+        val prefs = ui.activity.getSharedPreferences("throwback_onedrive", 0)
+        assertFalse(prefs.all.toString().contains(tokens.refreshToken!!))
+        java.security.KeyStore.getInstance("AndroidKeyStore").run {
+            load(null)
+            deleteEntry("throwback.onedrive")
+        }
+        assertThrows(OneDriveAuth.ReauthRequired::class.java) { app.store.refreshToken() }
+    }
+
+    @Test fun emptyFolderBackAndRetryWithDpad() {
+        block = CompletableDeferred()
+        start(selected = false)
+        waitFor { (vm.state.value as? UiState.PickFolder)?.folders?.isNotEmpty() == true }
+        ui.onNodeWithText("Testmap").assertIsFocused()
+        key(Key.DirectionCenter)
+        waitFor { (vm.state.value as? UiState.PickFolder)?.path?.size == 2 }
+        ui.onNodeWithText("Kies deze map").assertIsFocused()
+        key(Key.DirectionCenter)
+        waitFor { (vm.state.value as? UiState.PickFolder)?.preparing == true }
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor { (vm.state.value as? UiState.PickFolder)?.preparing == false }
+        assertNull(app.store.folderId)
+        empty = true
+        block!!.complete(Unit)
+        key(Key.DirectionCenter)
+        waitFor { vm.state.value is UiState.Error }
+        ui.onNodeWithText("Andere map").assertIsDisplayed()
+        empty = false
+        key(Key.DirectionCenter)
+        awaitPhoto()
+        key(Key.DirectionDown)
+        ui.onNodeWithText("Instellingen").assertIsDisplayed()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        awaitPhoto()
+    }
+
+    @Test fun firstFrameArrivesBeforeTheRestOfALargeAlbum() {
+        remainingPhotos = CompletableDeferred()
+        val started = SystemClock.elapsedRealtime()
+        start()
+        awaitPhoto()
+        val firstFrame = SystemClock.elapsedRealtime() - started
+        assertTrue(app.sync.state.value.syncing)
+        assertEquals(6, app.sync.state.value.indexed)
+        remainingPhotos!!.complete(Unit)
+        waitFor { !app.sync.state.value.syncing }
+        val finished = SystemClock.elapsedRealtime() - started
+        assertEquals(48, app.sync.state.value.indexed)
+        assertEquals("delta", runBlocking { app.db.deltaLinkFor("album") })
+        Log.i("ThrowbackTest", "synthetic=48 firstFrameMs=$firstFrame indexedMs=$finished")
+    }
+
+    @Test fun missingRootStopsAnAlreadyRunningShowAndOffersAnotherFolder() {
+        start()
+        awaitPhoto()
+        waitFor { !app.sync.state.value.syncing }
+        ui.runOnIdle {
+            missingRoot = true
+            app.sync.reset()
+            app.sync.ensure(checkNotNull(app.store.root))
+        }
+        waitFor { vm.state.value is UiState.Error }
+        assertNull(app.slideshow.state.value.frame)
+        ui.onNodeWithText("Andere map").assertIsDisplayed()
+        key(Key.DirectionDown)
+        key(Key.DirectionCenter)
+        waitFor { vm.state.value is UiState.PickFolder }
+        ui.onNodeWithText("Testmap").assertIsDisplayed()
+    }
+
+    @Test fun offlineBootRecoversAndFailedDecodeClearsBothRenderers() {
+        offline = true
+        start()
+        waitFor { vm.state.value is UiState.Error }
+        ui.onNodeWithText("Andere map").assertIsDisplayed()
+        offline = false
+        key(Key.DirectionCenter)
+        awaitPhoto()
+        for (surface in listOf(true, false)) {
+            ui.runOnIdle { vm.setSurfaceRenderer(surface) }
+            awaitPhoto()
+            val attempts = downloads
+            ui.runOnIdle {
+                decodeFailures = attempts + 2
+                app.slideshow.recheckFrame()
+            }
+            waitFor { (vm.state.value as? UiState.Show)?.hint != null }
+            assertEquals(attempts + 2, downloads)
+            ui.onNodeWithText("Testfoto").assertDoesNotExist()
+            ui.runOnIdle { vm.nextPhoto() }
+            awaitPhoto()
+        }
+    }
+
+    @Test fun bothHostsForgetExpiredAccountAndOnlyMatchingLoginResumes() {
+        start()
+        awaitPhoto()
+        val second = ui.runOnIdle { MainViewModel(ui.activity.application, app).also { hosts.put("dream", it) } }
+        waitFor { second.state.value is UiState.Show }
+        ui.runOnIdle {
+            denied = true
+            vm.changeFolder()
+        }
+        waitFor { second.state.value is UiState.Error && vm.state.value is UiState.Error }
+        assertNull(app.slideshow.state.value.frame)
+        assertFalse(app.store.isConnected)
+        denied = false
+        login(userA)
+        awaitPhoto()
+        ui.runOnIdle { app.expire() }
+        login(DriveIdentity("otherDrive", "B"))
+        waitFor { vm.state.value is UiState.PickFolder && second.state.value is UiState.PickFolder }
+        assertNull(app.store.folderId)
+        assertNull(app.slideshow.state.value.frame)
+        assertEquals(0, runBlocking { app.db.stats("album").indexed })
+        assertNull(runBlocking { app.db.deltaLinkFor("album") })
+        ui.onNodeWithText("Testfoto").assertDoesNotExist()
+    }
+
+    @Test fun aDecodedPhotoCannotBeShownAgainAfterItMovesOut() {
+        start()
+        awaitPhoto()
+        val before = thumbnailRequests
+        ui.runOnIdle {
+            moved = true
+            vm.nextPhoto()
+        }
+        waitFor { vm.state.value is UiState.Error }
+        assertEquals(before, thumbnailRequests)
+        assertNull(app.slideshow.state.value.frame)
+        ui.onNodeWithText("Testfoto").assertDoesNotExist()
+    }
+
+    @Test fun failedLinkGetsOneRetryAndBothRenderersDropRemovedFrame() {
+        decodeFailures = 1
+        start()
+        awaitPhoto()
+        assertEquals(2, thumbnailRequests)
+        ui.runOnIdle { vm.setSurfaceRenderer(true) }
+        awaitPhoto()
+        ui.runOnIdle { app.slideshow.update("album", emptyList(), listOf("photo")) }
+        waitFor { vm.state.value is UiState.Error }
+        assertNull(app.slideshow.state.value.frame)
+        ui.onNodeWithText("Testfoto").assertDoesNotExist()
+        ui.runOnIdle { vm.setSurfaceRenderer(false); vm.retry() }
+        awaitPhoto()
+        ui.runOnIdle { app.slideshow.update("album", emptyList(), listOf("photo")) }
+        waitFor { vm.state.value is UiState.Error }
+        ui.onNodeWithText("Testfoto").assertDoesNotExist()
+    }
+}

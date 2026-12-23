@@ -44,6 +44,8 @@ class PlaceResolver internal constructor(
     // "" = looked up but nothing usable (negative cache), so we stop retrying that coordinate.
     private val cache = ConcurrentHashMap<String, String>()
 
+    fun clear() = cache.clear()
+
     /** Reverse-geocode a batch; returns id -> place label for the photos it could place. */
     suspend fun resolve(photos: List<PhotoRow>): Map<String, String> {
         val clusters = photos.filter { it.lat != null && it.lon != null && it.place == null }

@@ -26,7 +26,7 @@ dependencies {
 // Use the same JDK for compiling and shipping the tool. Android and the desktop runtime stay separate.
 val jdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 val runtimeDir = layout.buildDirectory.dir("runtime")
-val linkRuntime by tasks.registering(Exec::class) {
+val linkRuntime = tasks.register<Exec>("linkRuntime") {
     val windows = System.getProperty("os.name").startsWith("Windows")
     val executableName = if (windows) "jlink.exe" else "jlink"
     executable(jdk.get().metadata.installationPath.file("bin/$executableName"))

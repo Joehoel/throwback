@@ -8,6 +8,8 @@ import fyi.kuijper.throwback.engine.IndexUpdater
 import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.onedrive.GraphFailure
 import fyi.kuijper.throwback.onedrive.GraphHttp
+import fyi.kuijper.throwback.onedrive.LibraryRoot
+import org.json.JSONObject
 import fyi.kuijper.throwback.onedrive.GraphMedia
 import fyi.kuijper.throwback.onedrive.PhotoRow
 import fyi.kuijper.throwback.onedrive.PlaceResolver
@@ -24,8 +26,10 @@ import kotlin.random.Random
 
 class SlideshowTest {
     private val offline = GraphMedia(object : GraphHttp {
-        override suspend fun getJsonOrNull(pathOrUrl: String) = error("Unexpected Graph call")
-        override suspend fun getBytes(pathOrUrl: String, byteCount: Int) = error("Unexpected caption lookup")
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) = JSONObject(
+            """{"id":"${pathOrUrl.substringAfter("items/").substringBefore('?')}","photo":{},"parentReference":{"driveId":"drive","id":"root"}}""",
+        )
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) = error("Unexpected caption lookup")
     })
 
     private fun photo(id: String) = PhotoRow(id, id, "Event", 2021, "Caption $id", null, "/$id")
@@ -37,7 +41,7 @@ class SlideshowTest {
         try {
             withContext(Dispatchers.Main.immediate) {
                 val dao = database.photoDao()
-                val engine = SlideshowEngine(dao, offline, this, { id ->
+                val engine = SlideshowEngine(dao, offline, this, { _, id ->
                     if (id == "b") throw GraphFailure(404)
                     val bitmap = Bitmap.createBitmap(32, 16, Bitmap.Config.ARGB_8888)
                     SlideImage(bitmap, null, randomKenBurns(Random(1), allowHorizontalPan = true))
@@ -45,7 +49,7 @@ class SlideshowTest {
                 val updater = IndexUpdater(dao, PlaceResolver { _, _ -> null }, engine::update)
                 try {
                     withTimeout(10_000) {
-                        engine.open("root", shuffle = true)
+                        engine.open(LibraryRoot("drive", "root"), shuffle = true)
                         updater.store("root", listOf(photo("a")))
                         val first = engine.state.first { it.frame != null }.frame
                         assertEquals("a", first?.photo?.id)
@@ -53,7 +57,7 @@ class SlideshowTest {
                         updater.store("other", listOf(photo("wrong")))
                         updater.store("root", listOf(photo("c"), photo("b")))
                         engine.stop()
-                        engine.open("root", shuffle = false)
+                        engine.open(LibraryRoot("drive", "root"), shuffle = false)
                         assertTrue(engine.state.value.paused)
                         engine.next()
                         val failed = engine.state.first { it.failure != null }

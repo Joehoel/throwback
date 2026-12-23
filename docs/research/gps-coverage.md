@@ -55,12 +55,13 @@ nagelopen op cameramodel (Graph `photo`-facet) en per categorie byte-niveau geco
 - **Geen GPS-blok in een volledig EXIF-bestand = locatie stond uit bij opname**, niet gestript.
   (Een afgekapte stub met alleen `GPSVersionID` zou "aan maar geen fix" betekenen.)
 
-## Methode (reproduceerbaar)
+## Onderzoeksmethode
 
-- DB van toestel: `adb -s <ip>:5555 shell run-as fyi.kuijper.throwback cat databases/throwback.db`
-  (app eerst `am force-stop`, daarna WAL-checkpoint).
-- Token: `refresh_token` uit `shared_prefs/throwback_onedrive.xml`, verzilveren bij
-  `login.microsoftonline.com/consumers/oauth2/v2.0/token` (client `0bb9b8c8-…`, scope `Files.Read offline_access`).
+De oorspronkelijke meting gebruikte een lokale index en een oudere versie van de koppeling.
+Herhaal de meting alleen met synthetische foto’s en een apart testaccount. Gebruik
+[interactieve aanmelding](../tv-testing.md#optional-live-tools) voor de leesverzoeken.
+De huidige TV-app beschermt de koppeling met Android Keystore.
+
 - Cameramodel/locatie: Graph `GET /me/drive/items/{id}?$select=name,location,photo` (batchen via `/$batch`, 20/req, 429-backoff).
 - Byte-niveau EXIF: `GET …/items/{id}/content` — redirect handmatig volgen **zonder** auth-header
   (de download-URL is pre-signed; meesturen geeft 401). Daarna `Image.getexif().get_ifd(0x8825)` voor het GPS-IFD.

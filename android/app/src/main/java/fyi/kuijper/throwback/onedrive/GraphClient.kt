@@ -27,16 +27,13 @@ class GraphClient(private val http: GraphHttp) {
         )
     }
 
-    /**
-     * The Graph id of the signed-in drive's owner — a stable, non-PII account identifier (no name or
-     * email), carried in the drive's `owner` IdentitySet and readable with just Files.Read. `null` if
-     * Graph omits it. Used to match a saved folder after re-login and tag Sentry events.
-     */
-    suspend fun driveOwnerId(): String? =
-        http.getJsonOrNull("/me/drive?%24select=id,owner")
-            ?.optJSONObject("owner")
-            ?.optJSONObject("user")
-            ?.optStringOrNull("id")
+    suspend fun identity(): DriveIdentity {
+        val drive = http.getJson("/me/drive?%24select=id,owner")
+        return DriveIdentity(
+            checkNotNull(drive.optStringOrNull("id")),
+            drive.optJSONObject("owner")?.optJSONObject("user")?.optStringOrNull("id"),
+        )
+    }
 
     suspend fun listFolders(folderId: String?): List<DriveItem> {
         val first = if (folderId == null) {

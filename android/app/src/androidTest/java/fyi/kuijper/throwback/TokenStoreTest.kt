@@ -3,28 +3,48 @@ package fyi.kuijper.throwback
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import fyi.kuijper.throwback.onedrive.TokenStore
+import fyi.kuijper.throwback.onedrive.DriveIdentity
 import org.junit.Assert.*
 import org.junit.Test
 
 class TokenStoreTest {
+    @Test
+    fun legacyAccountWithoutVerifiedDriveMustReconnect() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "test-legacy-${System.nanoTime()}"
+        val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        try {
+            prefs.edit().putString("refresh_token", "obsolete").putString("folder_id", "private").apply()
+            val store = TokenStore(prefs)
+            assertFalse(store.isConnected)
+            assertNull(store.folderId)
+            assertTrue(prefs.all.isEmpty())
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
     @Test
     fun onlyTheSameVerifiedOwnerResumesThePreviousFolder() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-account-${System.nanoTime()}"
         val store = TokenStore(context.getSharedPreferences(name, Context.MODE_PRIVATE))
         try {
-            store.signIn("first", "a")
-            store.folderId = "family"
-            store.signIn("second", "a")
+            store.connect(DriveIdentity("drive", "a"), "first")
+            store.selectFolder("family")
+            store.connect(DriveIdentity("drive", "a"), "second")
             assertEquals("family", store.folderId)
-            store.signIn("third", "b")
+            store.connect(DriveIdentity("drive", "b"), "third")
             assertNull(store.folderId)
-            assertEquals("b", store.ownerId)
-            assertEquals("third", store.refreshToken)
-            store.folderId = "other"
-            store.signIn("fourth", null)
+            assertEquals("b", store.identity?.ownerId)
+            assertEquals("third", store.refreshToken())
+            store.selectFolder("family")
+            store.connect(DriveIdentity("different", "b"), "rotated")
             assertNull(store.folderId)
-            assertNull(store.ownerId)
+            store.selectFolder("other")
+            store.connect(DriveIdentity("drive", null), "fourth")
+            assertNull(store.folderId)
+            assertNull(store.identity?.ownerId)
             assertTrue(store.isConnected)
         } finally {
             context.deleteSharedPreferences(name)

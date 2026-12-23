@@ -2,38 +2,88 @@ package fyi.kuijper.throwback.onedrive
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import androidx.core.content.edit
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
-/** App-private preferences for the refresh token and chosen root folder. */
+/** One verified personal drive owns the entire local index. The access token stays in memory. */
 class TokenStore internal constructor(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("throwback_onedrive", Context.MODE_PRIVATE))
 
-    var refreshToken: String?
-        get() = prefs.getString("refresh_token", null)
-        set(value) { prefs.edit { putString("refresh_token", value) } }
+    init {
+        // Old installations had neither a verified drive nor a device-bound credential. Relink once.
+        if (prefs.contains("refresh_token") || !prefs.contains("drive_id")) clear()
+    }
 
-    var folderId: String?
-        get() = prefs.getString("folder_id", null)
-        set(value) { prefs.edit { putString("folder_id", value) } }
+    val identity: DriveIdentity?
+        get() = prefs.getString("drive_id", null)?.let { DriveIdentity(it, prefs.getString("owner_id", null)) }
 
-    /** The drive owner's Graph id, cached after the first lookup so later boots identify without a call. */
-    var ownerId: String?
-        get() = prefs.getString("owner_id", null)
-        set(value) { prefs.edit { putString("owner_id", value) } }
+    val folderId: String? get() = prefs.getString("folder_id", null)
+    val hasFolder: Boolean get() = folderId != null
+    val isConnected: Boolean get() = identity != null && prefs.contains("credential")
+    val root: LibraryRoot?
+        get() = if (isConnected) folderId?.let { LibraryRoot(checkNotNull(identity).id, it) } else null
 
-    // Persist the token and its owner in a single edit. Only the same verified owner can resume a show.
-    fun signIn(token: String, owner: String?) {
-        val sameOwner = owner != null && owner == ownerId
+    fun selectFolder(id: String?) = prefs.edit { putString("folder_id", id) }
+
+    fun connect(drive: DriveIdentity, refresh: String) {
+        val credential = DeviceCredential.seal(refresh, drive)
         prefs.edit {
-            putString("refresh_token", token)
-            putString("owner_id", owner)
-            if (!sameOwner) remove("folder_id")
-            remove("folder_name")
+            if (identity != drive) clear()
+            putString("drive_id", drive.id)
+            putString("owner_id", drive.ownerId)
+            putString("credential", credential)
         }
     }
 
-    val isConnected: Boolean get() = refreshToken != null
-    val hasFolder: Boolean get() = folderId != null
+    fun refreshToken(): String {
+        val value = prefs.getString("credential", null) ?: throw OneDriveAuth.ReauthRequired("Disconnected")
+        return try {
+            DeviceCredential.open(value, checkNotNull(identity))
+        } catch (_: Exception) {
+            throw OneDriveAuth.ReauthRequired("Device credential unavailable")
+        }
+    }
 
+    fun invalidate() = prefs.edit { remove("credential") }
     fun clear() = prefs.edit { clear() }
+}
+
+private object DeviceCredential {
+    private const val ALIAS = "throwback.onedrive"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+    private fun key(): SecretKey? = KeyStore.getInstance("AndroidKeyStore").run {
+        load(null)
+        getKey(ALIAS, null) as? SecretKey
+    }
+
+    private fun generate(): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+        init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build())
+        generateKey()
+    }
+
+    private fun DriveIdentity.binding() = "${id}\u0000${ownerId.orEmpty()}".toByteArray()
+
+    fun seal(value: String, drive: DriveIdentity): String = Cipher.getInstance(TRANSFORMATION).run {
+        init(Cipher.ENCRYPT_MODE, key() ?: generate())
+        updateAAD(drive.binding())
+        listOf(iv, doFinal(value.toByteArray())).joinToString(".") { Base64.encodeToString(it, Base64.NO_WRAP) }
+    }
+
+    fun open(value: String, drive: DriveIdentity): String = Cipher.getInstance(TRANSFORMATION).run {
+        val (iv, ciphertext) = value.split('.').map { Base64.decode(it, Base64.NO_WRAP) }
+        init(Cipher.DECRYPT_MODE, checkNotNull(key()), GCMParameterSpec(128, iv))
+        updateAAD(drive.binding())
+        doFinal(ciphertext).decodeToString()
+    }
 }

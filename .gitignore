@@ -19,7 +19,7 @@ __pycache__/
 # Logs / tijdelijk
 *.log
 
-# Secrets — lokale env met o.a. SENTRY_AUTH_TOKEN (sentry-cli laadt .env automatisch)
+# Lokale secrets
 .env
 .env.*
 !.env.example

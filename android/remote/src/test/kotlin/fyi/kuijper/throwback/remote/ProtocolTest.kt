@@ -24,7 +24,10 @@ class ProtocolTest {
             """{"action":"DISCONNECT"}""",
             """{"action":"NEXT","path":"anything"}""",
         ).forEach { invalid ->
-            assertThrows(IllegalArgumentException::class.java) { Json.decodeFromString<Command>(invalid) }
+            assertThrows(IllegalArgumentException::class.java) {
+                val command = Json.decodeFromString<Command>(invalid)
+                fail("Unexpectedly accepted $command")
+            }
         }
     }
 

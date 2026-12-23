@@ -1,5 +1,7 @@
 # Observability via Sentry, privacy-bewust
 
+> Vervallen. De app en het bouwproces gebruiken Sentry niet meer. Deze tekst beschrijft de eerdere keuze.
+
 De app draait op het TV-kastje van de vader — buiten ons zicht. Als het indexeren vastloopt, een
 token verloopt of thumbnails niet laden, zien we dat nu alleen als hij belt. Fouten worden bovendien
 ingeslikt: `SyncEngine` zet ze in `State.lastError` (alleen zichtbaar in Instellingen) en de Fotoshow

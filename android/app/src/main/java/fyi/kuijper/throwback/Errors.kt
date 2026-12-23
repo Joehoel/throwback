@@ -7,10 +7,11 @@ import java.net.SocketTimeoutException
 
 /** Dutch recovery instructions. Never show raw response bodies, signed URLs or exception messages. */
 object Errors {
+    const val EXPIRED = "Je OneDrive-koppeling is verlopen. Kies ‘Opnieuw’ om weer in te loggen."
     const val EMPTY_FOLDER = "In deze map zijn geen foto’s gevonden. Kies een andere map of probeer opnieuw."
 
     fun message(e: Throwable): String = when (e) {
-        is OneDriveAuth.ReauthRequired -> "Je OneDrive-koppeling is verlopen. Kies ‘Opnieuw’ om weer in te loggen."
+        is OneDriveAuth.ReauthRequired -> EXPIRED
         is OneDriveAuth.LoginFailed -> when (e.reason) {
             "expired_token", "code_expired" -> "De inlogcode is verlopen. Vraag een nieuwe code aan."
             "authorization_declined", "access_denied" -> "De aanmelding bij OneDrive is geannuleerd."

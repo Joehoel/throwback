@@ -1,10 +1,11 @@
 package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.SettingsSnapshot
-import fyi.kuijper.throwback.Telemetry
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.onedrive.GraphFailure
 import fyi.kuijper.throwback.onedrive.GraphMedia
+import fyi.kuijper.throwback.onedrive.LibraryRoot
+import fyi.kuijper.throwback.onedrive.OutsideLibrary
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
 import fyi.kuijper.throwback.onedrive.PhotoRow
 import fyi.kuijper.throwback.player.PhotoKey
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 interface Playback {
     val hasPhotos: Boolean
@@ -34,7 +34,8 @@ class SlideshowEngine(
     private val db: PhotoDao,
     private val media: GraphMedia,
     private val scope: CoroutineScope,
-    loadImage: suspend (String) -> SlideImage,
+    loadImage: suspend (LibraryRoot, String) -> SlideImage,
+    private val onReauth: () -> Unit = {},
     private val settings: () -> SettingsSnapshot,
 ) : Playback {
     data class Frame(val photo: PhotoRow, val image: SlideImage)
@@ -43,24 +44,26 @@ class SlideshowEngine(
         val paused: Boolean = false,
         val userInitiated: Boolean = false,
         val failure: Exception? = null,
+        val hasPhotos: Boolean = frame != null,
     )
 
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
-    private val images = SlideWindow(scope, loadImage)
+    private val images = SlideWindow(scope) { id -> loadImage(checkNotNull(root), id) }
     private var order: PhotoOrder? = null
-    private var root: String? = null
+    private var root: LibraryRoot? = null
     private var loop: Job? = null
 
-    override val hasPhotos get() = order?.hasPhotos == true
+    override val hasPhotos get() = state.value.hasPhotos
 
     /** Install even an empty order before starting the scan, so no streamed batch can be missed. */
-    suspend fun open(folderId: String, shuffle: Boolean) {
-        if (root != folderId) {
+    suspend fun open(folder: LibraryRoot, shuffle: Boolean) {
+        if (root != folder) {
             reset()
-            val initial = withContext(Dispatchers.Default) { PhotoOrder(db.playlist(folderId), shuffle) }
-            root = folderId
+            val initial = withContext(Dispatchers.Default) { PhotoOrder(db.playlist(folder.folderId), shuffle) }
+            root = folder
             order = initial
+            _state.value = state.value.copy(hasPhotos = initial.hasPhotos)
         } else {
             order?.shuffle = shuffle
         }
@@ -68,14 +71,25 @@ class SlideshowEngine(
     }
 
     fun update(folderId: String, upserts: List<PhotoKey>, removed: List<String>) {
-        if (folderId != root) return
+        if (folderId != root?.folderId) return
         val order = order ?: return
         val current = order.current
         order.update(upserts, removed)
         upserts.forEach { images.discard(it.id) }
         removed.forEach(images::discard)
-        if (state.value.frame?.photo?.id in removed) _state.value = state.value.copy(frame = null)
+        // Publish the frame and playlist availability together, including when a load never finished.
+        _state.value = state.value.copy(
+            frame = state.value.frame?.takeUnless { it.photo.id in removed },
+            hasPhotos = order.hasPhotos,
+        )
         if (loop != null && (current == null || current in removed || upserts.any { it.id == current })) runLoop()
+    }
+
+    /** Reconcile a folder change without reusing any frame or speculative load. */
+    fun recheckFrame() {
+        images.clear()
+        _state.value = state.value.copy(frame = null)
+        if (loop != null) runLoop()
     }
 
     fun stop() {
@@ -113,7 +127,7 @@ class SlideshowEngine(
 
     private fun runLoop(userInitiated: Boolean = false) {
         loop?.cancel()
-        val folderId = root ?: return
+        val folder = root ?: return
         val order = order ?: return
         loop = scope.launch {
             var manual = userInitiated
@@ -121,17 +135,26 @@ class SlideshowEngine(
                 val playlist = order.playlist
                 val id = playlist.current ?: return@launch
                 val caption = try {
-                    val photo = db.get(folderId, id) ?: throw GraphFailure(404)
+                    val photo = db.get(folder.folderId, id) ?: throw GraphFailure(404)
                     val image = images.show(id, playlist.window(ahead = 2, behind = 1))
+                    // A prefetched photo may have moved after it was decoded.
+                    media.requirePhoto(folder, id)
                     val frame = Frame(photo, image)
                     _state.value = State(frame, paused = state.value.paused, userInitiated = manual)
-                    if (settings().captionEnabled && photo.description == null) launch { resolveCaption(frame) } else null
+                    if (settings().captionEnabled && photo.description == null) launch { resolveCaption(folder, frame) } else null
                 } catch (e: CancellationException) {
                     throw e
+                } catch (_: OutsideLibrary) {
+                    discardMoved(folder, id)
+                    return@launch
+                } catch (e: OneDriveAuth.ReauthRequired) {
+                    onReauth()
+                    return@launch
                 } catch (e: Exception) {
-                    // Keep the last good photo and its own caption together through an outage.
-                    reportFailure(e)
-                    if (e is OneDriveAuth.ReauthRequired) return@launch
+                    // Keep another good photo paired with its caption, never a failed replacement.
+                    images.discard(id)
+                    val previous = state.value.frame?.takeUnless { it.photo.id == id }
+                    _state.value = state.value.copy(frame = previous, failure = e)
                     null
                 }
                 do {
@@ -144,9 +167,9 @@ class SlideshowEngine(
         }
     }
 
-    private suspend fun resolveCaption(frame: Frame) {
+    private suspend fun resolveCaption(folder: LibraryRoot, frame: Frame) {
         try {
-            val text = withContext(Dispatchers.Default) { media.description(frame.photo) } ?: return
+            val text = withContext(Dispatchers.Default) { media.description(folder, frame.photo) } ?: return
             db.saveCaption(frame.photo.rootId, frame.photo.id, text)
             if (state.value.frame === frame) {
                 _state.value = state.value.copy(frame = frame.copy(photo = frame.photo.copy(description = text)))
@@ -154,16 +177,16 @@ class SlideshowEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: OneDriveAuth.ReauthRequired) {
-            reportFailure(e)
-        } catch (e: Exception) {
-            Telemetry.captureHandled(e, "slideshow.caption")
+            onReauth()
+        } catch (_: OutsideLibrary) {
+            discardMoved(folder, frame.photo.id)
+        } catch (_: Exception) {
+            // Optional metadata. A later display retries the lookup.
         }
     }
 
-    private fun reportFailure(e: Exception) {
-        if (state.value.failure == null && e !is IOException && e !is OneDriveAuth.ReauthRequired) {
-            if (e !is GraphFailure || e.code != 404) Telemetry.captureHandled(e, "slideshow.thumbnail")
-        }
-        _state.value = state.value.copy(failure = e)
+    private fun discardMoved(folder: LibraryRoot, id: String) {
+        if (root != folder) return
+        update(folder.folderId, emptyList(), listOf(id))
     }
 }
