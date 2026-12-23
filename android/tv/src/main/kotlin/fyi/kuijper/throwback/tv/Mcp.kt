@@ -34,19 +34,23 @@ private fun ToolSchema.validate(args: JsonObject) {
     }
 }
 
+private fun JsonObject.integer(key: String, range: IntRange, hint: String) = get(key)?.let { value ->
+    (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf(range::contains) ?: invalid(hint)
+}
+
+internal val defaultIndexQuery = IndexQuery()
+
 private fun JsonObject.indexQuery(): IndexQuery {
     fun text(key: String, default: String): String {
         val value = this[key] ?: return default
         return (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid("Set $key to a string.")
     }
-    val filter = text("filter", "all")
+    val filter = text("filter", defaultIndexQuery.filter)
     if (filter !in IndexQuery.FILTERS) invalid("Use a filter from " + IndexQuery.FILTERS.joinToString())
-    val after = text("after", "")
+    val after = text("after", defaultIndexQuery.after)
     if (after.length > IndexQuery.MAX_CURSOR) invalid("Use the nextAfter cursor.")
-    val limit = this["limit"]?.let {
-        (it as? JsonPrimitive)?.takeUnless { value -> value.isString }?.intOrNull
-            ?.takeIf { n -> n in 0..IndexQuery.MAX_LIMIT } ?: invalid("Set limit between 0 and " + IndexQuery.MAX_LIMIT)
-    } ?: 10
+    val limit = integer("limit", 0..IndexQuery.MAX_LIMIT, "Set limit between 0 and " + IndexQuery.MAX_LIMIT)
+        ?: defaultIndexQuery.limit
     return IndexQuery(filter, after, limit)
 }
 
@@ -56,10 +60,8 @@ private fun JsonObject.settingsChange(): SettingsChange {
         (value as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
             ?: invalid("Set $key to true or false without quotes.")
     }
-    val seconds = get("interval")?.let { value ->
-        (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf(SLIDE_SECONDS::contains)
-            ?: invalid("Set interval to a whole number from ${SLIDE_SECONDS.first} to ${SLIDE_SECONDS.last} seconds.")
-    }
+    val seconds = integer("interval", SLIDE_SECONDS,
+        "Set interval to a whole number from ${SLIDE_SECONDS.first} to ${SLIDE_SECONDS.last} seconds.")
     return SettingsChange(seconds, flag("shuffle"), flag("captions"))
 }
 

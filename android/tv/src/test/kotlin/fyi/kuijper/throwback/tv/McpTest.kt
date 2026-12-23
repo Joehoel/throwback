@@ -63,8 +63,12 @@ class McpTest {
     @Test(timeout = 15_000)
     fun explicitIndexReadIsPagedAndLeavesPlaybackAlone() = session {
         val tool = "get_photo_index"
-        rejected(tool, """{"device":"woonkamer","limit":26}""", hint = "limit")
-        rejected(tool, """{"device":"woonkamer","limit":"2"}""", hint = "limit")
+        for (invalid in listOf("-1", "26", "null", "2.5", "\"2\"")) {
+            rejected(tool, """{"device":"woonkamer","limit":$invalid}""", hint = "limit")
+        }
+        rejected(tool, """{"device":"woonkamer","after":null}""", hint = "after")
+        val tooLong = "x".repeat(513)
+        rejected(tool, """{"device":"woonkamer","after":"$tooLong"}""", hint = "nextAfter")
         rejected(tool, """{"device":"woonkamer","filter":"SQL"}""", hint = "filter")
         rejected(tool, """{"device":"woonkamer","root":"other"}""", hint = "only")
         assertTrue(lounge.commands.isEmpty())

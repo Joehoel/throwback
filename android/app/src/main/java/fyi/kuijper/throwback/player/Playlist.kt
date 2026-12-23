@@ -61,7 +61,7 @@ internal class LinearPlaylist(ids: List<String>, startAt: String? = null) : Play
  * unplayed IDs, which go back in the draw when another event arrives during indexing.
  */
 internal class ShufflePlaylist(
-    ids: List<String>,
+    ids: Collection<String>,
     private val random: Random,
     private val folderOf: (String) -> String?,
     startAt: String? = null,

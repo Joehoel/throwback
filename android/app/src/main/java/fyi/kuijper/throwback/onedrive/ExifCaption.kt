@@ -15,21 +15,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
 /**
- * Reads the caption from *embedded* photo metadata (EXIF/XMP). Needed since OneDrive's new storage
- * backend (item ids with `!s…`) stops returning the caption as `driveItem.description` even though it
- * is in the file — Windows writes it (Verkenner Details tab: Titel/Onderwerp/Opmerkingen) to the XMP
- * `dc:description`/`dc:title`, the Windows `XP*` tags (UTF-16), and EXIF `ImageDescription`.
- *
- * Parsing is delegated to **metadata-extractor** (Drew Noakes): it reads every format the mixed library
- * holds (JPEG/PNG/HEIC/TIFF), decodes the Windows `XP*` tags as UTF-16LE, and parses XMP via xmpcore —
- * all the byte-level work we used to hand-roll. Crucially it is pure-JVM, so this whole path now unit-
- * tests without an instrumented device (unlike `androidx.exifinterface`, which it replaced).
- *
- * The caller passes a slice from the front of the file ([readMetadataHeader] sizes it via
- * [JpegSegments]); that slice must cover the EXIF + XMP `APP1` segments. We keep only the source
- * *order* ([pickCaption]) and text *clean-up* ([cleanCaption]) here, both pure and Android-free.
+ * Read embedded dates and captions from the file header supplied by [readMetadataHeader].
+ * Windows stores the same fields in several schemas. OneDrive may omit the caption from
+ * driveItem.description, so keep the winning tag alongside each value for diagnostics.
  */
 internal object ExifCaption {
+    private data class Field(val source: String, val value: String)
 
     private val cameraTime = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
         .withResolverStyle(ResolverStyle.STRICT)
@@ -45,7 +36,6 @@ internal object ExifCaption {
         val windows = metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)
         val iptc = metadata.getFirstDirectoryOfType(IptcDirectory::class.java)
         val xmp = metadata.getFirstDirectoryOfType(XmpDirectory::class.java)?.xmpProperties.orEmpty()
-        fun text(key: String) = xmp[key]?.takeIf { it.isNotBlank() } ?: xmp["$key[1]"]
 
         // Windows System.Photo.DateTaken can be stored in several schemas. Never use
         // file creation, upload, modification or acquisition times as capture dates.
@@ -54,17 +44,19 @@ internal object ExifCaption {
             ?: xmpDate("xmp:CreateDate", xmp["xmp:CreateDate"])
             ?: cameraDate("EXIF.DateTimeDigitized", exif?.getString(ExifSubIFDDirectory.TAG_DATETIME_DIGITIZED))
             ?: xmpDate("exif:DateTimeOriginal", xmp["exif:DateTimeOriginal"])
-        val caption = pickCaption(
-            xmp = text("dc:description"),
-            title = text("dc:title"),
-            xpTitle = windows?.getDescription(ExifIFD0Directory.TAG_WIN_TITLE),
-            xpSubject = windows?.getDescription(ExifIFD0Directory.TAG_WIN_SUBJECT),
-            xpComment = windows?.getDescription(ExifIFD0Directory.TAG_WIN_COMMENT),
-            imageDescription = windows?.getDescription(ExifIFD0Directory.TAG_IMAGE_DESCRIPTION),
-            xmpComment = text("exif:UserComment"),
-            userComment = exif?.getDescription(ExifSubIFDDirectory.TAG_USER_COMMENT),
-            iptcCaption = iptc?.getString(IptcDirectory.TAG_CAPTION),
-        )
+
+        fun caption(source: String, raw: String?) = cleanCaption(raw)?.let { Field(source, it) }
+        fun xmpCaption(key: String) = caption(key, xmp[key]?.takeIf { it.isNotBlank() } ?: xmp["$key[1]"])
+
+        val caption = xmpCaption("dc:description")
+            ?: xmpCaption("dc:title")
+            ?: caption("EXIF.XPTitle", windows?.getDescription(ExifIFD0Directory.TAG_WIN_TITLE))
+            ?: caption("EXIF.XPSubject", windows?.getDescription(ExifIFD0Directory.TAG_WIN_SUBJECT))
+            ?: caption("EXIF.XPComment", windows?.getDescription(ExifIFD0Directory.TAG_WIN_COMMENT))
+            ?: xmpCaption("exif:UserComment")
+            ?: caption("EXIF.UserComment", exif?.getDescription(ExifSubIFDDirectory.TAG_USER_COMMENT))
+            ?: caption("IPTC.Caption", iptc?.getString(IptcDirectory.TAG_CAPTION))
+            ?: caption("EXIF.ImageDescription", windows?.getDescription(ExifIFD0Directory.TAG_IMAGE_DESCRIPTION))
         val complete = JpegSegments.headerEnd(bytes)?.let { it <= bytes.size } == true && !metadata.hasErrors()
         return EmbeddedMetadata(date?.value, caption?.value, complete, date?.source, caption?.source)
     }
@@ -84,30 +76,12 @@ internal object ExifCaption {
             ?.takeIf { it.year in 1..9999 }?.let { Field(source, it.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)) }
 }
 
-internal data class Field(val source: String, val value: String)
-
-/** Keep the existing caption priority and try other Windows fields before ImageDescription. */
-internal fun pickCaption(
-    xmp: String?, xpTitle: String?, xpSubject: String?, xpComment: String?, imageDescription: String?,
-    title: String? = null, xmpComment: String? = null, userComment: String? = null, iptcCaption: String? = null,
-): Field? {
-    fun field(name: String, raw: String?) = cleanCaption(raw)?.let { Field(name, it) }
-    return field("dc:description", xmp)
-        ?: field("dc:title", title)
-        ?: field("EXIF.XPTitle", xpTitle)
-        ?: field("EXIF.XPSubject", xpSubject)
-        ?: field("EXIF.XPComment", xpComment)
-        ?: field("exif:UserComment", xmpComment)
-        ?: field("EXIF.UserComment", userComment)
-        ?: field("IPTC.Caption", iptcCaption)
-        ?: field("EXIF.ImageDescription", imageDescription)
-}
+private val captionWhitespace = Regex("[\\p{Cntrl}\\s]+")
 
 /** Strip control/NUL chars (incl. the UTF-16 null terminator), normalize whitespace; null if empty. */
 internal fun cleanCaption(value: String?): String? = value
     ?.let(::repairLatin1Utf8)
-    ?.replace(Regex("\\p{Cntrl}"), " ")
-    ?.replace(Regex("\\s+"), " ")
+    ?.replace(captionWhitespace, " ")
     ?.trim()
     ?.ifBlank { null }
 

@@ -3,6 +3,7 @@ package fyi.kuijper.throwback.player
 import fyi.kuijper.throwback.db.PhotoRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import kotlin.random.Random
 
@@ -61,7 +62,9 @@ class PhotoOrderTest {
         order.update(listOf(p(next, 2020, "2020-03-01").copy(description = "Bos").key()))
         assertEquals(next, order.playlist.next())
         val chronological = PhotoOrder(listOf(b, a).map { it.key() }, false, preferMetadata = true)
+        val playlist = chronological.playlist
         chronological.update(listOf(b.copy(description = "Bos").key()))
+        assertSame(playlist, chronological.playlist)
         assertEquals("a", chronological.playlist.current)
         assertEquals("b", chronological.playlist.next())
     }
@@ -90,12 +93,13 @@ class PhotoOrderTest {
 
     @Test
     fun `chronologische wijzigingen en nieuwe fotos blijven op datum gesorteerd`() {
-        val order = PhotoOrder(listOf(p("a", 2001).key(), p("c", 2003).key()), false)
+        val a = p("a", 2000)
+        val order = PhotoOrder(listOf(a.key(), p("c", 2003).key()), false)
         order.update(listOf(p("b", 2002).key()))
         assertEquals("b", order.playlist.next())
-        order.update(listOf(p("c", 2000).key()))
+        order.update(listOf(p("c", 2001).key(), a.copy(description = "Tuin").key()))
         assertEquals("b", order.playlist.current)
-        assertEquals("c", order.playlist.next())
+        assertEquals("a", order.playlist.next())
     }
 
     @Test

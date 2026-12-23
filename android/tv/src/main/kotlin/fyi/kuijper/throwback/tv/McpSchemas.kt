@@ -68,7 +68,7 @@ internal object McpSchemas {
             put("type", "integer")
             put("minimum", 0)
             put("maximum", IndexQuery.MAX_LIMIT)
-            put("description", "10 by default. Set to 0 for totals without photo details.")
+            put("description", "${defaultIndexQuery.limit} by default. Set to 0 for totals without photo details.")
         },
     ), required = listOf("device"))
 

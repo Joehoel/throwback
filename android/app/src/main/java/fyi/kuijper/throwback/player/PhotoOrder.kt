@@ -18,6 +18,10 @@ data class PhotoKey(
 
 fun PhotoRow.key() = PhotoKey(id, path, year, taken, name, version, metadataRead, !description.isNullOrBlank())
 
+private val chronological = compareBy<PhotoKey>(
+    { it.year ?: Int.MAX_VALUE }, { it.taken ?: "9999" }, { it.name }, { it.id },
+)
+
 /** Keeps both ordering modes in sync with the same stream of index changes. */
 class PhotoOrder(
     initial: List<PhotoKey>, shuffle: Boolean, private val random: Random = Random.Default,
@@ -55,17 +59,18 @@ class PhotoOrder(
         }
 
     fun update(upserts: List<PhotoKey>, removed: List<String> = emptyList()) {
+        val bag = cursor as? ShufflePlaylist
         val added = mutableListOf<String>()
         var regroup = false
         for (photo in upserts) {
             val old = photos.put(photo.id, photo)
-            if (old == photo) continue
-            if (old == null) added.add(photo.id)
-            else if (old.path != photo.path ||
-                (preferMetadata && photo.id != current && old.metadataScore != photo.metadataScore)) regroup = true
-            needsSort = !shuffle
+            when {
+                bag == null -> needsSort = needsSort || old == null || chronological.compare(old, photo) != 0
+                old == null -> added.add(photo.id)
+                old.path != photo.path -> regroup = true
+                preferMetadata && photo.id != current && old.metadataScore != photo.metadataScore -> regroup = true
+            }
         }
-        val bag = cursor as? ShufflePlaylist
         if (regroup) bag?.regroup()
         bag?.append(added)
         if (removed.isNotEmpty()) {
@@ -75,12 +80,10 @@ class PhotoOrder(
     }
 
     private fun create(shuffle: Boolean, current: String?): Playlist {
-        if (shuffle) return ShufflePlaylist(photos.keys.toList(), random, { photos[it]?.path }, current) { id ->
+        if (shuffle) return ShufflePlaylist(photos.keys, random, { photos[it]?.path }, current) { id ->
             if (preferMetadata) photos.getValue(id).metadataScore else 0
         }
-        val sorted = photos.values.sortedWith(
-            compareBy({ it.year ?: Int.MAX_VALUE }, { it.taken ?: "9999" }, { it.name }, { it.id }),
-        )
+        val sorted = photos.values.sortedWith(chronological)
         return LinearPlaylist(sorted.map { it.id }, current)
     }
 }

@@ -114,17 +114,28 @@ class ExifCaptionParseTest {
         assertEquals("Joël op vaderdag", ExifCaption.read(jpeg(exif = listOf(xp(TagId.XP_TITLE, "Joël op vaderdag"))))?.caption)
     }
 
-    @Test fun `recovers an XPSubject when there is no title`() {
-        assertEquals("Onderwerp", ExifCaption.read(jpeg(exif = listOf(xp(TagId.XP_SUBJECT, "Onderwerp"))))?.caption)
+    @Test fun blankTitleFallsBackToSubjectThenComment() {
+        val title = xp(TagId.XP_TITLE, " \t ")
+        val subject = xp(TagId.XP_SUBJECT, "Onderwerp")
+        val comment = xp(TagId.XP_COMMENT, "Opmerking")
+        val both = checkNotNull(ExifCaption.read(jpeg(listOf(title, comment, subject))))
+        assertEquals("Onderwerp", both.caption)
+        assertEquals("EXIF.XPSubject", both.captionSource)
+        val onlyComment = checkNotNull(ExifCaption.read(jpeg(listOf(title, comment))))
+        assertEquals("Opmerking", onlyComment.caption)
+        assertEquals("EXIF.XPComment", onlyComment.captionSource)
+        assertNull(ExifCaption.read(jpeg(listOf(title)))?.caption)
     }
 
     // Clean XMP must win over the mojibake-prone EXIF ImageDescription per ADR-0019's read order.
     @Test fun `XMP description wins over EXIF ImageDescription`() {
         val bytes = jpeg(
-            exif = listOf(ascii(TagId.IMAGE_DESCRIPTION, "iets ouds")),
+            exif = listOf(ascii(TagId.IMAGE_DESCRIPTION, "JoÃ«l"), xp(TagId.XP_TITLE, "iets ouds")),
             xmp = xmpPacket("dc:description", "Wokken op vaderdag"),
         )
-        assertEquals("Wokken op vaderdag", ExifCaption.read(bytes)?.caption)
+        val metadata = checkNotNull(ExifCaption.read(bytes))
+        assertEquals("Wokken op vaderdag", metadata.caption)
+        assertEquals("dc:description", metadata.captionSource)
     }
 
     @Test fun `falls back to dc-title when there is no description`() {

@@ -4,15 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * The pure (Android-free) pieces beneath [ExifCaption]: the source-priority [pickCaption] and the
- * text clean-up [cleanCaption]. The full EXIF/XMP parse is covered end-to-end in [ExifCaptionParseTest]
- * (metadata-extractor is pure-JVM, so that no longer needs an instrumented device).
- */
 class ExifCaptionTextTest {
 
     @Test fun `clean normalizes whitespace and empties`() {
-        assertEquals("a b", cleanCaption("  a   b\n"))
+        assertEquals("a b", cleanCaption("  a \u0000 \tb\n"))
         assertNull(cleanCaption("   "))
         assertNull(cleanCaption(null))
     }
@@ -30,30 +25,5 @@ class ExifCaptionTextTest {
         assertEquals("Joël", cleanCaption("Joël"))       // already-correct trema must survive
         assertEquals("Wokken op vaderdag", cleanCaption("Wokken op vaderdag"))
         assertEquals("Anne & Tom", cleanCaption("Anne & Tom"))
-    }
-
-    // The read order ADR-0019 mandates: clean XMP/XP win, the mojibake EXIF ImageDescription is the
-    // last resort. A Windows photo carries the caption in several places at once, so when XMP is
-    // present its clean value must win over a mojibake EXIF one.
-    @Test fun `XMP wins over the EXIF ImageDescription`() {
-        assertEquals("Joël", pickCaption("Joël", "Joël", null, null, "JoÃ«l")?.value)
-    }
-
-    // The bug the user hit: the caption lives ONLY in a Windows XP tag (no XMP, no ImageDescription).
-    // The old reader looked only at ImageDescription + XMP, so these came back empty on the TV.
-    @Test fun `recovers a caption that lives only in an XP tag`() {
-        assertEquals("Wokken op vaderdag", pickCaption(null, "Wokken op vaderdag", null, null, null)?.value)
-    }
-
-    @Test fun `falls back XPTitle then XPSubject then XPComment`() {
-        assertEquals("Onderwerp", pickCaption(null, null, "Onderwerp", "Opmerking", null)?.value)
-        assertEquals("Opmerking", pickCaption(null, null, null, "Opmerking", null)?.value)
-    }
-
-    // Nothing clean anywhere → fall through to EXIF ImageDescription rather than returning null.
-    @Test fun `uses EXIF ImageDescription only as the last resort`() {
-        assertEquals("Vakantie", pickCaption(null, null, null, null, "Vakantie")?.value)
-        assertNull(pickCaption(null, null, null, null, null))
-        assertNull(pickCaption("  ", "", null, "\t", null)) // all blank/control → null
     }
 }

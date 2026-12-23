@@ -12,6 +12,7 @@ import fyi.kuijper.throwback.remote.IndexSummary
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -37,7 +38,11 @@ class PhotoIndexTest {
             val dao = database.photoDao()
             assertEquals("cursor", dao.deltaLinkFor("root"))
             assertNull(dao.get("root", "a")?.year)
-            assertEquals("2001-02-03T04:05:06", dao.get("root", "b")?.taken)
+            // An unchanged sync must preserve the known date and the pending caption read.
+            dao.upsertAll("root", listOf(PhotoRow("b", "b.jpg", "E", null, null, null, "/E", version = "v1")))
+            val pending = checkNotNull(dao.get("root", "b"))
+            assertEquals("2001-02-03T04:05:06", pending.taken)
+            assertEquals(false, pending.metadataRead)
             assertEquals(true, dao.get("root", "c")?.metadataRead)
             assertEquals(IndexSummary(3, 2, 2, 1, 1), dao.indexSummary("root"))
             val new = EmbeddedMetadata("1999-06-05", "Oma", true, "IPTC.DateCreated", "IPTC.Caption")
@@ -63,8 +68,12 @@ class PhotoIndexTest {
             dao.upsertAll("elsewhere", listOf(photo.copy(description = "Private")))
             dao.upsertAll("root", listOf(photo, photo.copy(id = "b", description = "Strand"),
                 photo.copy(id = "c", taken = "2001-01-02", year = 2001, metadataRead = true)))
-            suspend fun page(filter: String, after: String = "", limit: Int = 10) =
-                dao.indexPage("root", IndexQuery(filter, after, limit), "b", false)
+            suspend fun page(filter: String, after: String = "", limit: Int = 10, visible: String? = "b") =
+                dao.indexPage("root", IndexQuery(filter, after, limit), visible, false)
+            assertEquals("b", page("current", after = "a").photos.single().id)
+            assertTrue(page("current", after = "b").photos.isEmpty())
+            assertTrue(page("current", visible = null).photos.isEmpty())
+            assertNull(page("current", visible = "a").photos.single().description)
             assertEquals(IndexSummary(3, 2, 1, 1, 1), page("all", limit = 0).summary)
             assertEquals(emptyList<String>(), page("all", limit = 0).photos.map { it.id })
             assertEquals(listOf("a", "b"), page("pending").photos.map { it.id })

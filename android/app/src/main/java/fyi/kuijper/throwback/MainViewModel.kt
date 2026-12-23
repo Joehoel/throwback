@@ -260,19 +260,20 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     /** Same operations as the remote control. Never offer login, folder selection or disconnect. */
     internal suspend fun control(command: Command, showHint: Boolean): Reply {
         command.index?.let { request ->
-            val selected = source ?: return Reply(error = "index_unavailable")
+            fun unavailable() = Reply(error = "index_unavailable")
+            val selected = source ?: return unavailable()
             fun available() = provider.account.value == Account.Connected &&
                 source === selected && !selected.status.value.rootMissing
-            if (!available()) return Reply(error = "index_unavailable")
+            if (!available()) return unavailable()
             val visible = slideshow.state.value.frame?.photo?.takeIf { it.rootId == selected.scopeId }
             val page = try {
                 db.indexPage(selected.scopeId, request, visible?.id, selected.status.value.syncing)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                return Reply(error = "index_unavailable")
+                return unavailable()
             }
-            return if (available()) Reply(index = page) else Reply(error = "index_unavailable")
+            return if (available()) Reply(index = page) else unavailable()
         }
         val screen = when (state.value) {
             is UiState.Show -> if (showHint) Screen.SETUP else Screen.SHOW

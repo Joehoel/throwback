@@ -28,8 +28,11 @@ interface PhotoDao {
         FROM photo WHERE rootId = :rootId""")
     suspend fun indexSummary(rootId: String): IndexSummary
 
-    @Query("""SELECT * FROM photo WHERE rootId = :rootId AND id > :after AND (
-        :filter = 'all' OR (:filter = 'current' AND id = :visible) OR
+    // Keep the current photo lookup on the (rootId, id) key, separate from the folder scan.
+    @Query("""SELECT * FROM photo WHERE :filter = 'current' AND rootId = :rootId AND id = :visible AND id > :after
+        UNION ALL
+        SELECT * FROM photo WHERE :filter != 'current' AND rootId = :rootId AND id > :after AND (
+        :filter = 'all' OR
         (:filter = 'pending' AND NOT metadataRead) OR
         (:filter = 'missing_date' AND taken IS NULL) OR
         (:filter = 'missing_description' AND NULLIF(trim(description), '') IS NULL) OR
