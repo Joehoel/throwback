@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,9 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.ScaleFactor
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import fyi.kuijper.throwback.R
@@ -44,42 +46,49 @@ fun Wordmark(large: Boolean = false) {
     }
 }
 
-// Frame the right side of the original banner, keeping its embedded lettering outside the crop.
-private object CoastScale : ContentScale {
-    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
-        // The illustration occupies the rightmost 46% of the 3:1 banner.
-        val scale = maxOf(dstSize.height / srcSize.height, dstSize.width / (srcSize.width * .46f))
-        return ScaleFactor(scale, scale)
-    }
-}
-
+// The banner is 3:1. Keep the shoreline below the printed lettering and the sky to its right.
+// This leaves the live wordmark and controls in the night sky without dimming the illustration.
 @Composable
-private fun Coast(modifier: Modifier, fade: Brush) {
-    Box(modifier) {
-        Image(
-            painterResource(R.drawable.sunset),
-            contentDescription = null,
-            alignment = Alignment.BottomEnd,
-            contentScale = CoastScale,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(Modifier.fillMaxSize().background(fade))
+private fun Coast() {
+    val banner = painterResource(R.drawable.sunset)
+    Canvas(Modifier.fillMaxSize()) {
+        val width = size.width * 1.34f
+        val height = width / 3f
+        val left = size.width * 1.028f - width
+        val top = size.height - height
+        val sky = Size(size.width * 1.74f, size.width * .58f)
+        // Fill the cutout with just the empty strip at the top of the artwork.
+        val strip = sky.height * .195f
+        var y = 0f
+        while (strip > 0 && y < top + height * .7f) {
+            translate(top = y) {
+                clipRect(bottom = strip) { with(banner) { draw(sky) } }
+            }
+            y += strip
+        }
+        translate(left, top) {
+            val coast = Path().apply {
+                moveTo(0f, height * .70f)
+                lineTo(width * .27f, height * .70f)
+                lineTo(width * .37f, height * .56f)
+                lineTo(width * .54f, height * .54f)
+                lineTo(width * .54f, 0f)
+                lineTo(width, 0f)
+                lineTo(width, height)
+                lineTo(0f, height)
+                close()
+            }
+            clipPath(coast) { with(banner) { draw(Size(width, height)) } }
+        }
     }
 }
 
 @Composable
 fun WelcomeLayout(content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Background)) {
-        Coast(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.70f),
-            Brush.horizontalGradient(
-                0f to Background,
-                .12f to Background.copy(alpha = .94f),
-                .48f to Background.copy(alpha = 0f),
-            ),
-        )
+        Coast()
         Box(
-            Modifier.fillMaxSize().padding(horizontal = SafeH, vertical = SafeV),
+            Modifier.fillMaxSize().padding(start = 62.dp, end = SafeH, top = SafeV, bottom = SafeV + 92.dp),
             contentAlignment = Alignment.CenterStart,
             content = content,
         )
@@ -89,13 +98,9 @@ fun WelcomeLayout(content: @Composable BoxScope.() -> Unit) {
 @Composable
 fun MenuLayout(heading: @Composable () -> Unit, content: @Composable () -> Unit) {
     Row(Modifier.fillMaxSize().background(Background)) {
-        Box(Modifier.fillMaxWidth(.36f).fillMaxHeight()) {
-            Coast(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(.47f),
-                Brush.verticalGradient(0f to Background, .46f to Background.copy(alpha = 0f)),
-            )
-            Box(Modifier.padding(start = SafeH, top = SafeV, end = 16.dp)) { heading() }
-        }
+        Box(
+            Modifier.fillMaxWidth(.36f).fillMaxHeight().padding(start = SafeH, top = 38.dp, end = 8.dp, bottom = SafeV),
+        ) { heading() }
         Box(Modifier.fillMaxSize().padding(vertical = SafeV)) { content() }
     }
 }

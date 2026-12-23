@@ -39,8 +39,6 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Switch
-import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceS
@@ -111,12 +109,12 @@ fun actionColors(primary: Boolean = false) = ButtonDefaults.colors(
  * clips; the text inherits the content color, which flips on focus.
  */
 @Composable
-private fun SurfaceRow(
-    onClick: () -> Unit,
+fun WideRow(
     title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    leading: @Composable () -> Unit,
 ) {
     Surface(
         onClick = onClick,
@@ -133,7 +131,7 @@ private fun SurfaceRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            leading()
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(SpaceM))
             Column {
                 Text(title, style = MaterialTheme.typography.titleMedium)
@@ -147,40 +145,6 @@ private fun SurfaceRow(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun WideRow(
-    title: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-) {
-    SurfaceRow(onClick = onClick, title = title, subtitle = subtitle, modifier = modifier) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
-    }
-}
-
-@Composable
-fun SwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SurfaceRow(onClick = onToggle, title = title, subtitle = subtitle, modifier = modifier) {
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = MaterialTheme.colorScheme.secondary,
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedBorderColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-        )
     }
 }
 

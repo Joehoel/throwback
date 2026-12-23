@@ -66,15 +66,17 @@ internal class OneDrive(
         val folder = ui.chooseFolder() ?: return null
         currentCoroutineContext().ensureActive()
         if (!store.isConnected || identity != store.identity) return null
-        return select(folder)
+        return select(folder.id, folder.path)
     }
 
-    override fun select(folderId: String?): PhotoSource? {
+    override fun select(folderId: String?, path: String?): PhotoSource? {
         if (folderId != store.folderId) {
             sync.reset()
             revoke()
-            store.selectFolder(folderId)
+            store.selectFolder(folderId, path)
             restore()
+        } else if (path != null) {
+            store.selectFolder(folderId, path)
         }
         return active.value.singleOrNull()
     }
@@ -118,6 +120,7 @@ internal class OneDrive(
         override val id = checkNotNull(store.sourceId)
         override val scopeId = root.scopeId
         override val selectionId = root.folderId
+        override val folderPath get() = store.folderPath(selectionId)
         override val photos = Photos.from(this)
         override val status = sync.state
 
@@ -128,6 +131,15 @@ internal class OneDrive(
         override suspend fun refresh() {
             checkActive()
             sync.refresh(root)
+        }
+
+        // Older selections and renamed folders can be resolved without delaying playback.
+        override suspend fun refreshFolderPath() {
+            checkActive()
+            val relative = authenticated { GraphAccess(http, root).rootPath() } ?: return
+            checkActive()
+            val path = "${graph.name}/$relative"
+            if (path != folderPath) store.selectFolder(selectionId, path)
         }
 
         override suspend fun reconnect(ui: ConnectionUi) {

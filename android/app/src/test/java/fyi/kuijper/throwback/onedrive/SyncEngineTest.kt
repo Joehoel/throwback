@@ -147,6 +147,41 @@ class SyncEngineTest {
         assertNull(dao.deltaLinkFor("root"))
     }
 
+    @Test fun successIsScopedToTheFolderAndSurvivesOfflineRestart() = runTest {
+        val first = engine { url -> if ("children" in url) photo else seed }
+        first.refresh(root)
+        val checked = checkNotNull(first.state.value.lastCheckedAt)
+        first.reset()
+        val offline = engine { throw IOException() }
+        offline.refresh(root)
+        assertEquals(checked, offline.state.value.lastCheckedAt)
+        assertNotNull(offline.state.value.failure)
+        assertNull(dao.lastCheckedAt("other"))
+        dao.forget("root")
+        assertNull(dao.lastCheckedAt("root"))
+    }
+
+    @Test fun scanningShowsTheCurrentSubfolderBeforeItReturnsAnyPhotos() = runTest {
+        val child = """{"id":"c","name":"Texel","folder":{},"parentReference":{"driveId":"drive","id":"root"}}"""
+        val listing = CompletableDeferred<String>()
+        val engine = engine { url ->
+            when {
+                "/root/children" in url -> """{"value":[$child]}"""
+                "/c/children" in url -> listing.await()
+                "/c?" in url -> child
+                else -> seed
+            }
+        }
+        val scan = launch { engine.refresh(root) }
+        runCurrent()
+        assertEquals("Texel", engine.state.value.scanningFolder)
+        assertNull(engine.state.value.lastCheckedAt)
+        listing.complete("""{"value":[]}""")
+        scan.join()
+        assertNull(engine.state.value.scanningFolder)
+        assertNotNull(engine.state.value.lastCheckedAt)
+    }
+
     @Test fun overlappingRefreshesShareTheSameListing() = runTest {
         val page = CompletableDeferred<String>()
         var scans = 0

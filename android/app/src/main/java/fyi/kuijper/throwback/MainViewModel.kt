@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import fyi.kuijper.throwback.engine.Account
 import fyi.kuijper.throwback.engine.ConnectionUi
 import fyi.kuijper.throwback.engine.FolderPicker
+import fyi.kuijper.throwback.engine.FolderSelection
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.engine.SourceStatus
@@ -47,15 +48,15 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     private val status = provider.sources.flatMapLatest { sources ->
         sources.singleOrNull()?.status ?: flowOf(SourceStatus())
     }
-    private var choice: CompletableDeferred<String?>? = null
+    private var choice: CompletableDeferred<FolderSelection?>? = null
 
     private val prompts = object : ConnectionUi {
         override fun showCode(code: SignInCode) { navFlow.value = Nav.ShowingCode(code) }
 
-        override suspend fun chooseFolder(): String? {
-            val result = CompletableDeferred<String?>()
+        override suspend fun chooseFolder(): FolderSelection? {
+            val result = CompletableDeferred<FolderSelection?>()
             choice = result
-            navFlow.value = Nav.PickingFolder
+            navFlow.value = Nav.PickingFolder(source?.selectionId, fromSettings = navFlow.value is Nav.SettingsOpen)
             picker.openRoot()
             return try { result.await() } finally { if (choice === result) choice = null }
         }
@@ -72,7 +73,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     )
 
     private var connectJob: Job? = null
-    private var previousFolder: String? = null
+    private var folderPathJob: Job? = null
 
     // The single in-flight "wait for the first photos, then start the show" waiter (the boot handshake).
     // A new folder choice / retry cancels it, so at most one runs and the show starts exactly once.
@@ -100,8 +101,8 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         is Nav.Connect -> UiState.NeedsConnect
         is Nav.ShowingCode -> UiState.ShowCode(nav.code)
         is Nav.PickingFolder -> UiState.PickFolder(
-            pick.path, pick.folders, pick.suggestions, pick.loading,
-            canCancel = source != null, preparing = pick.preparing,
+            pick.displayPath, pick.folders, pick.suggestions, pick.loading,
+            canCancel = nav.previousFolder != null, preparing = pick.preparing,
         )
         is Nav.Showing -> if (syncS.rootMissing || (!syncS.syncing && !slide.hasPhotos && !slide.pendingDates)) {
             UiState.Error(syncS.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER, canChangeFolder = true)
@@ -111,18 +112,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             captionEnabled = set.captionEnabled,
             hint = slide.failure?.let(Errors::slideHint),
         )
-        is Nav.SettingsOpen -> UiState.Settings(
-            slideSeconds = set.slideSeconds,
-            shuffle = set.shuffle,
-            captionEnabled = set.captionEnabled,
-            indexed = syncS.indexed,
-            processed = syncS.processed,
-            total = syncS.total,
-            located = syncS.located,
-            geocoded = syncS.geocoded,
-            indexing = syncS.syncing,
-            syncError = syncS.failure?.let(Errors::message),
-        )
+        is Nav.SettingsOpen -> UiState.Settings(set, syncS, nav.folderPath)
         is Nav.Failed -> UiState.Error(nav.message, source != null)
     }
 
@@ -137,7 +127,6 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
                     Account.Expired, Account.Disconnected -> {
                         cancelPending()
                         picker.reset()
-                        previousFolder = null
                         navFlow.value = if (account == Account.Expired) Nav.Failed(Errors.EXPIRED) else Nav.Connect
                     }
                 }
@@ -146,6 +135,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     }
 
     private fun cancelPending() {
+        folderPathJob?.cancel()
         connectJob?.cancel()
         firstPhotosJob?.cancel()
     }
@@ -173,16 +163,21 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     }
 
     fun cancelFolderPick() {
+        val nav = navFlow.value as? Nav.PickingFolder ?: return
         if (picker.state.value.preparing) {
             firstPhotosJob?.cancel()
             slideshow.reset()
-            provider.select(previousFolder)
-            previousFolder = null
+            val restored = provider.select(nav.previousFolder)
+            if (nav.fromSettings && restored != null) {
+                // A cancelled switch reset the shared sync state. Settings needs the original counts
+                // again, even if playback stays stopped until the user presses Back.
+                viewModelScope.launch { restored.refresh() }
+            }
             picker.cancelPreparing()
-        } else if (source != null) {
+        } else if (nav.previousFolder != null) {
             choice?.complete(null)
             picker.reset()
-            startShow()
+            if (nav.fromSettings) openSettings() else startShow()
         }
     }
 
@@ -194,11 +189,11 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     private fun onFolderChosen(crumb: Crumb) {
         val id = crumb.id ?: return
         if (provider.account.value != Account.Connected || picker.state.value.preparing) return
-        previousFolder = source?.selectionId
-        picker.markPreparing()
-        if (choice?.complete(id) != true) {
+        picker.markPreparing(crumb)
+        val folder = FolderSelection(id, picker.state.value.displayPath.joinToString("/") { it.name })
+        if (choice?.complete(folder) != true) {
             // Back during indexing restores the picker with its previous path and focus.
-            provider.select(id)
+            provider.select(id, folder.path)
             startShow()
         }
     }
@@ -222,7 +217,6 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
                         return@launch
                     }
                 }
-                previousFolder = null
                 picker.reset()
                 navFlow.value = Nav.Showing
             } catch (e: CancellationException) {
@@ -239,7 +233,22 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
 
     fun openSettings() {
         slideshow.stop() // pause the loop so it doesn't keep advancing while in settings
-        navFlow.value = Nav.SettingsOpen
+        val current = source ?: return
+        val opened = Nav.SettingsOpen(current.folderPath)
+        navFlow.value = opened
+        folderPathJob?.cancel()
+        folderPathJob = viewModelScope.launch {
+            try {
+                current.refreshFolderPath()
+                if (source === current && navFlow.value == opened) {
+                    navFlow.value = Nav.SettingsOpen(current.folderPath)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A failed name lookup must not block settings or replace the cached breadcrumb.
+            }
+        }
     }
 
     // Writing to [settings] updates settings.state → the combined UiState follows automatically.
@@ -250,7 +259,10 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     }
     fun setCaptionEnabled(enabled: Boolean) { settings.captionEnabled = enabled }
 
-    fun closeSettings() = startShow()
+    fun closeSettings() {
+        folderPathJob?.cancel()
+        startShow()
+    }
 
     /** Same operations as the remote control. Never offer login, folder selection or disconnect. */
     internal suspend fun control(command: Command, showHint: Boolean): Reply {

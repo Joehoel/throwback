@@ -36,7 +36,13 @@ internal class TokenStore internal constructor(private val prefs: SharedPreferen
             return folderId?.let { LibraryRoot(source.library, it, source.prefix + it) }
         }
 
-    fun selectFolder(id: String?) = prefs.edit { putString("folder_id", id) }
+    // Scoped to this verified drive. Retain the old name when Back restores the previous selection.
+    fun folderPath(id: String): String? = prefs.getString("folder_path:$id", null)
+
+    fun selectFolder(id: String?, path: String? = null) = prefs.edit {
+        putString("folder_id", id)
+        if (id != null && path != null) putString("folder_path:$id", path)
+    }
 
     fun connect(drive: DriveIdentity, refresh: String) {
         val credential = DeviceCredential.seal(refresh, drive)

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -53,7 +52,6 @@ fun SlideshowScreen(
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onTogglePause: () -> Unit,
-    onChangeFolder: () -> Unit,
     onOpenSettings: () -> Unit,
     onExitApp: () -> Unit,
 ) {
@@ -114,7 +112,6 @@ fun SlideshowScreen(
             ControlBar(
                 paused = state.clock.paused,
                 onTogglePause = { onTogglePause(); controlsVisible = false },
-                onChangeFolder = onChangeFolder,
                 onOpenSettings = onOpenSettings,
                 firstFocus = barFocus,
             )
@@ -126,7 +123,6 @@ fun SlideshowScreen(
 private fun ControlBar(
     paused: Boolean,
     onTogglePause: () -> Unit,
-    onChangeFolder: () -> Unit,
     onOpenSettings: () -> Unit,
     firstFocus: FocusRequester,
 ) {
@@ -144,7 +140,6 @@ private fun ControlBar(
                 modifier = Modifier.focusRequester(firstFocus),
                 primary = true,
             )
-            ActionButton("Andere map", Icons.Default.Folder, onChangeFolder)
             ActionButton("Instellingen", Icons.Default.Settings, onOpenSettings)
         }
     }

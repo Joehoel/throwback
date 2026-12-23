@@ -40,7 +40,6 @@ fun ConnectFlow(
             onNext = vm::nextPhoto,
             onPrev = vm::previousPhoto,
             onTogglePause = vm::togglePause,
-            onChangeFolder = vm::changeFolder,
             onOpenSettings = vm::openSettings,
             onExitApp = onExitApp,
         )
@@ -50,6 +49,7 @@ fun ConnectFlow(
             onShuffle = vm::setShuffle,
             onCaption = vm::setCaptionEnabled,
             onClose = vm::closeSettings,
+            onChangeFolder = vm::changeFolder,
             onOpenScreensaverSettings = onOpenScreensaverSettings,
             onDisconnect = vm::disconnect,
             screensaverConfigurable = screensaverConfigurable,

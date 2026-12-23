@@ -19,18 +19,25 @@ internal class GraphSync(private val http: GraphHttp) {
         val untypedDeletions: Set<String> = emptySet(),
     )
 
-    suspend fun crawl(root: LibraryRoot, onBatch: suspend (List<PhotoRow>) -> Unit) {
+    private data class PendingFolder(val id: String, val relativePath: String)
+
+    suspend fun crawl(
+        root: LibraryRoot,
+        onFolder: (String) -> Unit = {},
+        onBatch: suspend (List<PhotoRow>) -> Unit,
+    ) {
         val access = GraphAccess(http, root)
         val folderId = root.folderId
         val visited = mutableSetOf<String>()
-        val queue = ArrayDeque<String>()
-        queue.add(folderId)
+        val queue = ArrayDeque<PendingFolder>()
+        queue.add(PendingFolder(folderId, ""))
         var found = false
         var descent = 0
         while (queue.isNotEmpty()) {
-            val id = queue.removeFirst()
+            val (id, relativePath) = queue.removeFirst()
             if (!visited.add(id)) continue
             if (id != folderId && !access.folder(id)) continue
+            onFolder(relativePath)
             try {
                 http.paginate("/me/drive/items/$id/children?%24select=$ITEM_FIELDS&%24top=200") { page ->
                     val children = page.driveItems().filter { root.directChild(it, id) }
@@ -38,11 +45,14 @@ internal class GraphSync(private val http: GraphHttp) {
                     var firstFolder = true
                     for (child in children) {
                         if (!GraphSchema.isFolder(child)) continue
-                        val childId = child.getString("id")
+                        val childFolder = PendingFolder(
+                            child.getString("id"),
+                            "$relativePath/${child.optString("name")}".trim('/'),
+                        )
                         if (!found && descent < 4 && firstFolder) {
-                            queue.addFirst(childId)
+                            queue.addFirst(childFolder)
                             descent++
-                        } else queue.addLast(childId)
+                        } else queue.addLast(childFolder)
                         firstFolder = false
                     }
                     val path = children.firstNotNullOfOrNull {

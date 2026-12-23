@@ -10,6 +10,8 @@ Menus are in Dutch. Throwback has read-only access to OneDrive.
 
 **← / →** previous or next photo · **OK** pause or resume · **↓** toggle controls · **Back** close controls or exit
 
+In **Instellingen**, check indexing progress or select **Fotomap** to change folders.
+
 ## Build from source
 
 With JDK 21 and Android SDK Platform 37.2 installed, run `cd android && ./gradlew verify`.

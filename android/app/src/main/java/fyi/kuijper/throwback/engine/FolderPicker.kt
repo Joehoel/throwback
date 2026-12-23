@@ -24,8 +24,11 @@ class FolderPicker(
         val suggestions: List<FolderSuggestion> = emptyList(),
         val loading: Boolean = false,
         /** A folder was chosen and we're waiting for its first photos; freezes the picker meanwhile. */
-        val preparing: Boolean = false,
-    )
+        val selected: Crumb? = null,
+    ) {
+        val preparing get() = selected != null
+        val displayPath get() = if (selected == null || selected == path.lastOrNull()) path else path + selected
+    }
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -40,13 +43,13 @@ class FolderPicker(
     }
 
     fun cancelPreparing() {
-        _state.value = state.value.copy(preparing = false)
+        _state.value = state.value.copy(selected = null)
     }
 
     /** Keep the picker visible while the first photos arrive. */
-    fun markPreparing() {
+    fun markPreparing(selected: Crumb) {
         cancel()
-        _state.value = _state.value.copy(preparing = true, loading = false)
+        _state.value = _state.value.copy(selected = selected, loading = false)
     }
 
     /** Start at the OneDrive root (id null is not selectable, only browsable). */
