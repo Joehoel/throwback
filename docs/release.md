@@ -35,7 +35,6 @@ removed, other workflows with access to repository secrets can still reference t
    APK it checks the public SHA-256 certificate fingerprint against releases v1.0.2
    and v1.1.0. A mismatch stops publication. Restore the original signing key
    and investigate any difference before changing the expected fingerprint.
-   The same fingerprint protects downloads in [the installer](../scripts/tv_update.py).
    Only the publisher can write
    releases. It checks that the tag object still matches the reviewed one.
 

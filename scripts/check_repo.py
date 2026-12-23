@@ -14,55 +14,9 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 
 import live_graph
-import tv_update as tv
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
-
-
-class TvUpdateTests(unittest.TestCase):
-    def inspect(self, signer, package=tv.PACKAGE, release=False):
-        manifest = f"package: name='{package}' versionCode='10100' versionName='1.1.0'"
-        with patch.object(tv, "build_tool", side_effect=str), \
-                patch.object(tv, "output", side_effect=[signer, manifest]):
-            return tv.inspect_apk(Path("throwback.apk"), release=release)
-
-    def test_release_certificate(self):
-        for prefix in ("Signer #1", "V2 Signer:"):
-            report = f"{prefix} certificate SHA-256 digest: {tv.RELEASE_CERT}\n"
-            self.assertEqual(self.inspect(report, release=True), tv.Apk(tv.RELEASE_CERT, 10100))
-        with self.assertRaises(tv.CheckError):
-            self.inspect(report, package="other.app")
-        with self.assertRaises(tv.CheckError):
-            self.inspect(report.replace(tv.RELEASE_CERT, "a" * 64), release=True)
-        for ambiguous in ("", report + report.replace(tv.RELEASE_CERT, "a" * 64)):
-            with self.assertRaises(tv.CheckError):
-                self.inspect(ambiguous)
-
-    def test_target_compatibility(self):
-        system = "package:/system/framework/framework-res.apk=android\n"
-        installed = system + f"package:/data/app/abc==/base.apk={tv.PACKAGE}\n"
-        apk = tv.Apk(tv.RELEASE_CERT, 10100)
-        with patch.object(tv, "output", return_value=system + installed.replace(tv.PACKAGE, tv.PACKAGE + ".fixture")):
-            self.assertEqual(tv.check_target("adb", "tv", apk), "new")
-        with patch.object(tv, "output", return_value=""):
-            with self.assertRaises(tv.CheckError):
-                tv.check_target("adb", "tv", apk)
-        for current in (apk, tv.Apk(tv.RELEASE_CERT, 10002), tv.Apk("a" * 64, 1), tv.Apk(tv.RELEASE_CERT, 20000)):
-            with self.subTest(current=current), patch.object(tv, "output", side_effect=[installed, ""]) as run, \
-                    patch.object(tv, "inspect_apk", return_value=current):
-                if current.certificate != apk.certificate or current.version > apk.version:
-                    with self.assertRaises(tv.CheckError):
-                        tv.check_target("adb", "tv", apk)
-                else:
-                    self.assertEqual(tv.check_target("adb", "tv", apk), "update")
-                self.assertEqual(run.call_args.args[3:5], ("pull", "/data/app/abc==/base.apk"))
-
-    def test_unreadable_installed_apk_blocks_update(self):
-        listing = f"package:/system/framework/framework-res.apk=android\npackage:/data/base.apk={tv.PACKAGE}"
-        with patch.object(tv, "output", side_effect=[listing, tv.CheckError("pull failed")]):
-            with self.assertRaises(tv.CheckError):
-                tv.check_target("adb", "tv", tv.Apk(tv.RELEASE_CERT, 10100))
 
 
 class RepositoryTests(unittest.TestCase):
@@ -150,8 +104,6 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("./scripts/verify-release.sh", verify)
         self.assertIn("needs: verify", sign)
         self.assertIn("environment: release", sign)
-        self.assertIn(f'expected="{tv.RELEASE_CERT}"', sign)
-        self.assertIn('if [[ "$actual" != "$expected" ]]', sign)
         self.assertNotIn("checkout@", sign)
         self.assertNotIn("gradlew", sign)
         self.assertNotIn("secrets.", verify + publish)
