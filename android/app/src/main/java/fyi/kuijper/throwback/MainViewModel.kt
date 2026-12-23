@@ -7,6 +7,7 @@ import fyi.kuijper.throwback.engine.Account
 import fyi.kuijper.throwback.engine.ConnectionUi
 import fyi.kuijper.throwback.engine.FolderPicker
 import fyi.kuijper.throwback.engine.FolderSelection
+import fyi.kuijper.throwback.engine.IndexPhase
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.engine.SourceStatus
@@ -15,20 +16,29 @@ import fyi.kuijper.throwback.remote.Reply
 import fyi.kuijper.throwback.remote.Screen
 import fyi.kuijper.throwback.remote.TvSettings
 import fyi.kuijper.throwback.remote.TvStatus
+import fyi.kuijper.throwback.ui.screens.indexStatusText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Coordinator: owns only the navigation flow ([Nav]) and derives [UiState] from it, combined with the
@@ -44,10 +54,6 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     private val source get() = provider.sources.value.singleOrNull()
     private val settings = container.settings
     private val slideshow: SlideshowEngine = container.slideshow
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val status = provider.sources.flatMapLatest { sources ->
-        sources.singleOrNull()?.status ?: flowOf(SourceStatus())
-    }
     private var choice: CompletableDeferred<FolderSelection?>? = null
 
     private val prompts = object : ConnectionUi {
@@ -78,6 +84,18 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     // The single in-flight "wait for the first photos, then start the show" waiter (the boot handshake).
     // A new folder choice / retry cancels it, so at most one runs and the show starts exactly once.
     private var firstPhotosJob: Job? = null
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val status = navFlow.map { it is Nav.SettingsOpen }.distinctUntilChanged().flatMapLatest { open ->
+        provider.sources.flatMapLatest { sources ->
+            val current = sources.singleOrNull()?.status
+            when {
+                current == null -> flowOf(SourceStatus())
+                open -> current.forDisplay()
+                else -> current.distinctUntilChanged { previous, next -> previous.syncing && next.syncing }
+            }
+        }
+    }
 
     val state: StateFlow<UiState> =
         combine(navFlow, slideshow.state, status, settings.state, picker.state) { nav, slide, syncS, set, pick ->
@@ -112,7 +130,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             captionEnabled = set.captionEnabled,
             hint = slide.failure?.let(Errors::slideHint),
         )
-        is Nav.SettingsOpen -> UiState.Settings(set, syncS, nav.folderPath)
+        is Nav.SettingsOpen -> UiState.Settings(set, indexStatusText(syncS), nav.folderPath)
         is Nav.Failed -> UiState.Error(nav.message, source != null)
     }
 
@@ -321,3 +339,18 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         viewModelScope.launch { provider.disconnect() }
     }
 }
+
+// Coalesce only UI updates. Playback, the first-photo waiter and TV commands read the source directly.
+internal fun Flow<SourceStatus>.forDisplay(clock: TimeSource = TimeSource.Monotonic): Flow<SourceStatus> =
+    channelFlow {
+        var previousPhase: IndexPhase? = null
+        var sentAt = clock.markNow()
+        collectLatest { next ->
+            if (next.syncing && previousPhase?.javaClass == next.phase.javaClass) {
+                delay(1.seconds - sentAt.elapsedNow())
+            }
+            send(next)
+            previousPhase = next.phase
+            sentAt = clock.markNow()
+        }
+    }

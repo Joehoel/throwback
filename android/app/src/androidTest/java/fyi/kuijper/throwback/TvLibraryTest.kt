@@ -7,8 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -25,6 +27,8 @@ import fyi.kuijper.throwback.onedrive.GraphHttp
 import fyi.kuijper.throwback.onedrive.OneDrive
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
 import fyi.kuijper.throwback.ui.ConnectFlow
+import fyi.kuijper.throwback.ui.screens.IndexBar
+import fyi.kuijper.throwback.ui.screens.IndexIcon
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -301,7 +305,7 @@ class TvLibraryTest {
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         waitFor { (vm.state.value as? UiState.PickFolder)?.preparing == false }
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
-        waitFor { (vm.state.value as? UiState.Settings)?.index?.indexed == 1 }
+        waitFor { (vm.state.value as? UiState.Settings)?.index?.second?.title == "1 foto" }
         ui.onNodeWithText("OneDrive › Foto’s › Testmap").assertIsDisplayed()
         ui.onNodeWithText("Fotomap").assertIsFocused()
         assertEquals("album", source.selectionId)
@@ -320,12 +324,36 @@ class TvLibraryTest {
         awaitPhoto()
         openSettings()
         ui.onNodeWithText("6 foto’s verwerkt").assertIsDisplayed()
+        ui.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
         key(Key.DirectionDown)
         remainingPhotos!!.complete(Unit)
-        waitFor { (vm.state.value as? UiState.Settings)?.index?.lastCheckedAt != null }
+        waitFor { (vm.state.value as? UiState.Settings)?.index?.status?.icon == IndexIcon.Done }
         ui.onNodeWithText("Index bijgewerkt").assertIsDisplayed()
         ui.onNodeWithText("48 foto’s").assertIsDisplayed()
         ui.onNodeWithText("Tijd per foto").assertIsFocused()
+    }
+
+    @Test fun rescanShowsOnlyTheKnownPhotoPercentageAndKeepsTheSelectedFolder() {
+        remainingPhotos = CompletableDeferred()
+        ui.runOnIdle { album = checkNotNull(drive.select("album")).scopeId }
+        runBlocking {
+            app.db.upsertAll(album, List(8) { PhotoRow("sample$it", "fixture.jpg", "", null, null, null, "") })
+            app.db.recordCheck(album, System.currentTimeMillis())
+        }
+        start(selected = false)
+        awaitPhoto()
+        openSettings()
+        waitFor { ((vm.state.value as? UiState.Settings)?.index?.bar as? IndexBar.Measured)?.percent == 75 }
+        ui.onNodeWithText("75%").assertIsDisplayed()
+        ui.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(.75f, 0f..1f))).assertIsDisplayed()
+        ui.onNodeWithText("6 van 8 bekende foto’s teruggevonden").assertIsDisplayed()
+        ui.onNodeWithText("Gekozen fotomap").assertIsDisplayed()
+        ui.onNodeWithText("OneDrive › Foto’s › Testmap").assertIsDisplayed()
+        ui.onNodeWithText("Fotomap").assertIsFocused()
+        remainingPhotos!!.complete(Unit)
+        waitFor { (vm.state.value as? UiState.Settings)?.index?.status?.icon == IndexIcon.Done }
+        ui.onNodeWithText("75%").assertDoesNotExist()
+        ui.onNodeWithText("48 foto’s").assertIsDisplayed()
     }
 
     @Test fun firstFrameArrivesBeforeTheRestOfALargeAlbum() {

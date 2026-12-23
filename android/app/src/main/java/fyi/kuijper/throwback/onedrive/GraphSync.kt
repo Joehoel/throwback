@@ -79,7 +79,9 @@ internal class GraphSync(private val http: GraphHttp) {
     }
 
     /** A failed detail read aborts this tick. Only a complete refresh can advance the stored link. */
-    suspend fun refresh(root: LibraryRoot, deltaLink: String): Changes {
+    suspend fun refresh(
+        root: LibraryRoot, deltaLink: String, onDetails: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Changes {
         // An item can occur on several pages. Only its last occurrence counts.
         val latest = linkedMapOf<String, JSONObject>()
         val last = http.paginate(deltaLink) { page ->
@@ -98,7 +100,10 @@ internal class GraphSync(private val http: GraphHttp) {
         }
         val rows = mutableListOf<PhotoRow>()
         // Keep at most four requests (and jobs) in flight. Any failure cancels the group.
+        var checked = 0
         for (page in candidates.chunked(4)) {
+            onDetails(checked, candidates.size)
+            checked += page.size
             if (page.size == 1) {
                 access.photo(page.single().getString("id"))?.let(rows::add)
                 continue

@@ -110,7 +110,7 @@ class CaptureDateTest {
         val metadata = checkNotNull(ExifCaption.read(jpeg("2024:06:15 00:01:23")))
         db.upsertAll("album", listOf(scan))
         assertEquals(2024, db.enrich(scan, metadata)?.year)
-        assertTrue(db.upsertAll("album", listOf(scan)).isEmpty())
+        assertTrue(db.upsertAll("album", listOf(scan)).changed.isEmpty())
         assertEquals(2024, db.get("album", "p")?.year)
         db.upsertAll("album", listOf(scan.copy(version = "2")))
         assertNull(db.enrich(scan, metadata))

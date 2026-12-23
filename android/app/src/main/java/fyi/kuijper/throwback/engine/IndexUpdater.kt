@@ -16,18 +16,22 @@ class IndexUpdater(
 ) {
     suspend fun store(
         folderId: String, rows: List<PhotoRow>, removed: List<String> = emptyList(), checkpoint: String? = null,
-    ) {
-        if (rows.isEmpty() && removed.isEmpty() && checkpoint == null) return
-        val changed = db.commit(folderId, rows, removed, checkpoint)
+    ): Int {
+        if (rows.isEmpty() && removed.isEmpty() && checkpoint == null) return 0
+        val (changed, inserted) = db.commit(folderId, rows, removed, checkpoint)
         if (changed.isNotEmpty() || removed.isNotEmpty()) onChange(folderId, changed.map { it.key() }, removed)
+        return inserted
     }
 
     fun clearLocations() = places.clear()
 
-    suspend fun geocodePending(folderId: String) {
+    suspend fun geocodePending(
+        folderId: String, onProgress: suspend (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Int {
         val pending = db.photosNeedingPlace(folderId)
-        if (pending.isEmpty()) return
-        val labels = withContext(Dispatchers.Default) { places.resolve(pending) }
+        if (pending.isEmpty()) return 0
+        val labels = withContext(Dispatchers.Default) { places.resolve(pending, onProgress) }
         if (labels.isNotEmpty()) db.updatePlaces(folderId, labels)
+        return labels.size
     }
 }

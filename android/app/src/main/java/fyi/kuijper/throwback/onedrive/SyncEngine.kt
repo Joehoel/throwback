@@ -2,7 +2,9 @@ package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.db.IndexStats
 import fyi.kuijper.throwback.db.PhotoDao
+import fyi.kuijper.throwback.engine.IndexPhase
 import fyi.kuijper.throwback.engine.IndexUpdater
+import fyi.kuijper.throwback.engine.Progress
 import fyi.kuijper.throwback.engine.SourceStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One process-wide writer. The checkpoint itself is the completion marker for a root. */
 internal class SyncEngine(
@@ -43,7 +46,7 @@ internal class SyncEngine(
         val oldJob = job
         oldJob?.cancel()
         activeRoot = root
-        _state.value = SourceStatus(syncing = true)
+        _state.value = SourceStatus(phase = IndexPhase.CheckingChanges)
         job = scope.launch {
             oldJob?.join()
             var retryDelay = RETRY_INTERVAL_MS
@@ -59,10 +62,10 @@ internal class SyncEngine(
     /** Also used by synthetic tests to advance the scheduler without wall-clock sleeps. */
     internal suspend fun runOnce(root: LibraryRoot): Boolean {
         val id = root.scopeId
-        _state.value = _state.value.copy(syncing = true, processed = 0, failure = null)
+        _state.value = _state.value.copy(phase = IndexPhase.CheckingChanges)
         return try {
             val counts = db.stats(id)
-            _state.value = counts.status(syncing = true, lastCheckedAt = db.lastCheckedAt(id))
+            _state.value = counts.status(IndexPhase.CheckingChanges, db.lastCheckedAt(id))
             val link = db.deltaLinkFor(id)?.takeIf { it.isNotBlank() }
             val result = if (link == null || counts.indexed == 0) Update.Rescan else applyDelta(root, link)
             if (result == Update.Rescan) {
@@ -76,19 +79,27 @@ internal class SyncEngine(
                     check(rebuild(root))
                 }
             }
-            val after = if (result == Update.Unchanged && counts.geocoded >= counts.located) counts else {
-                index.geocodePending(id)
-                db.stats(id)
-            }
+            val current = if (result == Update.Unchanged) counts else db.stats(id)
+            val after = if (current.geocoded < current.located) {
+                // Location lookups run off main. Only the final pass publishes its own phase.
+                val writer = currentCoroutineContext().minusKey(Job)
+                val added = index.geocodePending(id) { done, total ->
+                    withContext(writer) {
+                        _state.value = current.status(IndexPhase.ResolvingPlaces(Progress(done, total)), state.value.lastCheckedAt)
+                    }
+                }
+                current.copy(geocoded = current.geocoded + added)
+            } else current
+            _state.value = after.status(IndexPhase.Finishing, state.value.lastCheckedAt)
             val checkedAt = System.currentTimeMillis()
             db.recordCheck(id, checkedAt)
-            _state.value = after.status(syncing = false, lastCheckedAt = checkedAt)
+            _state.value = state.value.copy(phase = IndexPhase.Idle, lastCheckedAt = checkedAt)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: OneDriveAuth.ReauthRequired) {
             currentCoroutineContext().ensureActive()
-            _state.value = SourceStatus(failure = e)
+            _state.value = SourceStatus(IndexPhase.Failed(e))
             onReauth()
             false
         } catch (e: Exception) {
@@ -96,16 +107,16 @@ internal class SyncEngine(
             if (e is GraphFailure && (e.code == 404 || e.code == 403)) {
                 // A missing child was already handled by the crawler. Stop playback when the tree is unavailable.
                 onMissingRoot()
-                _state.value = SourceStatus(failure = e, rootMissing = true, lastCheckedAt = state.value.lastCheckedAt)
+                _state.value = SourceStatus(IndexPhase.Failed(e, rootMissing = true), lastCheckedAt = state.value.lastCheckedAt)
             } else {
-                _state.value = _state.value.copy(syncing = false, failure = e, scanningFolder = null)
+                _state.value = _state.value.copy(phase = IndexPhase.Failed(e))
             }
             false
         }
     }
 
-    private fun IndexStats.status(syncing: Boolean, lastCheckedAt: Long?) = SourceStatus(
-        syncing = syncing, indexed = indexed, located = located, geocoded = geocoded, lastCheckedAt = lastCheckedAt,
+    private fun IndexStats.status(phase: IndexPhase, lastCheckedAt: Long?) = SourceStatus(
+        phase = phase, indexed = indexed, located = located, geocoded = geocoded, lastCheckedAt = lastCheckedAt,
     )
 
     private suspend fun rebuild(root: LibraryRoot): Boolean {
@@ -121,7 +132,18 @@ internal class SyncEngine(
             null
         }
         val stale = db.ids(folderId).toMutableSet()
-        _state.value = state.value.copy(processed = 0)
+        // A partial first scan can leave rows behind without a successful check.
+        val known = if (state.value.lastCheckedAt != null) stale.size else 0
+        var indexed = stale.size
+        var folder = ""
+        fun publishScan() {
+            val phase = if (known > 0 && stale.isNotEmpty()) {
+                IndexPhase.Rescanning(folder, Progress(known - stale.size, known))
+            } else {
+                IndexPhase.Scanning(folder, indexed - stale.size)
+            }
+            _state.value = state.value.copy(phase = phase, indexed = indexed)
+        }
         coroutineScope {
             val geocoding = launch {
                 while (isActive) {
@@ -132,19 +154,18 @@ internal class SyncEngine(
                 }
             }
             try {
-                sync.crawl(root, onFolder = { folder ->
-                    _state.value = state.value.copy(scanningFolder = folder)
+                sync.crawl(root, onFolder = {
+                    folder = it
+                    publishScan()
                 }) { rows ->
-                    index.store(folderId, rows)
+                    indexed += index.store(folderId, rows)
                     for (row in rows) stale.remove(row.id)
-                    val processed = state.value.processed + rows.size
-                    _state.value = state.value.copy(processed = processed, indexed = processed + stale.size)
+                    publishScan()
                 }
             } finally {
                 geocoding.cancelAndJoin()
             }
         }
-        _state.value = state.value.copy(scanningFolder = null)
         // Never prune or advance a cursor after a partial listing.
         seedFailure?.let { throw it }
         if (seed != null) return applyDelta(root, seed, stale) != Update.Rescan
@@ -156,8 +177,11 @@ internal class SyncEngine(
 
     /** A folder event or an unrecognised tombstone can affect descendants omitted from the feed. */
     private suspend fun applyDelta(root: LibraryRoot, link: String, stale: Set<String> = emptySet()): Update {
+        _state.value = state.value.copy(phase = IndexPhase.CheckingChanges)
         val changes = try {
-            sync.refresh(root, link)
+            sync.refresh(root, link) { done, total ->
+                _state.value = state.value.copy(phase = IndexPhase.ProcessingChanges(Progress(done, total)))
+            }
         } catch (e: GraphFailure) {
             if (e.code == 410 || e.code == 404) return Update.Rescan
             throw e

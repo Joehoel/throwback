@@ -55,7 +55,7 @@ class SlideshowEngineTest {
         val catalog = object : PhotoDao by dao {
             override suspend fun playlist(rootId: String) = rows
         }
-        source.status.value = SourceStatus(syncing = true)
+        source.status.value = SourceStatus(IndexPhase.CheckingChanges)
         val engine = SlideshowEngine(catalog, backgroundScope) { settings }
         repeat(4) {
             engine.play(source.photos)

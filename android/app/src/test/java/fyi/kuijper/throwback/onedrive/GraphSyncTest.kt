@@ -48,6 +48,7 @@ class GraphSyncTest {
                 // Page 2: another changed photo, and the fresh delta token at the end.
                 "https://g/delta2" to json(
                     """{"value":[
+                         {"id":"p1","photo":{}},
                          {"id":"p2","file":{"mimeType":"image/png"}}
                        ],"@odata.deltaLink":"https://g/newtoken"}"""
                 ),
@@ -63,7 +64,9 @@ class GraphSyncTest {
             )
         )
 
-        val changes = GraphSync(http).refresh(root, "https://g/delta1")
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val changes = GraphSync(http).refresh(root, "https://g/delta1") { done, total -> progress.add(done to total) }
+        assertEquals(listOf(0 to 2), progress)
 
         assertEquals(listOf("gone"), changes.deletedIds)
         assertEquals("https://g/newtoken", changes.newDeltaLink)
@@ -196,7 +199,9 @@ class GraphSyncTest {
             override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) =
                 error("Unexpected original download")
         }
-        val result = GraphSync(http).refresh(root, "delta")
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val result = GraphSync(http).refresh(root, "delta") { done, total -> progress.add(done to total) }
+        assertEquals(listOf(0 to 12, 4 to 12, 8 to 12), progress)
         assertEquals(12, result.upserts.size)
         assertEquals(300L, currentTime)
     }
