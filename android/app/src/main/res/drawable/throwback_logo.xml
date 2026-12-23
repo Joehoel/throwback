@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Het beeldmerk uit artwork/throwback.svg (groep photo). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="54dp"
+    android:height="54dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-9">
+        <path
+            android:fillColor="#FFF1D6"
+            android:pathData="M16 6 H92 C95.31 6 98 8.69 98 12 V96 C98 99.31 95.31 102 92 102 H16 C12.69 102 10 99.31 10 96 V12 C10 8.69 12.69 6 16 6 Z" />
+        <path
+            android:fillColor="#FF6641"
+            android:pathData="M18 11 H90 C91.66 11 93 12.34 93 14 V64 H15 V14 C15 12.34 16.34 11 18 11 Z" />
+        <path
+            android:fillColor="#FFE698"
+            android:pathData="M29 42 A25 25 0 1 1 79 42 A25 25 0 1 1 29 42 Z" />
+        <path
+            android:fillColor="#FFC34D"
+            android:pathData="M15 54 C40 46 57 70 93 52 V72 H15 Z" />
+        <path
+            android:fillColor="#FF933B"
+            android:pathData="M15 65 C40 57 57 81 93 63 V84 H15 Z" />
+        <path
+            android:fillColor="#FE6336"
+            android:pathData="M15 76 C40 68 57 92 93 74 V83 C93 84.66 91.66 86 90 86 H18 C16.34 86 15 84.66 15 83 Z" />
+        <path
+            android:fillColor="#B82036"
+            android:pathData="M24 51.4 L48 37 C50.4 35.56 53 37.05 53 39.9 V68.1 C53 70.95 50.4 72.44 48 71 L24 56.6 C22 55.4 22 52.6 24 51.4 Z" />
+        <path
+            android:fillColor="#391630"
+            android:pathData="M48 51.4 L72 37 C74.4 35.56 77 37.05 77 39.9 V68.1 C77 70.95 74.4 72.44 72 71 L48 56.6 C46 55.4 46 52.6 48 51.4 Z" />
+    </group>
+</vector>

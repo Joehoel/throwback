@@ -2,23 +2,24 @@
 
 package fyi.kuijper.throwback.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import fyi.kuijper.throwback.R
 import fyi.kuijper.throwback.ui.components.ActionButton
 import fyi.kuijper.throwback.ui.components.rememberInitialFocus
 import fyi.kuijper.throwback.ui.theme.SpaceL
@@ -31,11 +32,10 @@ fun ConnectScreen(onConnect: () -> Unit) {
     val focus = rememberInitialFocus()
     TvScreen(contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                Icons.Default.PhotoLibrary,
+            Image(
+                painter = painterResource(R.drawable.throwback_logo),
                 contentDescription = null,
                 modifier = Modifier.size(72.dp),
-                tint = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.height(SpaceL))
             Text("Throwback", style = MaterialTheme.typography.displayLarge)
