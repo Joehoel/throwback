@@ -1,0 +1,27 @@
+{
+  "name": "throwback-infra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit && vitest run"
+  },
+  "dependencies": {
+    "@alchemy.run/github": "2.0.0-beta.88",
+    "@distilled.cloud/azure": "1.0.0-rc.25",
+    "@distilled.cloud/microsoft": "1.0.0-rc.25",
+    "@effect/platform-bun": "4.2.2",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.2"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.2",
+    "@types/bun": "1.5.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "@effect/platform-node": "4.2.2"
+  },
+  "overrides": {
+    "@distilled.cloud/github": "1.0.0-rc.25",
+    "@distilled.cloud/core": "1.0.0-rc.25"
+  }
+}
