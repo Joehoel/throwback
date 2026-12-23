@@ -43,16 +43,26 @@ the new token with Android Keystore. Neither is included in Android backups.
 <details>
 <summary>Install from your computer using ADB</summary>
 
-Connect your TV to your computer using ADB. With `uv` and the GitHub CLI (`gh`)
-installed, run this command from the repository root.
+Connect your TV using ADB. Install `uv`, GitHub CLI (`gh`), Java and Android SDK
+Build Tools (`apksigner` and `aapt2`). Set `ANDROID_HOME` to the SDK directory
+if the build tools are outside your PATH. From the repository root, check
+compatibility first, then install.
 
 ```sh
+uv run scripts/install_to_tv.py --check-only --no-scan
 uv run scripts/install_to_tv.py --install --no-scan
 ```
 
-The [install script](scripts/install_to_tv.py) downloads the latest APK and
-installs it on the connected device. If several devices are connected, you
-can choose which ones to use.
+The [install script](scripts/install_to_tv.py) verifies the latest release
+against Throwback’s published signing certificate. For each selected TV it
+reads the installed APK, checks the certificate and version, and skips
+incompatible updates. It never uninstalls the app or clears data. You can
+select a single TV with `--device HOST:PORT`.
+
+For a TV running a local debug build, add `--build` to both commands on the
+computer with the original debug key. Switching to an official release with
+a different key requires removing that installation and signing in again.
+Use official releases from the first install on new TVs.
 
 </details>
 

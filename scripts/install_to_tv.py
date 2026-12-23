@@ -13,6 +13,7 @@ Agent-vriendelijk: elke invoer heeft een flag. Er wordt alléén interactief gev
 aan een TTY zit én nog geen doel heeft opgegeven. Met flags / zonder TTY / met --json blijft het
 volledig non-interactief.
 
+    uv run scripts/install_to_tv.py --check-only --no-scan    # controleer zonder installatie
     uv run scripts/install_to_tv.py --install                 # laatste release -> vind de TV -> installeer
     uv run scripts/install_to_tv.py --install --build -y      # bouw debug-APK, pak het enige toestel
     uv run scripts/install_to_tv.py --install --device 192.168.1.50:5555
@@ -33,6 +34,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import List, Optional
+
+from tv_update import CheckError, check_target, inspect_apk
 
 import questionary
 import typer
@@ -210,6 +213,7 @@ def device_models(adb: str, targets: list[str]) -> dict[str, str]:
 
 @app.command()
 def main(
+    check_only: bool = typer.Option(False, "--check-only", help="Controleer de APK en tv zonder te installeren."),
     install: bool = typer.Option(False, "--install", help="Sta installatie op de gekozen TV toe."),
     tag: Optional[str] = typer.Option(None, "--tag", "-t", help="Release-tag (default: laatste release)."),
     apk: Optional[Path] = typer.Option(None, "--apk", help="Installeer deze lokale APK i.p.v. een release te halen."),
@@ -227,8 +231,10 @@ def main(
     as_json: bool = typer.Option(False, "--json", help="Resultaat als JSON op stdout (impliceert geen prompts)."),
 ):
     """Download de release-APK (of bouw/gebruik een lokale) en installeer op de gekozen TV('s)."""
-    if not install and not list_only:
-        die("Kies --list of bevestig de installatie met --install.", 2)
+    if sum((install, check_only, list_only)) != 1:
+        die("Kies precies één actie: --list, --check-only of --install.", 2)
+    if sum((build, apk is not None, tag is not None)) > 1:
+        die("Kies maximaal één van --build, --apk en --tag.", 2)
     adb = find_adb()
     non_interactive = as_json or yes or not sys.stdin.isatty()
 
@@ -321,33 +327,51 @@ def main(
         if run(cmd).returncode != 0:
             die(f"kon geen APK downloaden van {repo} ({tag or 'laatste'}). Bestaat er een release met een .apk-asset?", 5)
         apks = sorted(Path(tmp.name).glob("*.apk"))
-        if not apks:
-            die("release had geen .apk-asset", 5)
+        if len(apks) != 1:
+            die("verwacht precies één APK in de release", 5)
         apk_path = apks[0]
     err.print(f"[dim]APK: {apk_path.name}[/]")
 
-    # 5. Installeren.
-    results, any_failed = [], False
-    for target in targets:
-        if not ensure_connected(adb, target):
-            results.append({"target": target, "status": "connect-failed"})
-            any_failed = True
-            continue
-        err.print(f"[dim]installeren op {target} ...[/]")
-        rc = run([adb, "-s", target, "install", "-r", str(apk_path)]).returncode
-        status = "installed" if rc == 0 else "failed"
-        any_failed |= rc != 0
-        results.append({"target": target, "status": status})
-        if not as_json:
-            err.print(f"[green]✓ {target}[/]" if rc == 0 else f"[red]✗ {target}[/]")
-            print(f"{target}\t{status}")  # machineleesbare regel op stdout
+    # Verify a private snapshot so the selected build cannot change between TVs.
+    with tempfile.TemporaryDirectory() as folder:
+        snapshot = Path(folder) / "throwback.apk"
+        try:
+            shutil.copyfile(apk_path, snapshot)
+            candidate = inspect_apk(snapshot, release=not build and apk is None)
+        except (CheckError, OSError) as exc:
+            die(str(exc), 5)
+
+        results, any_failed = [], False
+        for target in targets:
+            result = {"target": target}
+            if not ensure_connected(adb, target):
+                result["status"] = "connect-failed"
+                any_failed = True
+            else:
+                try:
+                    result["action"] = check_target(adb, target, candidate)
+                    result["status"] = "compatible"
+                    if install:
+                        rc = run([adb, "-s", target, "install", "-r", str(snapshot)]).returncode
+                        result["status"] = "installed" if rc == 0 else "failed"
+                        any_failed |= rc != 0
+                except CheckError as exc:
+                    result.update(status="blocked", reason=str(exc))
+                    err.print(f"{target}: {exc}", markup=False)
+                    any_failed = True
+            results.append(result)
+            if not as_json:
+                print(f"{target}\t{result['status']}")
 
     if tmp:
         tmp.cleanup()
     if as_json:
         out.print_json(data={"apk": apk_path.name, "results": results})
     if any_failed:
-        die("een of meer installaties mislukt", 6)
+        die("controle of installatie op een of meer toestellen mislukt", 6)
+    if check_only:
+        err.print("[green]controle geslaagd. Er is niets geïnstalleerd.[/]")
+        return
     err.print("[green]klaar. Open 'Throwback' in de TV-launcher.[/]")
 
 
