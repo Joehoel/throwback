@@ -33,7 +33,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.ui.graphics.vector.ImageVector
+import fyi.kuijper.throwback.ui.theme.SafeH
+import fyi.kuijper.throwback.ui.theme.SafeV
 import androidx.compose.material.icons.filled.Place
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -94,7 +96,7 @@ internal fun Caption(p: PhotoRow, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.86f))))
             .padding(start = 48.dp, end = 48.dp, bottom = 32.dp, top = 64.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(SpaceXs)) {
@@ -102,7 +104,7 @@ internal fun Caption(p: PhotoRow, modifier: Modifier = Modifier) {
                 Text(it, style = MaterialTheme.typography.titleLarge, color = Color.White)
             }
             takenDateLabel(p.taken, p.year)?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f))
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }
             p.place?.let { place ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -110,10 +112,10 @@ internal fun Caption(p: PhotoRow, modifier: Modifier = Modifier) {
                         Icons.Default.Place,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = Color.White.copy(alpha = 0.7f),
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(Modifier.width(SpaceXs))
-                    Text(place, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
+                    Text(place, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -133,17 +135,17 @@ private fun takenDateLabel(taken: String?, year: Int?): String? {
 }
 
 @Composable
-internal fun SlideHint(message: String, modifier: Modifier = Modifier) {
+internal fun StatusBadge(label: String, icon: ImageVector, modifier: Modifier) {
     Row(
         modifier = modifier
-            .padding(32.dp)
+            .padding(horizontal = SafeH, vertical = SafeV)
             .clip(RoundedCornerShape(20.dp))
-            .background(Color.Black.copy(alpha = 0.55f))
+            .background(MaterialTheme.colorScheme.background.copy(alpha = .92f))
             .padding(horizontal = SpaceM, vertical = SpaceS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.CloudOff, contentDescription = null, modifier = Modifier.size(20.dp), tint = Color.White)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(SpaceS))
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }

@@ -109,7 +109,14 @@ jobs:
           "$signer" sign --ks "$key" --ks-key-alias "$SIGNING_KEY_ALIAS" \
             --ks-pass env:SIGNING_KEYSTORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
             --out throwback.apk app-release-unsigned.apk
-          "$signer" verify --verbose throwback.apk
+          # Only publish updates accepted by existing release installations.
+          expected="322327214e9a6486a787e3ff2602c0a620f7ef20aaf9af253358beeeba953d11"
+          report=$("$signer" verify --verbose --print-certs throwback.apk)
+          actual=$(printf '%s\n' "$report" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p')
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Unexpected Throwback signing certificate. Check the release environment."
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: signed

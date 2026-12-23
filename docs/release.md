@@ -33,9 +33,12 @@ removed, other workflows with access to repository secrets can still reference t
    Windows from the same commit, without access to the release environment. Review
    the verification run before approving the environment deployment.
 5. The signing job receives only the unsigned artifact and signs it with Android
-   [apksigner](https://developer.android.com/tools/apksigner). Only the publisher can write
-   releases. It checks that the tag object still matches the reviewed one and publishes
-   the signed APK and three desktop ZIPs together.
+   [apksigner](https://developer.android.com/tools/apksigner). Before uploading the signed
+   APK it checks the public SHA-256 certificate fingerprint against releases v1.0.2
+   and v1.1.0. A mismatch stops publication. Restore the original signing key
+   and investigate any difference before changing the expected fingerprint.
+6. Only the publisher can write releases. It checks that the tag object still matches
+   the reviewed one and publishes the signed APK and three desktop ZIPs together.
 
 If verification fails, stop and inspect the failing job. Never repoint a published tag.
 A local `./gradlew assembleRelease` uses the debug key. For a rehearsal use
