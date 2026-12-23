@@ -1,6 +1,6 @@
 # Verifying changes on Android TV
 
-Run [the repository checks](../scripts/check.sh) first. They build the instrumentation tests
+Run [`./gradlew verify`](../README.md#build-from-source) from `android` first. It builds the instrumentation tests
 without installing them. Use a disposable Android TV emulator for the following checks.
 Choose its serial explicitly, especially when several devices are connected.
 

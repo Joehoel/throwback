@@ -23,6 +23,15 @@
 @rem
 @rem ##########################################################################
 
+@rem Keep signing credentials outside the JVM, even after the launcher calls endlocal.
+setlocal
+set "SIGNING_KEYSTORE_BASE64="
+set "SIGNING_KEYSTORE_FILE="
+set "SIGNING_KEYSTORE_PASSWORD="
+set "SIGNING_KEY_ALIAS="
+set "SIGNING_KEY_PASSWORD="
+set "BU_CLIENT_ID="
+
 @rem Set local scope for the variables, and ensure extensions are enabled
 setlocal EnableExtensions
 

@@ -2,6 +2,8 @@
 /.github/ @Joehoel
 /android/*.gradle.kts @Joehoel
 /android/gradle/ @Joehoel
+/android/gradlew* @Joehoel
+/android/src/test/ @Joehoel
 /android/app/build.gradle.kts @Joehoel
 /android/app/src/main/AndroidManifest.xml @Joehoel
 /android/app/src/main/res/xml/ @Joehoel

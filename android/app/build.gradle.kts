@@ -68,6 +68,12 @@ if (!providers.gradleProperty("tvTest").isPresent) {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    // BackupRulesTest reads the manifest and the resources referenced by the application.
+    inputs.file("src/main/AndroidManifest.xml")
+    inputs.dir("src/main/res/xml")
+}
+
 room {
     // Geëxporteerde schema's per versie; de basis voor Auto Migrations en build-verificatie.
     schemaDirectory("$projectDir/schemas")
