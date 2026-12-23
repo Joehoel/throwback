@@ -27,24 +27,26 @@ class PhotoParserTest {
     }
 
     @Test
-    fun `jaar komt uit de jaar-map, niet uit EXIF (ingescande foto)`() {
-        // Folder says 1998, EXIF says 2020 (scan date). The folder wins (ADR-0002).
+    fun `mapjaar blijft een kandidaat tot EXIF is gelezen`() {
         val json = item(
             """{"id":"B","name":"scan.jpg","file":{"mimeType":"image/jpeg"},
                "photo":{"takenDateTime":"2020-03-01T00:00:00Z"}}"""
         )
         val row = PhotoParser.toPhotoRow("/drive/root:/Foto's/1998/06/Vakantie", json)
-        assertEquals(1998, row!!.year)
+        assertEquals(1998, row!!.folderYear)
+        assertNull(row.year)
+        assertNull(row.taken)
     }
 
     @Test
-    fun `jaar valt terug op EXIF als de map geen jaar heeft`() {
+    fun `Graph-datum bewijst geen opnamedatum`() {
         val json = item(
             """{"id":"C","name":"x.jpg","file":{"mimeType":"image/jpeg"},
                "photo":{"takenDateTime":"2014-09-09T00:00:00Z"}}"""
         )
         val row = PhotoParser.toPhotoRow("/drive/root:/Diversen/Onbekend", json)
-        assertEquals(2014, row!!.year)
+        assertNull(row!!.year)
+        assertNull(row.taken)
     }
 
     @Test

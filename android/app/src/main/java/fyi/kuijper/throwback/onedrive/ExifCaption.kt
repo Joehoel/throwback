@@ -3,11 +3,16 @@ package fyi.kuijper.throwback.onedrive
 import com.drew.imaging.ImageMetadataReader
 import com.drew.metadata.Metadata
 import com.drew.metadata.exif.ExifIFD0Directory
+import com.drew.metadata.exif.ExifSubIFDDirectory
 import com.drew.metadata.xmp.XmpDirectory
+import fyi.kuijper.throwback.db.EmbeddedMetadata
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
 /**
  * Reads the caption from *embedded* photo metadata (EXIF/XMP). Needed since OneDrive's new storage
@@ -24,9 +29,27 @@ import java.nio.charset.CodingErrorAction
  * [JpegSegments]); that slice must cover the EXIF + XMP `APP1` segments. We keep only the source
  * *order* ([pickCaption]) and text *clean-up* ([cleanCaption]) here, both pure and Android-free.
  */
-object ExifCaption {
+internal object ExifCaption {
 
     fun parse(bytes: ByteArray): String? = parse(ByteArrayInputStream(bytes))
+
+    private val cameraTime = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
+        .withResolverStyle(ResolverStyle.STRICT)
+
+    /** Parse camera wall time directly. A timezone conversion can change the anniversary. */
+    fun read(bytes: ByteArray): EmbeddedMetadata? {
+        val metadata = try {
+            ImageMetadataReader.readMetadata(ByteArrayInputStream(bytes))
+        } catch (_: Exception) {
+            return null
+        }
+        val original = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory::class.java)
+            ?.getString(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL)?.trim()
+            ?.let { raw -> runCatching { LocalDateTime.parse(raw, cameraTime) }.getOrNull() }
+            ?.takeIf { it.year > 0 }?.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        val complete = JpegSegments.headerEnd(bytes)?.let { it <= bytes.size } == true && !metadata.hasErrors()
+        return EmbeddedMetadata(original, caption(metadata), complete)
+    }
 
     fun parse(input: InputStream): String? {
         val metadata = try {
@@ -34,6 +57,10 @@ object ExifCaption {
         } catch (_: Exception) {
             return null
         }
+        return caption(metadata)
+    }
+
+    private fun caption(metadata: Metadata): String? {
         val exif = metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)
         return pickCaption(
             xmp = xmpCaption(metadata),

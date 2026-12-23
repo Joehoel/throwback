@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.db.PhotoRow
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,7 +50,7 @@ class GraphCrawlerTest {
         assertEquals(1, rows.size)
         assertEquals("p1", rows[0].id)
         assertEquals("Bruiloft", rows[0].event)
-        assertEquals(2019, rows[0].year)
+        assertEquals(2019, rows[0].folderYear)
         assertEquals("Dans", rows[0].description)
     }
 
@@ -73,7 +74,7 @@ class GraphCrawlerTest {
 
         assertEquals(2, rows.size)
         assertEquals(setOf("Kerst", "Zomer"), rows.map { it.event }.toSet())
-        assertEquals(setOf(2018, 2019), rows.mapNotNull { it.year }.toSet())
+        assertEquals(setOf(2018, 2019), rows.mapNotNull { it.folderYear }.toSet())
     }
 
     @Test(expected = GraphFailure::class)

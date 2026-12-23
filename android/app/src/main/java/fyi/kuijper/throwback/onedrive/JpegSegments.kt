@@ -18,7 +18,7 @@ package fyi.kuijper.throwback.onedrive
  * segment after SOI; Standard XMP is likewise one ≤ ~64 KB `APP1`. So for ordinary photos SOS sits
  * within ~128 KB of the start; only Extended XMP or a large ICC profile pushes it further.
  */
-object JpegSegments {
+internal object JpegSegments {
     private const val SOI = 0xD8   // start of image
     private const val SOS = 0xDA   // start of scan — compressed data begins; the parser stops here
     private const val EOI = 0xD9   // end of image

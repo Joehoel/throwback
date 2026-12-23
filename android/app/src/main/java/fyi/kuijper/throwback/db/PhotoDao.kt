@@ -1,12 +1,9 @@
 package fyi.kuijper.throwback.db
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
-import fyi.kuijper.throwback.onedrive.PhotoRow
 import fyi.kuijper.throwback.player.PhotoKey
 
 data class IndexStats(val indexed: Int, val located: Int, val geocoded: Int)
@@ -19,7 +16,7 @@ interface PhotoDao {
     )
     suspend fun stats(rootId: String): IndexStats
 
-    @Query("SELECT id, path, year, taken, name FROM photo WHERE rootId = :rootId")
+    @Query("SELECT id, path, year, taken, name, version, metadataRead FROM photo WHERE rootId = :rootId")
     suspend fun playlist(rootId: String): List<PhotoKey>
 
     @Query("SELECT id FROM photo WHERE rootId = :rootId")
@@ -28,36 +25,47 @@ interface PhotoDao {
     @Query("SELECT * FROM photo WHERE rootId = :rootId AND id = :id")
     suspend fun get(rootId: String, id: String): PhotoRow?
 
-    /** New photos take one insert. Only conflicts need a location-preserving update. */
+    @Query("SELECT * FROM photo WHERE rootId = :rootId AND id IN (:ids)")
+    suspend fun existing(rootId: String, ids: List<String>): List<PhotoRow>
+
+    @Upsert
+    suspend fun saveRows(rows: List<PhotoRow>)
+
+    /** Return exactly what became visible. A replay of unchanged metadata is a no-op. */
     @Transaction
-    suspend fun upsertAll(rootId: String, rows: List<PhotoRow>) {
-        val inserted = insertIgnore(rows.map { it.copy(rootId = rootId) })
-        rows.forEachIndexed { index, row ->
-            if (inserted[index] == -1L) {
-                updateKeepingLocation(
-                    rootId, row.id, row.name, row.event, row.year, row.description, row.taken,
-                    row.path, row.lat, row.lon,
-                )
+    suspend fun upsertAll(rootId: String, rows: List<PhotoRow>): List<PhotoRow> {
+        val changed = mutableListOf<PhotoRow>()
+        for (page in rows.chunked(900)) {
+            val old = existing(rootId, page.map { it.id }).associateBy { it.id }
+            val updates = page.mapNotNull { incoming ->
+                val previous = old[incoming.id]
+                incoming.copy(rootId = rootId).merge(previous).takeUnless { it == previous }
             }
+            if (updates.isNotEmpty()) saveRows(updates)
+            changed.addAll(updates)
         }
+        return changed
     }
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertIgnore(rows: List<PhotoRow>): List<Long>
+    /** Delta and its opaque checkpoint become durable together, even across a process crash. */
+    @Transaction
+    suspend fun commit(
+        rootId: String, rows: List<PhotoRow>, removed: List<String>, checkpoint: String?,
+    ): List<PhotoRow> {
+        for (batch in removed.chunked(900)) deleteIds(rootId, batch)
+        val changed = upsertAll(rootId, rows)
+        if (checkpoint != null) setDeltaLink(rootId, checkpoint)
+        return changed
+    }
 
-    // A missing GPS facet must not erase a known fix. Invalidate the label on a real move.
-    @Query(
-        """UPDATE photo SET name = :name, event = :event, year = :year, description = :description,
-           taken = :taken, path = :path,
-           place = CASE WHEN (:lat IS NOT NULL AND :lat IS NOT lat) OR (:lon IS NOT NULL AND :lon IS NOT lon)
-                        THEN NULL ELSE place END,
-           lat = COALESCE(:lat, lat), lon = COALESCE(:lon, lon)
-           WHERE rootId = :rootId AND id = :id""",
-    )
-    suspend fun updateKeepingLocation(
-        rootId: String, id: String, name: String, event: String, year: Int?, description: String?,
-        taken: String?, path: String, lat: Double?, lon: Double?,
-    )
+    @Transaction
+    suspend fun enrich(original: PhotoRow, metadata: EmbeddedMetadata): PhotoRow? {
+        val current = get(original.rootId, original.id) ?: return null
+        if (current.version == null || current.version != original.version) return null
+        val updated = current.withMetadata(metadata)
+        if (updated != current) saveRows(listOf(updated))
+        return updated
+    }
 
     @Query("DELETE FROM photo WHERE rootId = :rootId AND id IN (:ids)")
     suspend fun deleteIds(rootId: String, ids: List<String>)
@@ -86,6 +94,18 @@ interface PhotoDao {
 
     suspend fun deltaLinkFor(rootId: String): String? = getMeta("delta_link:$rootId")
     suspend fun setDeltaLink(rootId: String, value: String?) = setMeta("delta_link:$rootId", value)
+
+    @Query("DELETE FROM photo WHERE substr(rootId, 1, length(:prefix)) = :prefix")
+    suspend fun removePhotos(prefix: String)
+
+    @Query("DELETE FROM meta WHERE substr(k, 1, length(:prefix)) = :prefix")
+    suspend fun removeMeta(prefix: String)
+
+    @Transaction
+    suspend fun forget(prefix: String) {
+        removePhotos(prefix)
+        removeMeta("delta_link:$prefix")
+    }
 
     @Transaction
     suspend fun clearAll() {

@@ -1,12 +1,11 @@
-package fyi.kuijper.throwback.engine
+package fyi.kuijper.throwback.onedrive
 
-import fyi.kuijper.throwback.onedrive.GraphFailure
-import fyi.kuijper.throwback.onedrive.GraphHttp
-import fyi.kuijper.throwback.onedrive.LibraryRoot
-import fyi.kuijper.throwback.onedrive.GraphSync
-import fyi.kuijper.throwback.onedrive.OneDriveAuth
-import fyi.kuijper.throwback.onedrive.PlaceResolver
+import fyi.kuijper.throwback.catalog.PlaceResolver
+import fyi.kuijper.throwback.engine.FakePhotoDao
+import fyi.kuijper.throwback.engine.IndexUpdater
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -95,7 +94,7 @@ class SyncEngineTest {
         assertEquals(1, engine.state.value.indexed)
         engine.reset()
         runCurrent()
-        assertEquals(SyncEngine.State(), engine.state.value)
+        assertEquals(fyi.kuijper.throwback.engine.SourceStatus(), engine.state.value)
         assertNotNull(dao.get("root", "a"))
         assertNull(dao.deltaLinkFor("root"))
     }
@@ -151,5 +150,26 @@ class SyncEngineTest {
         assertNull(engine.state.value.failure)
         assertEquals(1, engine.state.value.indexed)
         assertNull(dao.deltaLinkFor("root"))
+    }
+
+    @Test fun overlappingRefreshesShareTheSameListing() = runTest {
+        val page = CompletableDeferred<String>()
+        var scans = 0
+        val engine = engine { url ->
+            if ("/children" in url) {
+                scans++
+                page.await()
+            } else seed
+        }
+        val first = async { engine.refresh(root) }
+        val second = async { engine.refresh(root) }
+        runCurrent()
+        assertTrue(engine.state.value.syncing)
+        assertFalse(second.isCompleted)
+        page.complete(photo)
+        first.await()
+        second.await()
+        assertEquals(1, scans)
+        assertEquals(1, engine.state.value.indexed)
     }
 }

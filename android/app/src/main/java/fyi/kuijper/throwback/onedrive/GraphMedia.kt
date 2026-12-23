@@ -1,5 +1,11 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.engine.ImageSize
+import fyi.kuijper.throwback.engine.PhotoUnavailable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 /**
  * Provides a TV-sized thumbnail URL for a photo. Graph renders thumbnails as JPEG regardless of
  * source format (HEIC/PNG/…), so all formats are supported. URLs are short-lived → fetch just
@@ -19,27 +25,34 @@ package fyi.kuijper.throwback.onedrive
  * A missing thumbnail (404) is legitimate → `null`; a transient error (503) throws and is
  * deliberately caught by [fyi.kuijper.throwback.engine.SlideshowEngine] into an offline hint.
  */
-class GraphMedia(private val http: GraphHttp) {
+internal class GraphMedia(private val http: GraphHttp) {
 
     suspend fun requirePhoto(root: LibraryRoot, id: String) = GraphAccess(http, root).requirePhoto(id)
 
-    suspend fun description(root: LibraryRoot, photo: PhotoRow): String? =
-        DescriptionResolver({ id, size ->
-            requirePhoto(root, id)
-            http.getBytes("/me/drive/items/$id/content", size) { requirePhoto(root, id) }
-        }).resolve(photo.description, photo.id)
-
-    suspend fun thumbnailUrl(root: LibraryRoot, id: String): String? {
-        val access = GraphAccess(http, root)
-        access.requirePhoto(id)
-        return http.getJsonOrNull("/me/drive/items/$id/thumbnails/0?\$select=$SIZE") { access.requirePhoto(id) }
-            ?.optJSONObject(SIZE)
-            ?.optStringOrNull("url")
-            ?.takeIf { it.startsWith("https://") }
+    suspend fun verify(root: LibraryRoot, photo: PhotoRow) {
+        val fresh = GraphAccess(http, root).photo(photo.id) ?: throw OutsideLibrary()
+        if (photo.version != null && fresh.version != photo.version) throw PhotoUnavailable()
     }
 
-    private companion object {
-        // Custom thumbnail size string (fit-within bounding box, aspect preserved — no `_crop`).
-        const val SIZE = "c1920x1920"
+    suspend fun metadata(root: LibraryRoot, photo: PhotoRow) = withContext(Dispatchers.Default) {
+        val access = GraphAccess(http, root)
+        val bytes = DescriptionResolver({ _, size ->
+            val url = access.original(photo) ?: return@DescriptionResolver null
+            http.getBytes(url, size) { verify(root, photo) }
+        }).header(photo.id) ?: return@withContext null
+        val parsed = ExifCaption.read(bytes) ?: return@withContext null
+        verify(root, photo)
+        parsed
+    }
+
+    suspend fun thumbnailUrl(
+        root: LibraryRoot, id: String, size: ImageSize = ImageSize(), expected: PhotoRow? = null,
+    ): String? {
+        suspend fun checkAccess() = if (expected == null) requirePhoto(root, id) else verify(root, expected)
+        checkAccess()
+        val edge = size.longestEdge.coerceIn(1, 1920)
+        val field = "c" + edge + "x" + edge
+        return http.getJsonOrNull("/me/drive/items/$id/thumbnails/0?\$select=$field") { checkAccess() }
+            ?.optJSONObject(field)?.optStringOrNull("url")?.takeIf { it.startsWith("https://") }
     }
 }

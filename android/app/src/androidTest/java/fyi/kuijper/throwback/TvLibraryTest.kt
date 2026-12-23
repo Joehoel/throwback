@@ -15,11 +15,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.ViewModelStore
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.onedrive.DriveIdentity
 import fyi.kuijper.throwback.onedrive.GraphFailure
 import fyi.kuijper.throwback.onedrive.GraphHttp
+import fyi.kuijper.throwback.onedrive.OneDrive
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
-import fyi.kuijper.throwback.onedrive.PhotoRow
 import fyi.kuijper.throwback.ui.ConnectFlow
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -37,6 +38,9 @@ import org.junit.Test
 class TvLibraryTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private lateinit var app: AppContainer
+    private lateinit var drive: OneDrive
+    private val source get() = drive.sources.value.single()
+    private lateinit var album: String
     private lateinit var vm: MainViewModel
     private val hosts = ViewModelStore()
     private val userA = DriveIdentity("drive", "A")
@@ -56,7 +60,7 @@ class TvLibraryTest {
         override suspend fun getJson(pathOrUrl: String): JSONObject {
             if (missingRoot && (pathOrUrl == "delta" || "/items/album/" in pathOrUrl)) throw GraphFailure(404)
             val path = pathOrUrl.substringBefore('?')
-            val photo = """{"id":"photo","photo":{},"name":"fixture.jpg","description":"Testfoto","parentReference":{"driveId":"drive","id":"album"}}"""
+            val photo = """{"id":"photo","photo":{},"name":"fixture.jpg","cTag":"one","@microsoft.graph.downloadUrl":"https://synthetic.invalid/media","description":"Testfoto","parentReference":{"driveId":"drive","id":"album"}}"""
             return when {
                 path.endsWith("root/children") -> {
                     if (denied) throw OneDriveAuth.ReauthRequired("expired")
@@ -95,17 +99,19 @@ class TvLibraryTest {
         }
         override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) =
             if ("/special/" in pathOrUrl) null else getJson(pathOrUrl)
-        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray = error("No content expected")
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xda.toByte())
     }
 
     @Before fun setup() {
         val application = ui.activity.application
         check(application.packageName.endsWith(".fixture")) { "Use -PtvTest on a disposable emulator" }
-        app = AppContainer(application, graph) {
-            downloads++
-            if (downloads <= decodeFailures) null else Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        app = AppContainer(application) { context ->
+            OneDrive(context, graph) {
+                downloads++
+                if (downloads <= decodeFailures) null else Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+            }.also { drive = it }
         }
-        app.store.clear()
+        drive.store.clear()
         app.settings.captionEnabled = true
         app.settings.surfaceRenderer = false
         app.settings.slideSeconds = 30
@@ -113,20 +119,19 @@ class TvLibraryTest {
     }
 
     private fun login(identity: DriveIdentity) = runBlocking {
-        withContext(Dispatchers.Main) { app.session.acceptLogin(tokens, identity) }
+        withContext(Dispatchers.Main) { drive.session.acceptLogin(tokens, identity) }
     }
 
     @After fun cleanup() {
         if (!::app.isInitialized) return
         ui.runOnIdle {
-            app.session.clear()
             hosts.clear()
         }
-        runBlocking { withContext(Dispatchers.Main) { app.clearIndex() } }
+        runBlocking { withContext(Dispatchers.Main) { drive.disconnect(); app.db.clearAll() } }
     }
 
     private fun start(selected: Boolean = true) {
-        if (selected) app.store.selectFolder("album")
+        if (selected) ui.runOnIdle { album = checkNotNull(drive.select("album")).scopeId }
         ui.runOnIdle { vm = MainViewModel(ui.activity.application, app).also { hosts.put("activity", it) } }
         ui.setContent {
             val state by vm.state.collectAsState()
@@ -161,14 +166,14 @@ class TvLibraryTest {
     }
 
     @Test fun encryptedCredentialRejectsRestoreWithoutItsKey() {
-        assertEquals(tokens.refreshToken, app.store.refreshToken())
+        assertEquals(tokens.refreshToken, drive.store.refreshToken())
         val prefs = ui.activity.getSharedPreferences("throwback_onedrive", 0)
         assertFalse(prefs.all.toString().contains(tokens.refreshToken!!))
         java.security.KeyStore.getInstance("AndroidKeyStore").run {
             load(null)
             deleteEntry("throwback.onedrive")
         }
-        assertThrows(OneDriveAuth.ReauthRequired::class.java) { app.store.refreshToken() }
+        assertThrows(OneDriveAuth.ReauthRequired::class.java) { drive.store.refreshToken() }
     }
 
     @Test fun emptyFolderBackAndRetryWithDpad() {
@@ -183,7 +188,7 @@ class TvLibraryTest {
         waitFor { (vm.state.value as? UiState.PickFolder)?.preparing == true }
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         waitFor { (vm.state.value as? UiState.PickFolder)?.preparing == false }
-        assertNull(app.store.folderId)
+        assertNull(drive.store.folderId)
         empty = true
         block!!.complete(Unit)
         key(Key.DirectionCenter)
@@ -204,24 +209,23 @@ class TvLibraryTest {
         start()
         awaitPhoto()
         val firstFrame = SystemClock.elapsedRealtime() - started
-        assertTrue(app.sync.state.value.syncing)
-        assertEquals(6, app.sync.state.value.indexed)
+        assertTrue(source.status.value.syncing)
+        assertEquals(6, source.status.value.indexed)
         remainingPhotos!!.complete(Unit)
-        waitFor { !app.sync.state.value.syncing }
+        waitFor { !source.status.value.syncing }
         val finished = SystemClock.elapsedRealtime() - started
-        assertEquals(48, app.sync.state.value.indexed)
-        assertEquals("delta", runBlocking { app.db.deltaLinkFor("album") })
+        assertEquals(48, source.status.value.indexed)
+        assertEquals("delta", runBlocking { app.db.deltaLinkFor(album) })
         Log.i("ThrowbackTest", "synthetic=48 firstFrameMs=$firstFrame indexedMs=$finished")
     }
 
     @Test fun missingRootStopsAnAlreadyRunningShowAndOffersAnotherFolder() {
         start()
         awaitPhoto()
-        waitFor { !app.sync.state.value.syncing }
+        waitFor { !source.status.value.syncing }
         ui.runOnIdle {
             missingRoot = true
-            app.sync.reset()
-            app.sync.ensure(checkNotNull(app.store.root))
+            vm.retry()
         }
         waitFor { vm.state.value is UiState.Error }
         assertNull(app.slideshow.state.value.frame)
@@ -267,17 +271,17 @@ class TvLibraryTest {
         }
         waitFor { second.state.value is UiState.Error && vm.state.value is UiState.Error }
         assertNull(app.slideshow.state.value.frame)
-        assertFalse(app.store.isConnected)
+        assertFalse(drive.store.isConnected)
         denied = false
         login(userA)
         awaitPhoto()
-        ui.runOnIdle { app.expire() }
+        ui.runOnIdle { drive.expire() }
         login(DriveIdentity("otherDrive", "B"))
         waitFor { vm.state.value is UiState.PickFolder && second.state.value is UiState.PickFolder }
-        assertNull(app.store.folderId)
+        assertNull(drive.store.folderId)
         assertNull(app.slideshow.state.value.frame)
-        assertEquals(0, runBlocking { app.db.stats("album").indexed })
-        assertNull(runBlocking { app.db.deltaLinkFor("album") })
+        assertEquals(0, runBlocking { app.db.stats(album).indexed })
+        assertNull(runBlocking { app.db.deltaLinkFor(album) })
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
     }
 
@@ -302,13 +306,13 @@ class TvLibraryTest {
         assertEquals(2, thumbnailRequests)
         ui.runOnIdle { vm.setSurfaceRenderer(true) }
         awaitPhoto()
-        ui.runOnIdle { app.slideshow.update("album", emptyList(), listOf("photo")) }
+        ui.runOnIdle { app.slideshow.update(album, emptyList(), listOf("photo")) }
         waitFor { vm.state.value is UiState.Error }
         assertNull(app.slideshow.state.value.frame)
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
         ui.runOnIdle { vm.setSurfaceRenderer(false); vm.retry() }
         awaitPhoto()
-        ui.runOnIdle { app.slideshow.update("album", emptyList(), listOf("photo")) }
+        ui.runOnIdle { app.slideshow.update(album, emptyList(), listOf("photo")) }
         waitFor { vm.state.value is UiState.Error }
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
     }

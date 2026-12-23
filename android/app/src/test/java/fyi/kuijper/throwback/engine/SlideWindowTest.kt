@@ -59,4 +59,29 @@ class SlideWindowTest {
         fail = false
         assertEquals("b", window.show("b", emptyList()))
     }
+
+    @Test fun verificationPrecedesPrefetchAndTheFarthestImageIsEvictedFirst() = runTest {
+        val calls = mutableListOf<String>()
+        val window = SlideWindow(backgroundScope, budget = 2L, weight = { 1L }) { id ->
+            calls.add(id)
+            id
+        }
+        window.show("a", listOf("b", "c")) { calls.add("verified") }
+        runCurrent()
+        assertEquals(listOf("a", "verified", "b", "c"), calls)
+        window.show("b", listOf("c"))
+        runCurrent()
+        assertEquals(1, calls.count { it == "b" })
+        assertEquals(2, calls.count { it == "c" })
+    }
+
+    @Test fun failedVerificationStartsNoNeighbourDownloads() = runTest {
+        val calls = mutableListOf<String>()
+        val window = SlideWindow(backgroundScope) { id -> id.also { calls += id } }
+        assertTrue(runCatching {
+            window.show("a", listOf("b")) { throw PhotoUnavailable() }
+        }.exceptionOrNull() is PhotoUnavailable)
+        runCurrent()
+        assertEquals(listOf("a"), calls)
+    }
 }

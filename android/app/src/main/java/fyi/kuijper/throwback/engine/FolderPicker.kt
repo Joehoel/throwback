@@ -2,39 +2,25 @@ package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.Crumb
 import fyi.kuijper.throwback.FolderSuggestion
-import fyi.kuijper.throwback.onedrive.DriveItem
-import fyi.kuijper.throwback.onedrive.GraphClient
-import fyi.kuijper.throwback.onedrive.GraphFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
-/**
- * Lets the user browse the OneDrive folder tree and pick the root folder the app will follow. Owns
- * only the browse state (path + subfolders + suggestions) and knows only [GraphClient] — nothing of
- * the TokenStore, the engines or navigation. What a choice means (same folder → resume, other folder
- * → reindex) is decided by the coordinator ([MainViewModel]); the picker only yields the chosen [Crumb].
- *
- * Intents are synchronous (set `loading` immediately, so no flicker frame); fetching runs on [scope].
- * Load errors go to [onError] so the coordinator can route them (e.g. re-login).
- */
+/** Keeps navigation local to each host. The provider owns listing and optional recommendations. */
 class FolderPicker(
-    private val graph: GraphClient,
+    private val browser: FolderBrowser,
     private val scope: CoroutineScope,
     private val onError: (Throwable) -> Unit,
 ) {
     data class State(
         val path: List<Crumb> = emptyList(),
-        val folders: List<DriveItem> = emptyList(),
+        val folders: List<Folder> = emptyList(),
         val suggestions: List<FolderSuggestion> = emptyList(),
         val loading: Boolean = false,
         /** A folder was chosen and we're waiting for its first photos; freezes the picker meanwhile. */
@@ -64,7 +50,7 @@ class FolderPicker(
     }
 
     /** Start at the OneDrive root (id null is not selectable, only browsable). */
-    fun openRoot() = load(listOf(Crumb(null, "OneDrive")))
+    fun openRoot() = load(listOf(Crumb(null, browser.name)))
 
     fun open(crumb: Crumb) = load(_state.value.path + crumb)
 
@@ -83,14 +69,8 @@ class FolderPicker(
         loadJob = scope.launch {
             try {
                 _state.value = coroutineScope {
-                    val suggestions = if (path.size == 1) {
-                        listOf(
-                            async { suggestion("cameraroll", "Camera-album") },
-                            async { suggestion("photos", "Foto's") },
-                        )
-                    } else emptyList()
-                    val folders = graph.listFolders(path.last().id)
-                    State(path, folders, suggestions.awaitAll().filterNotNull().distinctBy { it.id })
+                    val suggestions = async { if (path.size == 1) browser.suggestions() else emptyList() }
+                    State(path, browser.listFolders(path.last().id), suggestions.await())
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -98,16 +78,5 @@ class FolderPicker(
                 onError(e)
             }
         }
-    }
-
-    /** A slow or inaccessible shortcut must not prevent browsing the actual folders. */
-    private suspend fun suggestion(name: String, label: String): FolderSuggestion? = try {
-        withTimeoutOrNull(2_000) {
-            graph.specialFolder(name)?.let { FolderSuggestion(it.id, label, it.childCount) }
-        }
-    } catch (_: GraphFailure) {
-        null
-    } catch (_: IOException) {
-        null
     }
 }

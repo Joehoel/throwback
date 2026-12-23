@@ -2,17 +2,17 @@ package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.SettingsSnapshot
 import fyi.kuijper.throwback.db.PhotoDao
-import fyi.kuijper.throwback.onedrive.GraphMedia
-import fyi.kuijper.throwback.onedrive.LibraryRoot
-import fyi.kuijper.throwback.onedrive.OkHttpGraphHttp
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.player.PhotoKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SlideshowEngineTest {
@@ -28,13 +28,24 @@ class SlideshowEngineTest {
             }
             override suspend fun get(rootId: String, id: String): Nothing? {
                 requested += id
-                return null
+                // Keep both entries in the playlist, as a missing row would advance it automatically.
+                throw IOException("Offline")
             }
         }
         var settings = SettingsSnapshot(8, shuffle = true, captionEnabled = true, surfaceRenderer = false)
-        val media = GraphMedia(OkHttpGraphHttp({ error("No network expected") }))
-        val engine = SlideshowEngine(dao, media, backgroundScope, { _, _ -> error("No image expected") }) { settings }
-        val opening = launch { engine.open(LibraryRoot("drive", "root"), settings.shuffle) }
+        val source = object : PhotoSource {
+            override val id = SourceId("fixture", "owner", "library")
+            override val selectionId = "root"
+            override val scopeId = "root"
+            override val status = MutableStateFlow(SourceStatus())
+            override suspend fun refresh() = Unit
+            override suspend fun reconnect(ui: ConnectionUi) = error("No login expected")
+            override suspend fun disconnect() = error("No logout expected")
+            override suspend fun prepare(photo: PhotoRow, size: ImageSize) = error("No image expected")
+            override suspend fun metadata(photo: PhotoRow) = error("No metadata expected")
+        }
+        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        val opening = launch { engine.play(source.photos) }
         loading.await()
         settings = settings.copy(shuffle = false)
         engine.setShuffle(false)

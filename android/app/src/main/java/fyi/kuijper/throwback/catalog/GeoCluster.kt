@@ -1,4 +1,4 @@
-package fyi.kuijper.throwback.onedrive
+package fyi.kuijper.throwback.catalog
 
 import java.util.Locale
 

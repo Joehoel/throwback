@@ -60,8 +60,9 @@ with its original key. Keep the existing app on the TV to preserve its data.
 </details>
 
 > [!TIP]
-> Missing the original date on a scanned photo? Put it in a folder like
-> `Photos/1998/Texel/`. Throwback picks up **1998** from the folder name.
+> Throwback uses the camera's original EXIF date, even on a scan. If a JPEG has
+> no usable original date, a folder like `Photos/1998/Texel/` supplies the year.
+> The date stays blank while the original metadata is still unverified.
 
 ### Control Throwback from an agent
 
@@ -134,6 +135,10 @@ desktop tool, run `./gradlew :tv:bundleCli` from `android`.
 Most design documents are in Dutch.
 
 [Requirements](docs/PRD.md) · [Glossary](docs/CONTEXT.md) · [Architecture](docs/adr/README.md)
+
+The [slideshow engine design](docs/design/fotoshow.md) covers interchangeable
+photo sources and [performance experiments for OneDrive](docs/research/onedrive-performance.md).
+The current app supports OneDrive Personal only.
 
 The TV app runs on its own. You can follow plans for a separate
 [MCP server for photo management](docs/design/mcp-server.md) in

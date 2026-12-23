@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -18,7 +19,7 @@ import kotlinx.coroutines.CancellationException
  * The byte source ([fetchBytes], a Range-GET of the first N bytes) and the parser ([parseEmbedded])
  * are injectable, so the whole chain is unit-testable apart from Graph.
  */
-class DescriptionResolver(
+internal class DescriptionResolver(
     private val fetchBytes: suspend (photoId: String, byteCount: Int) -> ByteArray?,
     private val parseEmbedded: (ByteArray) -> String? = ExifCaption::parse,
     private val initialBytes: Int = INITIAL_BYTES,
@@ -27,7 +28,11 @@ class DescriptionResolver(
     /** [typed] if present, else the embedded fallback, else [typed] (empty/null). */
     suspend fun resolve(typed: String?, photoId: String): String? {
         if (!typed.isNullOrBlank()) return typed
-        var bytes = fetch(photoId, initialBytes) ?: return typed
+        return header(photoId)?.let(parseEmbedded) ?: typed
+    }
+
+    suspend fun header(photoId: String): ByteArray? {
+        var bytes = fetch(photoId, initialBytes) ?: return null
         // Widen until the slice reaches the start-of-scan, i.e. holds every header segment the parser
         // will touch. [JpegSegments.headerEnd] returns ≤ size once complete, or a larger "need this much"
         // value otherwise. Each widen grows geometrically (and at least one SLACK_BYTES past the segment
@@ -39,7 +44,7 @@ class DescriptionResolver(
             if (needed <= bytes.size || bytes.size >= maxBytes) break
             bytes = fetch(photoId, minOf(maxOf(needed + SLACK_BYTES, bytes.size * 2), maxBytes)) ?: break
         }
-        return parseEmbedded(bytes) ?: typed
+        return bytes
     }
 
     private suspend fun fetch(photoId: String, byteCount: Int): ByteArray? = try {
@@ -48,7 +53,7 @@ class DescriptionResolver(
         throw e
     } catch (e: OneDriveAuth.ReauthRequired) {
         throw e
-    } catch (e: OutsideLibrary) {
+    } catch (e: PhotoUnavailable) {
         throw e
     } catch (_: Exception) {
         null // Optional metadata. A later display can retry.

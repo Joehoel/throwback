@@ -3,7 +3,7 @@ package fyi.kuijper.throwback.onedrive
 import org.json.JSONObject
 
 /** Predicates over a raw Graph `driveItem`, so field-name knowledge lives in one place. */
-object GraphSchema {
+internal object GraphSchema {
     fun isFolder(item: JSONObject): Boolean = item.optJSONObject("folder") != null
 
     fun isMediaItem(item: JSONObject): Boolean =

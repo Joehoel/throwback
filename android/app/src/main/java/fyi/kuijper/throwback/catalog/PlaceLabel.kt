@@ -1,6 +1,7 @@
-package fyi.kuijper.throwback.onedrive
+package fyi.kuijper.throwback.catalog
 
 import fyi.kuijper.throwback.core.HomeCountryCode
+import fyi.kuijper.throwback.core.trimToNull
 
 /**
  * Pure (Android-free) composition of the place caption from address fields, so it is unit-testable on

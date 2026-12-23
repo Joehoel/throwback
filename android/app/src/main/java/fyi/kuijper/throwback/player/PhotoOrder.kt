@@ -1,12 +1,15 @@
 package fyi.kuijper.throwback.player
 
-import fyi.kuijper.throwback.onedrive.PhotoRow
+import fyi.kuijper.throwback.db.PhotoRow
 import kotlin.random.Random
 
 /** Only the fields required to order a library. Captions, GPS and labels stay in Room. */
-data class PhotoKey(val id: String, val path: String, val year: Int?, val taken: String?, val name: String)
+data class PhotoKey(
+    val id: String, val path: String, val year: Int?, val taken: String?, val name: String,
+    val version: String? = null, val metadataRead: Boolean = false,
+)
 
-fun PhotoRow.key() = PhotoKey(id, path, year, taken, name)
+fun PhotoRow.key() = PhotoKey(id, path, year, taken, name, version, metadataRead)
 
 /** Keeps both ordering modes in sync with the same stream of index changes. */
 class PhotoOrder(initial: List<PhotoKey>, shuffle: Boolean, private val random: Random = Random.Default) {

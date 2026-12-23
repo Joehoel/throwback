@@ -1,10 +1,10 @@
 package fyi.kuijper.throwback.engine
 
+import fyi.kuijper.throwback.catalog.PlaceResolver
 import fyi.kuijper.throwback.db.IndexStats
 import fyi.kuijper.throwback.db.MetaEntity
 import fyi.kuijper.throwback.db.PhotoDao
-import fyi.kuijper.throwback.onedrive.PhotoRow
-import fyi.kuijper.throwback.onedrive.PlaceResolver
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.player.PhotoKey
 import fyi.kuijper.throwback.player.key
 import kotlinx.coroutines.runBlocking
@@ -63,8 +63,9 @@ internal class FakePhotoDao : PhotoDao {
     override suspend fun photosNeedingPlace(rootId: String) =
         photos(rootId).filter { it.lat != null && it.lon != null && it.place == null }
 
-    override suspend fun upsertAll(rootId: String, rows: List<PhotoRow>) {
-        for (row in rows) this.rows[rootId to row.id] = row.copy(rootId = rootId)
+    override suspend fun existing(rootId: String, ids: List<String>) = ids.mapNotNull { get(rootId, it) }
+    override suspend fun saveRows(rows: List<PhotoRow>) {
+        for (row in rows) this.rows[row.rootId to row.id] = row
     }
 
     override suspend fun deleteIds(rootId: String, ids: List<String>) {
@@ -81,11 +82,8 @@ internal class FakePhotoDao : PhotoDao {
 
     override suspend fun getMeta(key: String) = meta[key]
     override suspend fun setMetaEntity(entity: MetaEntity) { meta[entity.k] = entity.v }
+    override suspend fun removePhotos(prefix: String) { rows.keys.removeAll { it.first.startsWith(prefix) } }
+    override suspend fun removeMeta(prefix: String) { meta.keys.removeAll { it.startsWith(prefix) } }
     override suspend fun clearPhotos() = rows.clear()
     override suspend fun clearMeta() = meta.clear()
-    override suspend fun insertIgnore(rows: List<PhotoRow>) = error("unused")
-    override suspend fun updateKeepingLocation(
-        rootId: String, id: String, name: String, event: String, year: Int?, description: String?,
-        taken: String?, path: String, lat: Double?, lon: Double?,
-    ) = error("unused")
 }

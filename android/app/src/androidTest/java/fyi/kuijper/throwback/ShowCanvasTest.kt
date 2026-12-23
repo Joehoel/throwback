@@ -5,8 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.graphics.createBitmap
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.SlideshowEngine
-import fyi.kuijper.throwback.onedrive.PhotoRow
 import fyi.kuijper.throwback.ui.SlideImage
 import fyi.kuijper.throwback.ui.blurredBackground
 import fyi.kuijper.throwback.ui.randomKenBurns

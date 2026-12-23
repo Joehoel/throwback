@@ -1,12 +1,16 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.db.PhotoRow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 
 /**
- * Enumerate only metadata. Embedded captions are fetched for photos actually displayed.
+ * Enumerate only catalog metadata. The player requests original headers on demand.
  * A missing child can disappear mid-scan. A missing root must surface to the picker.
  */
-class GraphSync(private val http: GraphHttp) {
+internal class GraphSync(private val http: GraphHttp) {
     data class Changes(
         val upserts: List<PhotoRow>,
         val deletedIds: List<String>,
@@ -21,6 +25,8 @@ class GraphSync(private val http: GraphHttp) {
         val visited = mutableSetOf<String>()
         val queue = ArrayDeque<String>()
         queue.add(folderId)
+        var found = false
+        var descent = 0
         while (queue.isNotEmpty()) {
             val id = queue.removeFirst()
             if (!visited.add(id)) continue
@@ -28,14 +34,25 @@ class GraphSync(private val http: GraphHttp) {
             try {
                 http.paginate("/me/drive/items/$id/children?%24select=$ITEM_FIELDS&%24top=200") { page ->
                     val children = page.driveItems().filter { root.directChild(it, id) }
+                    // Try one branch first. Bound this head start so an empty subtree cannot starve siblings.
+                    var firstFolder = true
                     for (child in children) {
-                        if (GraphSchema.isFolder(child)) queue.add(child.getString("id"))
+                        if (!GraphSchema.isFolder(child)) continue
+                        val childId = child.getString("id")
+                        if (!found && descent < 4 && firstFolder) {
+                            queue.addFirst(childId)
+                            descent++
+                        } else queue.addLast(childId)
+                        firstFolder = false
                     }
                     val path = children.firstNotNullOfOrNull {
                         it.optJSONObject("parentReference")?.optStringOrNull("path")
                     }.orEmpty()
                     val rows = PhotoParser.toPhotoRows(path, children)
-                    if (rows.isNotEmpty()) onBatch(rows)
+                    if (rows.isNotEmpty()) {
+                        found = true
+                        onBatch(rows)
+                    }
                 }
             } catch (e: GraphFailure) {
                 if (e.code != 404 || id == folderId) throw e
@@ -65,12 +82,19 @@ class GraphSync(private val http: GraphHttp) {
             return Changes(emptyList(), emptyList(), link, foldersChanged = true)
         }
         val access = GraphAccess(http, root)
-        val rows = latest.values.mapNotNull { item ->
-            when {
-                !item.isNull("deleted") || !item.isNull("remoteItem") -> null
-                !item.isNull("file") && !GraphSchema.isMediaItem(item) -> null
-                // A sparse delta can contain only the ID. Resolve it before deciding it is gone.
-                else -> access.photo(item.getString("id"))
+        val candidates = latest.values.filter { item ->
+            item.isNull("deleted") && item.isNull("remoteItem") &&
+                (item.isNull("file") || GraphSchema.isMediaItem(item))
+        }
+        val rows = mutableListOf<PhotoRow>()
+        // Keep at most four requests (and jobs) in flight. Any failure cancels the group.
+        for (page in candidates.chunked(4)) {
+            if (page.size == 1) {
+                access.photo(page.single().getString("id"))?.let(rows::add)
+                continue
+            }
+            rows += coroutineScope {
+                page.map { item -> async { access.photo(item.getString("id")) } }.awaitAll().filterNotNull()
             }
         }
         val removed = latest.keys - rows.map { it.id }.toSet()

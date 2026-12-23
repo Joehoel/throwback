@@ -1,10 +1,8 @@
-package fyi.kuijper.throwback.engine
+package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.db.PhotoDao
-import fyi.kuijper.throwback.onedrive.GraphFailure
-import fyi.kuijper.throwback.onedrive.GraphSync
-import fyi.kuijper.throwback.onedrive.LibraryRoot
-import fyi.kuijper.throwback.onedrive.OneDriveAuth
+import fyi.kuijper.throwback.engine.IndexUpdater
+import fyi.kuijper.throwback.engine.SourceStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -15,11 +13,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** One process-wide writer. The checkpoint itself is the completion marker for a root. */
-class SyncEngine(
+internal class SyncEngine(
     private val db: PhotoDao,
     private val sync: GraphSync,
     private val index: IndexUpdater,
@@ -28,28 +27,26 @@ class SyncEngine(
     private val recheckFrame: () -> Unit = {},
     private val onMissingRoot: () -> Unit = {},
 ) {
-    data class State(
-        val syncing: Boolean = false,
-        val indexed: Int = 0,
-        val processed: Int = 0,
-        val total: Int = 0,
-        val located: Int = 0,
-        val geocoded: Int = 0,
-        val failure: Exception? = null,
-        val rootMissing: Boolean = false,
-    )
-
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(SourceStatus())
     val state = _state.asStateFlow()
     private var job: Job? = null
     private var activeRoot: LibraryRoot? = null
+
+    /** Join an in-flight pass. A manual retry during the periodic delay runs immediately. */
+    suspend fun refresh(root: LibraryRoot) {
+        if (activeRoot != root || !state.value.syncing) {
+            reset()
+            ensure(root)
+        }
+        state.first { !it.syncing }
+    }
 
     fun ensure(root: LibraryRoot) {
         if (job?.isActive == true && root == activeRoot) return
         val oldJob = job
         oldJob?.cancel()
         activeRoot = root
-        _state.value = State(syncing = true)
+        _state.value = SourceStatus(syncing = true)
         job = scope.launch {
             oldJob?.join()
             var retryDelay = RETRY_INTERVAL_MS
@@ -64,13 +61,18 @@ class SyncEngine(
 
     /** Also used by synthetic tests to advance the scheduler without wall-clock sleeps. */
     internal suspend fun runOnce(root: LibraryRoot): Boolean {
-        val id = root.folderId
+        val id = root.scopeId
         _state.value = _state.value.copy(syncing = true, processed = 0, failure = null)
         return try {
             publishCounts(id, syncing = true)
             val existing = state.value.indexed
             val link = db.deltaLinkFor(id)?.takeIf { it.isNotBlank() }
-            if (link == null || existing == 0 || !applyDelta(root, link)) {
+            val result = if (link == null || existing == 0) Update.Rescan else applyDelta(root, link)
+            if (result == Update.Unchanged && state.value.geocoded >= state.value.located) {
+                _state.value = state.value.copy(syncing = false)
+                return true
+            }
+            if (result == Update.Rescan) {
                 // Invalidate before any partial writes. A restart must repeat an interrupted crawl.
                 db.setDeltaLink(id, null)
                 if (existing > 0) recheckFrame()
@@ -88,7 +90,7 @@ class SyncEngine(
             throw e
         } catch (e: OneDriveAuth.ReauthRequired) {
             currentCoroutineContext().ensureActive()
-            _state.value = State(failure = e)
+            _state.value = SourceStatus(failure = e)
             onReauth()
             false
         } catch (e: Exception) {
@@ -96,7 +98,7 @@ class SyncEngine(
             if (e is GraphFailure && (e.code == 404 || e.code == 403)) {
                 // A missing child was already handled by the crawler. Stop playback when the tree is unavailable.
                 onMissingRoot()
-                _state.value = State(failure = e, rootMissing = true)
+                _state.value = SourceStatus(failure = e, rootMissing = true)
             } else {
                 _state.value = _state.value.copy(syncing = false, failure = e)
             }
@@ -106,19 +108,19 @@ class SyncEngine(
 
     private suspend fun publishCounts(folderId: String, syncing: Boolean) {
         val counts = db.stats(folderId)
-        _state.value = State(
+        _state.value = SourceStatus(
             syncing = syncing, indexed = counts.indexed, total = counts.indexed,
             located = counts.located, geocoded = counts.geocoded,
         )
     }
 
     private suspend fun rebuild(root: LibraryRoot): Boolean {
-        val folderId = root.folderId
+        val folderId = root.scopeId
         // Seed before listing. A provider without scoped delta can still show the chosen tree.
         // On a temporary failure show the available rows, then retry with an empty checkpoint.
         var seedFailure: Exception? = null
         val seed = try {
-            sync.initDeltaToken(folderId)
+            sync.initDeltaToken(root.folderId)
         } catch (e: Exception) {
             if (e is CancellationException || e is OneDriveAuth.ReauthRequired) throw e
             seedFailure = e
@@ -151,30 +153,39 @@ class SyncEngine(
             }
         }
         // Never prune or advance a cursor after a partial listing.
-        index.store(folderId, emptyList(), stale.toList())
         seedFailure?.let { throw it }
-        return seed == null || applyDelta(root, seed)
+        if (seed != null) return applyDelta(root, seed, stale) != Update.Rescan
+        index.store(folderId, emptyList(), stale.toList())
+        return true
     }
 
+    private enum class Update { Applied, Unchanged, Rescan }
+
     /** A folder event or an unrecognised tombstone can affect descendants omitted from the feed. */
-    private suspend fun applyDelta(root: LibraryRoot, link: String): Boolean {
+    private suspend fun applyDelta(root: LibraryRoot, link: String, stale: Set<String> = emptySet()): Update {
         val changes = try {
             sync.refresh(root, link)
         } catch (e: GraphFailure) {
-            if (e.code == 410 || e.code == 404) return false
+            if (e.code == 410 || e.code == 404) return Update.Rescan
             throw e
         }
-        val folder = root.folderId
-        if (changes.foldersChanged || changes.untypedDeletions.any { db.get(folder, it) == null }) return false
-        index.store(folder, changes.upserts, changes.deletedIds)
-        db.setDeltaLink(folder, changes.newDeltaLink)
-        return true
+        val folder = root.scopeId
+        if (changes.foldersChanged) return Update.Rescan
+        for (ids in changes.untypedDeletions.chunked(900)) {
+            if (db.existing(folder, ids).size != ids.size) return Update.Rescan
+        }
+        // A file missed by a concurrent listing can reappear in the subsequent delta.
+        val removed = if (stale.isEmpty()) changes.deletedIds else {
+            ((stale - changes.upserts.map { it.id }.toSet()) + changes.deletedIds).toList()
+        }
+        index.store(folder, changes.upserts, removed, changes.newDeltaLink)
+        return if (changes.upserts.isEmpty() && removed.isEmpty()) Update.Unchanged else Update.Applied
     }
 
     fun reset() {
         job?.cancel()
         activeRoot = null
-        _state.value = State()
+        _state.value = SourceStatus()
     }
 
     suspend fun awaitStopped() = job?.join()
