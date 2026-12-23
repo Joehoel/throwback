@@ -7,7 +7,9 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +22,7 @@ import fyi.kuijper.throwback.render.SlideImage
 import fyi.kuijper.throwback.ui.screens.ShowCanvas
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +54,26 @@ class ShowCanvasTest {
             }
             result.get(2, TimeUnit.SECONDS) == PixelCopy.SUCCESS &&
                 pixels.getPixel(8, 4) == color && pixels.getPixel(0, 4) == color
+        }
+    }
+
+    @Test fun recreatedPhotoLayerFitsAWindowHalfTheSizeOfTheDisplay() {
+        val visible = mutableStateOf(true)
+        val photo = frame(Color.GREEN, portrait = false)
+        val state = UiState.Show(photo, SlideClock.Idle, captionEnabled = false, hint = null)
+        compose.setContent {
+            // KPN displays a 1080p app window on a 2160p output.
+            if (visible.value) ShowCanvas(state, Modifier.fillMaxSize(.5f))
+        }
+        awaitPhoto(Color.GREEN)
+        compose.runOnIdle { visible.value = false }
+        compose.runOnIdle { assertNull(surface()) }
+        compose.runOnIdle { visible.value = true }
+        awaitPhoto(Color.GREEN)
+        compose.runOnIdle {
+            val view = checkNotNull(surface())
+            assertEquals(view.width, view.holder.surfaceFrame.width())
+            assertEquals(view.height, view.holder.surfaceFrame.height())
         }
     }
 

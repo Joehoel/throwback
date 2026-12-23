@@ -60,6 +60,8 @@ fun ShowCanvas(state: UiState.Show, modifier: Modifier = Modifier, showPauseBadg
 
 @Composable
 private fun Caption(p: PhotoRow, modifier: Modifier) {
+    val date = takenDateLabel(p.taken, p.year)
+    if (p.description.isNullOrBlank() && date == null && p.place.isNullOrBlank()) return
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -70,7 +72,7 @@ private fun Caption(p: PhotoRow, modifier: Modifier) {
         p.description?.let {
             Text(it, style = MaterialTheme.typography.titleLarge, color = Color.White)
         }
-        takenDateLabel(p.taken, p.year)?.let {
+        date?.let {
             Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         }
         p.place?.let { place ->

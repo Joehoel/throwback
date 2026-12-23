@@ -184,13 +184,27 @@ omrekening naar de tijdzone van de TV een andere dag zou opleveren.
 | De metadata zijn nog niet volledig gelezen | Nog te bepalen | Houd de Foto in onderzoek, ook als de Bron een ander jaar suggereert. |
 
 De OneDrive-module leest een begrensd deel van het origineel via een tijdelijke
-downloadlink. De catalogus bewaart de uitkomst per bestandsversie. Alleen een
+downloadlink. Sommige persoonlijke OneDrives laten `@microsoft.graph.downloadUrl`
+weg, ook als de app erom vraagt. Dan haalt de app de link op via de
+[omleiding van `/content`](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0).
+Alleen het verzoek aan Graph krijgt het toegangstoken. Het verzoek aan de
+downloadlink krijgt de `Range`-header.
+
+De catalogus bewaart de uitkomst per bestandsversie. Alleen een
 volledig gelezen JPEG-kop zonder parseerfouten bevestigt dat de datum ontbreekt.
 Een gevonden datum in een ander formaat is bruikbaar. Onvolledige gegevens, zoals
 een HEIF-bestand met EXIF achterin, laten de datum onbeslist.
 
-Een ongefilterde Fotoshow kan meteen beginnen en later de datum invullen. Een datumfilter
-kan bevestigde treffers al tonen. Zolang er onbesliste kandidaten zijn, kan de TV nog
+Als Onderschriften aanstaan, bereidt de speler het beeld en de ontbrekende
+fotogegevens tegelijk voor, ook voor de volgende twee Foto’s. Na de laatste
+toegangscontrole verschijnen beeld, tekst en kleurverloop samen en begint de
+vertoningstijd. De speler geeft de fotogegevens vanaf het begin van de aanvraag
+maximaal vijf seconden. Bij een storing toont de TV de beschikbare gegevens en
+probeert de speler het bij een volgende vertoning opnieuw. Zonder tekst blijft
+het kleurverloop weg. Bij uitgeschakelde Onderschriften kan het beeld meteen
+verschijnen en wordt de datum op de achtergrond verwerkt.
+
+Een datumfilter kan bevestigde treffers al tonen. Zolang er onbesliste kandidaten zijn, kan de TV nog
 geen lege Verzameling melden. Ook een chronologische volgorde is dan voorlopig.
 
 ## Een volgende Bron aansluiten

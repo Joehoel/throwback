@@ -1,8 +1,11 @@
 package fyi.kuijper.throwback
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.util.Log
+import android.view.SurfaceView
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.core.view.descendants
 import androidx.lifecycle.ViewModelStore
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.remote.Action
@@ -64,12 +68,19 @@ class TvLibraryTest {
     private var decodeFailures = 0
     private var downloads = 0
     private var thumbnailRequests = 0
+    private var embeddedOnly = false
 
     private val graph = object : GraphHttp {
         override suspend fun getJson(pathOrUrl: String): JSONObject {
             if (missingRoot && (pathOrUrl == "delta" || "/items/album/" in pathOrUrl)) throw GraphFailure(404)
             val path = pathOrUrl.substringBefore('?')
-            val photo = """{"id":"photo","photo":{},"name":"fixture.jpg","cTag":"one","@microsoft.graph.downloadUrl":"https://synthetic.invalid/media","description":"Testfoto","parentReference":{"driveId":"drive","id":"album"}}"""
+            val photo = JSONObject("""{"id":"photo","photo":{},"name":"fixture.jpg","cTag":"one","parentReference":{"driveId":"drive","id":"album"}}""")
+                .apply {
+                    if (!embeddedOnly) {
+                        put("@microsoft.graph.downloadUrl", "https://synthetic.invalid/media")
+                        put("description", "Testfoto")
+                    }
+                }.toString()
             return when {
                 path.endsWith("root/children") -> {
                     if (denied) throw OneDriveAuth.ReauthRequired()
@@ -121,7 +132,20 @@ class TvLibraryTest {
                 "/special/" in pathOrUrl -> null
                 else -> getJson(pathOrUrl)
             }
-        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xda.toByte())
+
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray {
+            if (!embeddedOnly) return byteArrayOf(-1, -40, -1, -38)
+            assertEquals("/me/drive/items/photo/content", pathOrUrl)
+            val packet = """<x:xmpmeta xmlns:x="adobe:ns:meta/">
+                <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                    <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+                        xmlns:dc="http://purl.org/dc/elements/1.1/" xmp:CreateDate="2003-05-01" dc:title="Strand"/>
+                </rdf:RDF></x:xmpmeta>"""
+            val xmp = ("http://ns.adobe.com/xap/1.0/\u0000" + packet).toByteArray()
+            val size = xmp.size + 2
+            // JPEG SOI, APP1 with XMP, then start of scan.
+            return byteArrayOf(-1, -40, -1, -31, (size shr 8).toByte(), size.toByte()) + xmp + byteArrayOf(-1, -38)
+        }
     }
 
     @Before fun setup() {
@@ -130,7 +154,10 @@ class TvLibraryTest {
         app = AppContainer(application) { context ->
             OneDrive(context, graph) {
                 downloads++
-                if (downloads <= decodeFailures) null else Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+                if (downloads <= decodeFailures) null else Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(Color.rgb(64, 144, 192))
+                    setHasAlpha(false)
+                }
             }.also { drive = it }
         }
         drive.store.clear()
@@ -158,6 +185,17 @@ class TvLibraryTest {
             val state by vm.state.collectAsState()
             ThrowbackTheme { ConnectFlow(state, vm, {}, {}, false) }
         }
+    }
+
+    @Test fun titleAndDateReachTheScreenWhenOneDriveOmitsTheDownloadLink() {
+        embeddedOnly = true
+        start()
+        waitFor { (vm.state.value as? UiState.Show)?.frame?.photo?.metadataRead == true }
+        ui.onNodeWithText("Strand").assertIsDisplayed()
+        ui.onNodeWithText("1 mei 2003").assertIsDisplayed()
+        val saved = checkNotNull(runBlocking { app.db.get(album, "photo") })
+        assertEquals("Strand", saved.description)
+        assertEquals("2003-05-01", saved.taken)
     }
 
     @Test fun indexReadOnlyReturnsTheActiveSelectionAndStopsOnExpiry() {
@@ -354,6 +392,22 @@ class TvLibraryTest {
         waitFor { (vm.state.value as? UiState.Settings)?.index?.status?.icon == IndexIcon.Done }
         ui.onNodeWithText("75%").assertDoesNotExist()
         ui.onNodeWithText("48 foto’s").assertIsDisplayed()
+    }
+
+    @Test fun settingsBackFillsThePhotoLayer() {
+        start()
+        awaitPhoto()
+        openSettings()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        awaitPhoto()
+        ui.runOnIdle {
+            val root = ui.activity.window.decorView as ViewGroup
+            val view = root.descendants.filterIsInstance<SurfaceView>().single()
+            val buffer = view.holder.surfaceFrame
+            assertEquals(root.width, view.width)
+            assertEquals(root.height, view.height)
+            assertTrue(buffer.width() in 1..view.width && buffer.height() in 1..view.height)
+        }
     }
 
     @Test fun firstFrameArrivesBeforeTheRestOfALargeAlbum() {

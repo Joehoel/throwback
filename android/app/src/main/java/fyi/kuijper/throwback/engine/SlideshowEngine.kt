@@ -1,6 +1,7 @@
 package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.SettingsSnapshot
+import fyi.kuijper.throwback.db.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.db.withMetadata
@@ -13,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -36,6 +39,8 @@ interface Playback {
 
 enum class Order { Shuffle, Chronological }
 
+private const val HEADER_TIMEOUT_MS = 5_000L
+
 /** Cursor changes, source membership and frame publication are serialized on main. */
 class SlideshowEngine(
     private val db: PhotoDao,
@@ -58,9 +63,11 @@ class SlideshowEngine(
     val state = _state.asStateFlow()
     override val hasPhotos get() = state.value.hasPhotos
 
-    private val images = SlideWindow<PreparedPhoto>(scope, 48L * 1024 * 1024, { it.bytes }) { id ->
+    private data class Slide(val image: PreparedPhoto, val metadata: EmbeddedMetadata?)
+
+    private val slides = SlideWindow<Slide>(scope, 48L * 1024 * 1024, { it.image.bytes }) { id ->
         val member = selection?.get(id) ?: throw PhotoUnavailable()
-        member.source.prepare(row(member), ImageSize())
+        prepare(member.source, row(member))
     }
     private var selection: Selection? = null
     private var order: PhotoOrder? = null
@@ -78,6 +85,16 @@ class SlideshowEngine(
         return if (row.version == null && key.metadataRead) {
             row.copy(year = key.year, taken = key.taken, metadataRead = true)
         } else row
+    }
+
+    // The same window owns both downloads. Start the header alongside the image, including
+    // on a cold start. A slow or missing header must not hold up the slideshow indefinitely.
+    private suspend fun prepare(source: PhotoSource, photo: PhotoRow): Slide = coroutineScope {
+        val metadata = if (photo.metadataRead || !settings().captionEnabled) null else async {
+            withTimeoutOrNull(HEADER_TIMEOUT_MS) { optionalMetadata { source.metadata(photo) } }
+        }
+        val image = source.prepare(photo, ImageSize())
+        Slide(image, metadata?.await())
     }
 
     /** Install a local order before starting the first scan. Both TV hosts reuse the active show. */
@@ -152,8 +169,8 @@ class SlideshowEngine(
             selection.source(row.rootId)?.id?.prefix?.plus(row.id)
         }
         order.update(changed, gone)
-        changed.forEach { images.discard(it.id) }
-        gone.forEach(images::discard)
+        changed.forEach { slides.discard(it.id) }
+        gone.forEach(slides::discard)
         _state.value = state.value.copy(
             frame = state.value.frame?.takeUnless {
                 shownId in gone || (it.photo.rootId == folderId && it.photo.id in removed)
@@ -181,7 +198,7 @@ class SlideshowEngine(
     }
 
     fun recheckFrame() {
-        images.clear()
+        slides.clear()
         _state.value = state.value.copy(frame = null)
         if (loop != null) runLoop()
     }
@@ -189,7 +206,7 @@ class SlideshowEngine(
     fun stop() {
         loop?.cancel()
         loop = null
-        images.clear()
+        slides.clear()
     }
 
     fun reset() {
@@ -235,20 +252,30 @@ class SlideshowEngine(
                 val playlist = activeOrder()?.playlist ?: return@launch
                 val id = playlist.current ?: return@launch
                 val member = selection[id] ?: return@launch
-                val metadata = try {
+                val background = try {
                     val photo = row(member)
-                    val visible = images.show(
+                    val frame = slides.show(
                         id, playlist.window(ahead = 2, behind = 1),
-                        loadCurrent = { member.source.prepare(photo, ImageSize()) },
-                        display = PreparedPhoto::forDisplay,
-                    )
+                        loadCurrent = { prepare(member.source, photo) },
+                    ) { slide ->
+                        val image = slide.image.forDisplay()
+                        val details = slide.metadata?.takeUnless { photo.metadataRead && photo.version != null }
+                        Frame(details?.let { enrich(photo, it) } ?: photo, image)
+                    }
                     currentCoroutineContext().ensureActive()
-                    val frame = Frame(photo, visible)
+                    // A small album can stay in the window forever. Don't cache a failed read.
+                    if (frame.photo.version != null && !frame.photo.metadataRead && settings().captionEnabled) {
+                        slides.discard(id)
+                    }
+                    if (frame.photo != photo) updateOrder(selection, member, frame.photo)
                     _state.value = state.value.copy(
                         frame = frame, failure = null, hasPhotos = true,
                         clock = state.value.clock.start(nanoTime(), slideMillis(), manual),
                     )
-                    if (!photo.metadataRead) launch { enrich(selection, member, frame) } else null
+                    // Even with captions off, collect dates for chronological order without waiting.
+                    if (!frame.photo.metadataRead && !settings().captionEnabled) launch {
+                        resolveMetadata(selection, member, frame)
+                    } else null
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: PhotoUnavailable) {
@@ -256,7 +283,7 @@ class SlideshowEngine(
                     return@launch
                 } catch (e: Exception) {
                     currentCoroutineContext().ensureActive()
-                    images.discard(id)
+                    slides.discard(id)
                     val previous = state.value.frame?.takeUnless {
                         it.photo.id == member.key.id && it.photo.rootId == member.source.scopeId
                     }
@@ -268,7 +295,7 @@ class SlideshowEngine(
                 val deadline = if (state.value.failure == null) clock.durationMillis
                     else clock.elapsedMillis(nanoTime()) + slideMillis()
                 awaitDeadline(deadline)
-                metadata?.cancel()
+                background?.cancel()
                 activeOrder()?.playlist?.next()
                 manual = false
             }
@@ -296,7 +323,7 @@ class SlideshowEngine(
                 for ((id, member) in selection.pending.toMap()) {
                     if (selection.pending[id] != member) continue
                     try {
-                        enrich(selection, member, frame = null)
+                        resolveMetadata(selection, member, frame = null)
                     } catch (_: PhotoUnavailable) {
                         discard(member)
                     }
@@ -309,29 +336,44 @@ class SlideshowEngine(
         }
     }
 
-    private suspend fun enrich(selection: Selection, member: Selection.Member, frame: Frame?) {
+    private fun updateOrder(selection: Selection, member: Selection.Member, photo: PhotoRow) {
+        val (changed, _) = selection.update(member.source, listOf(photo.key()), emptyList())
+        order?.update(changed)
+    }
+
+    private suspend fun resolveMetadata(selection: Selection, member: Selection.Member, frame: Frame?) {
         val photo = frame?.photo ?: row(member)
         try {
-            val metadata = member.source.metadata(photo) ?: return
+            val metadata = optionalMetadata { member.source.metadata(photo) } ?: return
             currentCoroutineContext().ensureActive()
             if (selection !== this.selection || member.source in revoked) return
-            val enriched = if (photo.version == null) photo.withMetadata(metadata)
-                else db.enrich(photo, metadata) ?: return
+            val enriched = enrich(photo, metadata)
             if (frame == null) {
                 if (enriched.metadataRead) update(photo.rootId, listOf(enriched.key()), emptyList())
             } else if (state.value.frame === frame) {
                 _state.value = state.value.copy(frame = frame.copy(photo = enriched))
-                val (changed, _) = selection.update(member.source, listOf(enriched.key()), emptyList())
-                order?.update(changed)
+                updateOrder(selection, member, enriched)
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (_: PhotoUnavailable) {
             discard(member)
-        } catch (_: Exception) {
-            // Optional metadata. A later display or date pass can retry.
         }
     }
+
+    private suspend fun enrich(photo: PhotoRow, metadata: EmbeddedMetadata): PhotoRow {
+        if (photo.version == null) return photo.withMetadata(metadata)
+        return optionalMetadata { db.enrich(photo, metadata) ?: throw PhotoUnavailable() } ?: photo.withMetadata(metadata)
+    }
+
+    private suspend fun <T> optionalMetadata(read: suspend () -> T): T? =
+        try {
+            read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PhotoUnavailable) {
+            throw e
+        } catch (_: Exception) {
+            null // Optional metadata. A later display or date pass can retry.
+        }
 
     private fun discard(member: Selection.Member) {
         update(member.source.scopeId, emptyList(), listOf(member.key.id))
