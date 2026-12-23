@@ -67,18 +67,21 @@ class ThrowbackTv internal constructor(
 
     fun status(): Status = connected { link ->
         val version = link.version() ?: return@connected Status(null, null)
-        val state = try {
-            link.exchange(Command(Action.STATUS)).status
-        } catch (e: TvFailure) {
-            if (e.code != "control_unavailable") throw e
-            null
-        }
-        Status(version, state)
+        Status(version, link.foreground())
     }
 
-    fun open() = connected { link ->
-        if (link.version() == null) fail("not_installed", "Install Throwback first.")
+    private fun Link.foreground(): TvStatus? = try {
+        exchange(Command(Action.STATUS)).status
+    } catch (e: TvFailure) {
+        if (e.code != "control_unavailable") throw e
+        null
+    }
+
+    fun open(): Status = connected { link ->
+        val version = link.version() ?: fail("not_installed", "Install Throwback first.")
         link.open()
+        // A successful launch can precede window focus. Never launch twice to obtain a snapshot.
+        Status(version, link.foreground())
     }
 
     fun control(action: Action): TvStatus = send(Command(action))

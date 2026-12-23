@@ -23,6 +23,19 @@ dependencies {
     testImplementation(libs.junit)
 }
 
+// Exercise the real stdio server with simulated TVs. Test classes stay out of distribution ZIPs.
+tasks.register<JavaExec>("evalMcp") {
+    group = "verification"
+    description = "Run a local MCP evaluation against three simulated TVs."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "fyi.kuijper.throwback.tv.McpFixtureKt"
+    standardInput = System.`in`
+    systemProperty("java.awt.headless", "true")
+    systemProperty("loseReply", providers.gradleProperty("loseReply").isPresent)
+}
+
+tasks.test { systemProperty("java.awt.headless", "true") }
+
 // Use the same JDK for compiling and shipping the tool. Android and the desktop runtime stay separate.
 val jdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 val runtimeDir = layout.buildDirectory.dir("runtime")

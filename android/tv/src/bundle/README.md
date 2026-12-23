@@ -97,10 +97,34 @@ cannot launch batch files. Supply `-cp`, the absolute path to `lib\*`,
 `fyi.kuijper.throwback.tv.MainKt` and `mcp` as four separate arguments.
 
 Try asking “Pause Throwback on lounge and set the duration to 15 seconds.”
-The server exposes `list_tvs`, `get_tv_status`, `install_throwback`,
-`open_throwback`, `control_slideshow`, `get_settings` and `update_settings`.
-Each action requires a saved device name. Pairing, discovery and removing a TV
-are local CLI operations. Agents with terminal access can also use the included
+Every tool except `list_tvs` requires the exact saved `device` name. If the
+name is already known, call the requested tool directly.
+
+| Tool | When to use it | What you get back |
+| --- | --- | --- |
+| `list_tvs` | Find a saved name or resolve an ambiguous request | Local aliases only |
+| `get_tv_status` | Check installation, playback or indexing | Version and availability, plus the foreground state including settings |
+| `open_throwback` | Bring an installed app to the foreground | Launch confirmation and a status snapshot, even during startup |
+| `install_throwback` | Install or update on explicit request with local approval | Installed version and whether it changed |
+| `control_slideshow` | Pause, resume, move to the next or previous photo during an active show | Updated slideshow state including settings |
+| `get_settings` | Read just the foreground app's settings without checking the package version | Seconds per photo, shuffle and captions |
+| `update_slideshow_settings` | Change one or more settings together in the foreground app | All three settings after the change |
+
+For example, send `{"device":"lounge","interval":15,"captions":false}` to
+`update_slideshow_settings` to leave shuffle untouched. An interval is a whole
+number of seconds between 3 and 30. Use JSON booleans for shuffle and captions.
+The CLI command remains `throwback settings`.
+
+Successful calls include `structuredContent` matching the tool's `outputSchema`
+and the same JSON as text. Check `isError` first. On failure, parse the JSON
+in `content[0].text` for the `error` code and a `message` explaining how to
+proceed. Errors omit `structuredContent`. If the result of a next or
+previous action is uncertain, ask before moving again. A repeated action
+could skip a photo. When `controlAvailable` is false just after launch, check
+status again once the app is ready. A `SETUP` screen needs attention on the TV.
+
+Pairing, discovery and removing a TV are local CLI operations.
+Agents with terminal access can also use the included
 [Throwback skill](skills/throwback/SKILL.md) with the CLI on PATH.
 
 ## Use the Kotlin SDK

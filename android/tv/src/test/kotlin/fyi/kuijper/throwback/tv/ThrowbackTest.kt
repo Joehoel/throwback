@@ -105,7 +105,7 @@ class ThrowbackTest {
         assertEquals(Status("1.0.0", null), saved.status())
         error("control_unavailable") { saved.control(Action.NEXT) }
         assertEquals(0, opened)
-        saved.open()
+        assertEquals(Status("1.0.0", null), saved.open())
         assertEquals(1, opened)
         version = null
         error("not_installed") { saved.open() }
@@ -123,7 +123,8 @@ class ThrowbackTest {
         ), commands)
         error("invalid_input") { cli(sdk, listOf("pause", "--all")) }
         error("terminal_required") { cli(sdk, listOf("install", "--json", "--apk", "untrusted.apk")) }
-        assertThrows(IllegalArgumentException::class.java) { cli(sdk, listOf("settings", "--interval", "31")) }
+        error("invalid_input") { cli(sdk, listOf("settings", "--interval", "31")) }
+        error("invalid_input") { cli(sdk, listOf("settings", "--captions", "maybe")) }
         assertEquals(3, commands.size)
     }
 

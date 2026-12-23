@@ -3,19 +3,23 @@ name: throwback
 description: Install, open and operate the Throwback slideshow on a saved Android TV or Google TV with the local throwback CLI. For viewing and playback settings, not for modifying OneDrive photos.
 ---
 
-Use `throwback devices --json` for saved names. Pick the requested TV with
-`--device NAME`. If multiple TVs match the request, ask which one. Leave pairing
-codes and Android debugging approval on the user's own devices.
+Use the known saved name directly with `--device NAME`. If the target is unclear,
+use `throwback devices --json` and ask which TV when several match. Leave
+pairing codes and Android debugging approval on the user's own devices.
 
-- Check `throwback status --device NAME --json` before acting. An installed app
-  can still have `controlAvailable: false`. Use `open` when the user wants to watch.
+- Use `throwback status --device NAME --json` for installation, playback or
+  indexing questions. Use `open` when the user wants to watch. Both return
+  the current settings when available. Skip redundant status and settings reads.
+  If `controlAvailable` is false after launch, check status once the app is ready.
   If status shows `SETUP`, explain that sign-in, folder selection or a first-run
   prompt needs attention on the TV.
 - Use `pause`, `resume`, `next` or `previous` on an active show. A timeout after
   moving may mean the photo already changed. Never automatically repeat that move.
-- Read `settings` or change only requested fields, for example
+- Read `settings` for a settings-only question. Change just the requested
+  fields in a single call, for example
   `throwback settings --device NAME --interval 15 --captions off --json`.
   Interval accepts 3–30 seconds. Shuffle and captions take `on` or `off`.
+  The reply includes all resulting settings.
 - For an explicit installation or update request, use `install` or `update`.
   The user confirms on the computer. Report a declined or failed update and
   preserve the app and its data.

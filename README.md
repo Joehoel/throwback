@@ -78,6 +78,8 @@ Playback requires a TV build with the control socket. The desktop tool and
 the app are built together in this repository. For a development build, use
 the debug APK from the build guide below.
 
+To try an agent against simulated TVs, follow the [MCP evaluation guide](docs/mcp-testing.md).
+
 ## Remote controls
 
 | Button | During the slideshow |

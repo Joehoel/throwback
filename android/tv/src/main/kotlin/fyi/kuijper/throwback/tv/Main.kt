@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.tv
 
+import fyi.kuijper.throwback.remote.SLIDE_SECONDS
 import fyi.kuijper.throwback.remote.SettingsChange
 import kotlinx.serialization.json.*
 import java.io.OutputStream
@@ -104,7 +105,7 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
         null -> null
         "on" -> true
         "off" -> false
-        else -> invalid()
+        else -> fail("invalid_input", "Use $key on or $key off.")
     }
     val json = rest.remove("--json")
     val device = option("--device")
@@ -143,7 +144,14 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
         "settings", "status", "open", "install", "update", in playback -> {
             val source = if (command == "install") option("--apk") else null
             val change = if (command == "settings" && rest.isNotEmpty()) {
-                SettingsChange(option("--interval")?.toInt(), toggle("--shuffle"), toggle("--captions"))
+                val interval = option("--interval")?.let {
+                    it.toIntOrNull()?.takeIf(SLIDE_SECONDS::contains)
+                        ?: fail("invalid_input", "Use --interval with a whole number from ${SLIDE_SECONDS.first} to ${SLIDE_SECONDS.last}.")
+                }
+                val shuffle = toggle("--shuffle")
+                val captions = toggle("--captions")
+                if (interval == null && shuffle == null && captions == null) invalid()
+                SettingsChange(interval, shuffle, captions)
             } else null
             checkEmpty()
             if (source != null) {

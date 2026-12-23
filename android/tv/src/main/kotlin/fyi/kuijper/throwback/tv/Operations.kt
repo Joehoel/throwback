@@ -45,21 +45,18 @@ internal fun ThrowbackTv.runCommand(
 ) = buildJsonObject {
     put("device", name)
     when (command) {
-        "open" -> {
-            open()
-            put("opened", true)
+        "open", "status" -> {
+            val result = if (command == "open") open() else status()
+            if (command == "open") put("opened", true)
+            put("installed", result.version != null)
+            put("version", result.version)
+            put("controlAvailable", result.foreground != null)
+            result.foreground?.let { put("state", Json.encodeToJsonElement(it)) }
         }
         "install", "update" -> {
             val result = install(command == "update", approve)
             put("version", result.version)
             put("changed", result.changed)
-        }
-        "status" -> {
-            val result = status()
-            put("installed", result.version != null)
-            put("version", result.version)
-            put("controlAvailable", result.foreground != null)
-            result.foreground?.let { put("state", Json.encodeToJsonElement(it)) }
         }
         "settings" -> {
             val state = if (change == null) control(Action.STATUS) else settings(change)
@@ -75,7 +72,7 @@ internal fun ThrowbackTv.runCommand(
 internal fun failure(e: Exception): JsonObject {
     val error = when (e) {
         is TvFailure -> e
-        is IllegalArgumentException -> TvFailure("invalid_input", "Check the argument types and values. Use 3–30 seconds for the interval.")
+        is IllegalArgumentException -> TvFailure("invalid_input", "Check the argument types and values.")
         else -> TvFailure("internal_error", "Could not complete the request. Check the local configuration.")
     }
     return buildJsonObject {
