@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.core.trimToNull
 import org.json.JSONObject
 
 /** Trimmed string at [key], or null when absent or blank. */

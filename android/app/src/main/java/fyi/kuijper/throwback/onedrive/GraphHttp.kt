@@ -1,5 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.engine.Failure
+import fyi.kuijper.throwback.engine.SourceFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -17,9 +19,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Status only. Continuation URLs and response bodies may contain private data. */
-class GraphFailure(val code: Int) : Exception("Microsoft Graph HTTP $code")
+internal class GraphFailure(val code: Int) : SourceFailure(when (code) {
+    403 -> Failure.Forbidden
+    404 -> Failure.Missing
+    429, 503 -> Failure.Busy
+    else -> Failure.Unavailable
+})
 
-interface GraphHttp {
+internal interface GraphHttp {
     suspend fun getJson(pathOrUrl: String): JSONObject = getJsonOrNull(pathOrUrl) ?: throw GraphFailure(404)
     suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit = {}): JSONObject?
     suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit = {}): ByteArray?
@@ -39,6 +46,7 @@ interface GraphHttp {
 }
 
 internal val oneDriveHttp = OkHttpClient.Builder()
+    .followSslRedirects(false)
     .callTimeout(30, TimeUnit.SECONDS)
     .build()
 
@@ -61,7 +69,7 @@ internal suspend fun <T> Call.read(block: (Response) -> T): T = withContext(Disp
     }
 }
 
-class OkHttpGraphHttp(
+internal class OkHttpGraphHttp(
     private val accessToken: suspend () -> String,
     private val base: String = "https://graph.microsoft.com/v1.0",
     private val http: OkHttpClient = oneDriveHttp,
@@ -73,6 +81,9 @@ class OkHttpGraphHttp(
 
     override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? =
         get(pathOrUrl, beforeRetry, byteCount) { response ->
+            if (response.code == 206 && response.header("Content-Range")?.startsWith("bytes 0-") != true) {
+                throw GraphFailure(502)
+            }
             // Some hosts ignore Range. Never buffer the whole file, even for a 200 response.
             val bytes = ByteArray(byteCount)
             val input = response.body.byteStream()
@@ -94,17 +105,21 @@ class OkHttpGraphHttp(
         val url = (if (path.startsWith('/')) base + path else path).toHttpUrlOrNull()
             ?: throw GraphFailure(502)
         // Pagination and delta URLs come from the server. Never attach credentials to a different origin.
-        if (url.host != origin.host || url.scheme != origin.scheme || url.port != origin.port ||
-            url.username.isNotEmpty() || url.password.isNotEmpty()
-        ) throw GraphFailure(502)
+        val download = byteCount != null && !path.startsWith('/')
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw GraphFailure(502)
+        if (download) {
+            if (!url.isHttps) throw GraphFailure(502)
+        } else if (url.host != origin.host || url.scheme != origin.scheme || url.port != origin.port) {
+            throw GraphFailure(502)
+        }
         val builder = Request.Builder().url(url)
         if (byteCount != null) builder.header("Range", "bytes=0-${byteCount - 1}")
         for (attempt in 0..MAX_RETRIES) {
-            val request = builder.header("Authorization", "Bearer ${accessToken()}").build()
+            val request = if (download) builder.build() else builder.header("Authorization", "Bearer ${accessToken()}").build()
             var waitSeconds: Long? = null
             val result = http.newCall(request).read { response ->
                 when (response.code) {
-                    401 -> throw OneDriveAuth.ReauthRequired("Graph HTTP 401")
+                    401 -> if (download) null else throw OneDriveAuth.ReauthRequired()
                     404 -> null
                     429, 503 -> {
                         if (attempt == MAX_RETRIES) throw GraphFailure(response.code)

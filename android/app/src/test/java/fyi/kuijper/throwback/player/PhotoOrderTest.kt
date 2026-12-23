@@ -1,6 +1,6 @@
 package fyi.kuijper.throwback.player
 
-import fyi.kuijper.throwback.onedrive.PhotoRow
+import fyi.kuijper.throwback.db.PhotoRow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import kotlin.random.Random

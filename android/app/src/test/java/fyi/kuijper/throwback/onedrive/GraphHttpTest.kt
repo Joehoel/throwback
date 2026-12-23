@@ -22,6 +22,7 @@ class GraphHttpTest {
                 .protocol(Protocol.HTTP_1_1)
                 .code(status)
                 .header("Retry-After", "0")
+                .header("Content-Range", "bytes 0-7/8")
                 .message("test")
                 .body(body.toResponseBody())
                 .build()
@@ -69,5 +70,15 @@ class GraphHttpTest {
         assertEquals(502, (error as GraphFailure).code)
         assertEquals("graph.microsoft.com", requests.single().url.host)
         assertEquals("Bearer test-token", requests.single().header("Authorization"))
+    }
+
+    @Test fun signedDownloadsNeverReceiveOrInvalidateGraphCredentials() = runBlocking {
+        val http = graph(206, 401, body = "abcdefgh")
+        assertArrayEquals("abc".toByteArray(), http.getBytes("https://cdn.invalid/private", 3))
+        assertEquals("bytes=0-2", requests.single().header("Range"))
+        assertNull(requests.single().header("Authorization"))
+        assertNull(http.getBytes("https://cdn.invalid/expired", 3))
+        assertTrue(runCatching { http.getBytes("http://cdn.invalid/private", 3) }.isFailure)
+        assertEquals(2, requests.size)
     }
 }

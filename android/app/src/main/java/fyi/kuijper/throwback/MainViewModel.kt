@@ -3,23 +3,29 @@ package fyi.kuijper.throwback
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import fyi.kuijper.throwback.engine.Account
+import fyi.kuijper.throwback.engine.ConnectionUi
 import fyi.kuijper.throwback.engine.FolderPicker
+import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
-import fyi.kuijper.throwback.engine.SyncEngine
-import fyi.kuijper.throwback.onedrive.OneDriveAuth
-import fyi.kuijper.throwback.onedrive.Session
+import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.remote.Command
 import fyi.kuijper.throwback.remote.Reply
 import fyi.kuijper.throwback.remote.Screen
 import fyi.kuijper.throwback.remote.TvSettings
 import fyi.kuijper.throwback.remote.TvStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,24 +35,39 @@ import kotlinx.coroutines.launch
  * in the engines from [AppContainer], not here, so all mutable state sits with its owner and nothing
  * has to be synced by hand.
  */
-class MainViewModel(app: Application, private val container: AppContainer) : AndroidViewModel(app) {
+class MainViewModel(app: Application, container: AppContainer) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, (app as ThrowbackApp).container)
 
-    private val store = container.store
-    private val session = container.session
-    private val graph = container.graph
+    private val provider = container.provider
+    private val source get() = provider.sources.value.singleOrNull()
     private val settings = container.settings
     private val slideshow: SlideshowEngine = container.slideshow
-    private val sync: SyncEngine = container.sync
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val status = provider.sources.flatMapLatest { sources ->
+        sources.singleOrNull()?.status ?: flowOf(SourceStatus())
+    }
+    private var choice: CompletableDeferred<String?>? = null
+
+    private val prompts = object : ConnectionUi {
+        override fun showCode(code: SignInCode) { navFlow.value = Nav.ShowingCode(code) }
+
+        override suspend fun chooseFolder(): String? {
+            val result = CompletableDeferred<String?>()
+            choice = result
+            navFlow.value = Nav.PickingFolder
+            picker.openRoot()
+            return try { result.await() } finally { if (choice === result) choice = null }
+        }
+    }
 
     // Load errors are routed via handleError (re-login etc.).
-    private val picker = FolderPicker(graph, viewModelScope, ::handleError)
+    private val picker = FolderPicker(provider.browser, viewModelScope, ::handleError)
 
     // Determined synchronously at start from SharedPreferences: connected → Booting (Loading), never the
     // connect screen. Avoids the connect-screen flash that occurred when the initial value was
     // NeedsConnect while the async DB read was still running.
     private val navFlow = MutableStateFlow<Nav>(
-        if (store.isConnected) Nav.Booting else Nav.Connect
+        if (provider.account.value == Account.Connected) Nav.Booting else Nav.Connect
     )
 
     private var connectJob: Job? = null
@@ -57,20 +78,20 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
     private var firstPhotosJob: Job? = null
 
     val state: StateFlow<UiState> =
-        combine(navFlow, slideshow.state, sync.state, settings.state, picker.state) { nav, slide, syncS, set, pick ->
+        combine(navFlow, slideshow.state, status, settings.state, picker.state) { nav, slide, syncS, set, pick ->
             render(nav, slide, syncS, set, pick)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = render(
-                navFlow.value, slideshow.state.value, sync.state.value, settings.state.value, picker.state.value,
+                navFlow.value, slideshow.state.value, source?.status?.value ?: SourceStatus(), settings.state.value, picker.state.value,
             ),
         )
 
     private fun render(
         nav: Nav,
         slide: SlideshowEngine.State,
-        syncS: SyncEngine.State,
+        syncS: SourceStatus,
         set: SettingsSnapshot,
         pick: FolderPicker.State,
     ): UiState = when (nav) {
@@ -79,9 +100,9 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
         is Nav.ShowingCode -> UiState.ShowCode(nav.code)
         is Nav.PickingFolder -> UiState.PickFolder(
             pick.path, pick.folders, pick.suggestions, pick.loading,
-            canCancel = store.hasFolder, preparing = pick.preparing,
+            canCancel = source != null, preparing = pick.preparing,
         )
-        is Nav.Showing -> if (syncS.rootMissing || (!syncS.syncing && !slide.hasPhotos)) {
+        is Nav.Showing -> if (syncS.rootMissing || (!syncS.syncing && !slide.hasPhotos && !slide.pendingDates)) {
             UiState.Error(syncS.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER, canChangeFolder = true)
         } else UiState.Show(
             frame = slide.frame,
@@ -105,107 +126,107 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
             indexing = syncS.syncing,
             syncError = syncS.failure?.let(Errors::message),
         )
-        is Nav.Failed -> UiState.Error(nav.message, store.isConnected && store.hasFolder)
+        is Nav.Failed -> UiState.Error(nav.message, source != null)
     }
 
     init {
         viewModelScope.launch {
-            session.status.collect { status ->
-                when (status) {
-                    Session.Status.Connected -> if (store.hasFolder) startShow() else openRootFolder()
-                    Session.Status.Expired, Session.Status.Disconnected -> {
-                        firstPhotosJob?.cancel()
+            provider.account.collect { account ->
+                when (account) {
+                    Account.Connected -> when {
+                        source != null -> startShow()
+                        connectJob?.isActive != true -> connect()
+                    }
+                    Account.Expired, Account.Disconnected -> {
+                        cancelPending()
                         picker.reset()
                         previousFolder = null
-                        navFlow.value = if (status == Session.Status.Expired) Nav.Failed(Errors.EXPIRED) else Nav.Connect
+                        navFlow.value = if (account == Account.Expired) Nav.Failed(Errors.EXPIRED) else Nav.Connect
                     }
                 }
             }
         }
     }
 
-    fun connect() {
+    private fun cancelPending() {
         connectJob?.cancel()
-        connectJob = viewModelScope.launch {
+        firstPhotosJob?.cancel()
+    }
+
+    fun connect() {
+        cancelPending()
+        // An immediately rejected folder request can expire the session before launch returns.
+        // Publish the job first so the account observer can cancel the correct pending choice.
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val dc = session.startDeviceCode()
-                navFlow.value = Nav.ShowingCode(dc)
-                session.completeLogin(dc)
+                if (provider.connect(prompts) != null) startShow()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                navFlow.value = Nav.Failed(Errors.message(e))
+                handleError(e)
             }
         }
+        connectJob = job
+        job.start()
     }
 
-    private fun openRootFolder() {
-        firstPhotosJob?.cancel()
+    fun changeFolder() {
         slideshow.stop()
-        navFlow.value = Nav.PickingFolder
-        picker.openRoot()
+        connect()
     }
-
-    fun changeFolder() = openRootFolder()
 
     fun cancelFolderPick() {
         if (picker.state.value.preparing) {
             firstPhotosJob?.cancel()
-            sync.reset()
             slideshow.reset()
-            store.selectFolder(previousFolder)
+            provider.select(previousFolder)
             previousFolder = null
             picker.cancelPreparing()
-        } else if (store.hasFolder) {
+        } else if (source != null) {
+            choice?.complete(null)
             picker.reset()
             startShow()
         }
     }
 
     fun openFolder(crumb: Crumb) = picker.open(crumb)
-
     fun back() = picker.back()
-
     fun selectSuggestion(suggestion: FolderSuggestion) = onFolderChosen(Crumb(suggestion.id, suggestion.name))
-
-    fun selectCurrentFolder() {
-        picker.chooseCurrent()?.let(::onFolderChosen)
-    }
+    fun selectCurrentFolder() { picker.chooseCurrent()?.let(::onFolderChosen) }
 
     private fun onFolderChosen(crumb: Crumb) {
         val id = crumb.id ?: return
-        if (!store.isConnected || picker.state.value.preparing) return
-        previousFolder = store.folderId
+        if (provider.account.value != Account.Connected || picker.state.value.preparing) return
+        previousFolder = source?.selectionId
         picker.markPreparing()
-        sync.reset()
-        slideshow.reset()
-        store.selectFolder(id)
-        startShow()
+        if (choice?.complete(id) != true) {
+            // Back during indexing restores the picker with its previous path and focus.
+            provider.select(id)
+            startShow()
+        }
     }
 
-    /** Single boot handshake for both hosts. Empty, failed and expired are terminal UI outcomes. */
     private fun startShow() {
-        val root = store.root ?: return
+        val current = source ?: return
         firstPhotosJob?.cancel()
         if (!picker.state.value.preparing) navFlow.value = Nav.Booting
         firstPhotosJob = viewModelScope.launch {
             try {
-                slideshow.open(root, settings.shuffle)
-                if (root != store.root) return@launch
-                sync.ensure(root)
+                slideshow.play(current.photos)
+                if (source !== current) return@launch
                 if (!slideshow.hasPhotos) {
-                    val result = combine(sync.state, slideshow.state) { index, show ->
-                        index.takeIf { show.hasPhotos || !it.syncing }
+                    val result = combine(current.status, slideshow.state) { index, show ->
+                        index.takeIf { show.hasPhotos || (!it.syncing && !show.pendingDates) }
                     }.first { it != null }
-                    if (root != store.root) return@launch
+                    if (source !== current) return@launch
                     if (!slideshow.hasPhotos) {
                         picker.reset()
                         navFlow.value = Nav.Failed(result?.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER)
                         return@launch
                     }
                 }
-                picker.reset()
                 previousFolder = null
+                picker.reset()
                 navFlow.value = Nav.Showing
             } catch (e: CancellationException) {
                 throw e
@@ -250,7 +271,7 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
             change.captions?.let(::setCaptionEnabled)
         }
         if (!applied) return Reply(error = "show_not_ready")
-        val syncState = sync.state.value
+        val syncState = source?.status?.value ?: SourceStatus()
         return Reply(status = TvStatus(
             version = BuildConfig.VERSION_NAME,
             screen = screen,
@@ -262,26 +283,17 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
     }
 
     private fun handleError(e: Throwable) {
-        if (e is OneDriveAuth.ReauthRequired) container.expire()
-        else navFlow.value = Nav.Failed(Errors.message(e))
+        navFlow.value = Nav.Failed(Errors.message(e))
     }
 
     fun retry() {
-        connectJob?.cancel()
-        firstPhotosJob?.cancel()
-        sync.reset()
+        cancelPending()
         slideshow.reset()
-        when {
-            store.root != null -> startShow()
-            store.isConnected -> openRootFolder()
-            else -> navFlow.value = Nav.Connect
-        }
+        if (source != null) startShow() else connect()
     }
 
     fun disconnect() {
-        connectJob?.cancel()
-        firstPhotosJob?.cancel()
-        session.clear()
-        viewModelScope.launch { container.clearIndex() }
+        cancelPending()
+        viewModelScope.launch { provider.disconnect() }
     }
 }

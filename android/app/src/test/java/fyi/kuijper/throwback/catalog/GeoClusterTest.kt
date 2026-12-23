@@ -1,5 +1,6 @@
-package fyi.kuijper.throwback.onedrive
+package fyi.kuijper.throwback.catalog
 
+import fyi.kuijper.throwback.db.PhotoRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

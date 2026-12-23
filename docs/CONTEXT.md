@@ -9,12 +9,24 @@ of via een lokale MCP-server. Voor het beheer van de Bibliotheek is een
 
 ### Bibliotheek
 
-De verzameling familiefoto’s in OneDrive. De mappenboom volgt doorgaans jaar, maand en
-Gebeurtenis.
+Alle familiefoto’s samen. De familie bewaart ze in OneDrive, doorgaans ingedeeld
+naar jaar, maand en Gebeurtenis.
+
+### Bron
+
+De plek waar een Foto een eigen, blijvende identiteit heeft. De persoonlijke
+OneDrive van een familielid is één Bron. Twee mappen op diezelfde drive horen
+bij dezelfde Bron.
+
+### Verzameling
+
+De Foto’s die bij de gekozen mappen, albums en criteria horen. De hele Bibliotheek
+en alle vakantiefoto’s uit 1998 zijn allebei een Verzameling. Elke Foto telt
+hoogstens één keer, ook als zij aan meer dan één criterium voldoet.
 
 ### Hoofdmap
 
-De gekozen map die de Bibliotheek begrenst. De Fotoshow en de MCP-server krijgen ieder
+De gekozen map die de toegang binnen een Bron begrenst. De Fotoshow en de MCP-server krijgen ieder
 een eigen configuratie. Geen van beide mag buiten de gekozen tak Foto’s ophalen.
 
 ### Gebeurtenis
@@ -23,14 +35,19 @@ De map voor één voorval. De mapnaam levert de titel voor de Fotoshow.
 
 ### Foto
 
-Eén afbeeldingsbestand in de Bibliotheek. De combinatie van drive-id en item-id bepaalt
-de identiteit. Hernoemen en verplaatsen binnen de drive behouden die identiteit. Een
-kopie is een andere Foto.
+Eén afbeeldingsbestand in een Bron. Hernoemen en verplaatsen binnen die Bron
+behouden de identiteit. Een kopie is een andere Foto.
 
 ## Bestandsmetadata
 
 De [afspraken over de bestandsindeling](adr/0019-bestandsmetadata-als-bron-van-waarheid.md)
 gelden voor de Fotoshow en het geplande fotobeheer.
+
+### Opnamedatum
+
+De kalenderdag waarop een Foto volgens de camera is gemaakt. De oorspronkelijke
+opnamedatum in EXIF gaat voor het jaar uit de mapnaam. Als die datum ontbreekt of
+ongeldig is, kan alleen het jaar bekend zijn.
 
 ### Beschrijving
 
@@ -72,8 +89,14 @@ vervalt het voorstel.
 
 ### Fotoshow
 
-De schermvullende slideshow op de TV. De familie start de app handmatig of kiest deze
+De schermvullende weergave van een Verzameling op de TV, met een eigen volgorde,
+tempo en kijkgeschiedenis. De familie start de app handmatig of kiest deze
 als screensaver waar het toestel dat ondersteunt. Zie [ADR-0003](adr/0003-gewone-app-geen-screensaver.md).
+
+### Ronde
+
+Eén keer door de Verzameling in de geschudde Fotoshow. Elke Foto komt één keer
+aan de beurt. Nieuwe Foto’s kunnen tijdens de lopende Ronde aansluiten.
 
 ### Onderschrift
 
@@ -81,9 +104,8 @@ Het tekstblok over de Foto, bestaande uit de Kop en eventueel de Beschrijving.
 
 ### Kop
 
-De naam van de Gebeurtenis en het jaar, bijvoorbeeld “Bruiloft · 2019”. Het jaar komt
-bij voorkeur uit de jaarmap. De opnamedatum in EXIF is bij scans soms onbetrouwbaar
-en dient als terugval.
+De naam van de Gebeurtenis met het jaar van de Opnamedatum als dat bekend is,
+bijvoorbeeld “Bruiloft · 2019”.
 
 ### Foutmeldingen
 

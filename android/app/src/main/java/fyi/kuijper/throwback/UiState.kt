@@ -1,7 +1,7 @@
 package fyi.kuijper.throwback
 
-import fyi.kuijper.throwback.onedrive.DriveItem
-import fyi.kuijper.throwback.onedrive.OneDriveAuth
+import fyi.kuijper.throwback.engine.Folder
+import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
 
 /** One folder in the picker's navigation path (root = id null). */
@@ -18,10 +18,10 @@ sealed interface UiState {
     /** First frame while we synchronously know we're connected but the index is still loading. */
     data object Loading : UiState
     data object NeedsConnect : UiState
-    data class ShowCode(val code: OneDriveAuth.DeviceCode) : UiState
+    data class ShowCode(val code: SignInCode) : UiState
     data class PickFolder(
         val path: List<Crumb>,
-        val folders: List<DriveItem>,
+        val folders: List<Folder>,
         val suggestions: List<FolderSuggestion>,
         val loading: Boolean,
         val canCancel: Boolean,
@@ -66,7 +66,7 @@ sealed interface Nav {
     /** Determined synchronously at start: connected, index loading → shows [UiState.Loading]. */
     data object Booting : Nav
     data object Connect : Nav
-    data class ShowingCode(val code: OneDriveAuth.DeviceCode) : Nav
+    data class ShowingCode(val code: SignInCode) : Nav
     /** Marker; the browse state (path/folders/suggestions/preparing) lives in [engine.FolderPicker]. */
     data object PickingFolder : Nav
     data object Showing : Nav

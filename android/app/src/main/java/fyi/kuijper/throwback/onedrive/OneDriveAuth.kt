@@ -1,5 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.engine.Failure
+import fyi.kuijper.throwback.engine.SourceFailure
 import kotlinx.coroutines.delay
 import okhttp3.FormBody
 import okhttp3.Request
@@ -9,7 +11,7 @@ import org.json.JSONObject
  * OAuth 2.0 device authorization grant against the personal Microsoft account. No MSAL SDK needed —
  * two HTTP calls (devicecode + token) plus refresh.
  */
-object OneDriveAuth {
+internal object OneDriveAuth {
     const val CLIENT_ID = "0bb9b8c8-a9e6-475d-b44f-74521e46aaf1"
     private const val AUTHORITY = "https://login.microsoftonline.com/consumers/oauth2/v2.0"
     private const val SCOPE = "Files.Read offline_access"
@@ -19,7 +21,6 @@ object OneDriveAuth {
         val userCode: String,
         val verificationUri: String,
         val intervalSeconds: Int,
-        val message: String,
     )
 
     data class Tokens(
@@ -29,9 +30,13 @@ object OneDriveAuth {
     )
 
     /** The refresh token is invalid/expired: the user must log in again. */
-    class ReauthRequired(message: String) : Exception(message)
+    class ReauthRequired : SourceFailure(Failure.SignIn)
 
-    class LoginFailed(val reason: String) : Exception("OneDrive login: $reason")
+    class LoginFailed(reason: String) : SourceFailure(when (reason) {
+        "expired_token", "code_expired" -> Failure.CodeExpired
+        "authorization_declined", "access_denied" -> Failure.Declined
+        else -> Failure.Login
+    })
 
     suspend fun startDeviceCode(): DeviceCode {
         val json = post("devicecode", "scope" to SCOPE)
@@ -40,7 +45,6 @@ object OneDriveAuth {
             userCode = json.getString("user_code"),
             verificationUri = json.getString("verification_uri"),
             intervalSeconds = json.optInt("interval", 5).coerceAtLeast(1),
-            message = json.optString("message"),
         )
     }
 
@@ -74,7 +78,7 @@ object OneDriveAuth {
             when (val reason = json.optStringOrNull("error")) {
                 null -> if (!response.isSuccessful) throw GraphFailure(response.code)
                 "authorization_pending", "slow_down" -> Unit
-                "invalid_grant" -> throw ReauthRequired("OneDrive invalid_grant")
+                "invalid_grant" -> throw ReauthRequired()
                 else -> throw LoginFailed(reason)
             }
             json

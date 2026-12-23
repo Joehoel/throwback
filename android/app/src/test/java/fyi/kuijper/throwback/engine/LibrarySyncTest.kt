@@ -1,16 +1,17 @@
 package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.Errors
+import fyi.kuijper.throwback.catalog.PlaceResolver
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.onedrive.GraphFailure
 import fyi.kuijper.throwback.onedrive.GraphHttp
 import fyi.kuijper.throwback.onedrive.GraphMedia
 import fyi.kuijper.throwback.onedrive.GraphSync
 import fyi.kuijper.throwback.onedrive.LibraryRoot
+import fyi.kuijper.throwback.onedrive.OkHttpGraphHttp
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
 import fyi.kuijper.throwback.onedrive.OutsideLibrary
-import fyi.kuijper.throwback.onedrive.PhotoRow
-import fyi.kuijper.throwback.onedrive.PlaceResolver
-import fyi.kuijper.throwback.onedrive.OkHttpGraphHttp
+import fyi.kuijper.throwback.onedrive.SyncEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -35,7 +36,7 @@ class LibrarySyncTest {
     private fun item(id: String, parent: String = "root", folder: Boolean = false) =
         JSONObject().put("id", id).put(if (folder) "folder" else "photo", JSONObject())
             .put("parentReference", JSONObject().put("driveId", "drive").put("id", parent))
-            .put("description", "caption")
+            .put("description", "caption").put("@microsoft.graph.downloadUrl", "https://cdn.invalid/file")
     private fun deletion(id: String) = JSONObject().put("id", id).put("deleted", JSONObject())
     private fun page(vararg items: JSONObject) = JSONObject().put("value", org.json.JSONArray(items.toList()))
     private fun delta(vararg items: JSONObject) = page(*items).put("@odata.deltaLink", "next")
@@ -116,12 +117,12 @@ class LibrarySyncTest {
         assertEquals("next", db.deltaLinkFor("root"))
         assertNull(engine.state.value.failure)
         assertEquals(0, bytesRead)
-        val media = GraphMedia(http)
+        val media = GraphMedia(http, root)
         val photo = checkNotNull(db.get("root", "p"))
         failures["content"] = IOException()
-        assertNull(media.description(root, photo))
+        assertNull(media.metadata(photo))
         failures.clear()
-        media.description(root, photo)
+        media.metadata(photo)
         assertEquals(2, bytesRead)
     }
 
@@ -181,7 +182,7 @@ class LibrarySyncTest {
             assertEquals(listOf("p"), changes.deletedIds)
             GraphSync(http).crawl(root) { fail("unexpected photo") }
             try {
-                GraphMedia(http).thumbnailUrl(root, "p")
+                GraphMedia(http, root).thumbnailUrl(PhotoRow("p", "", "", null, null, null, ""))
                 fail("expected outside library")
             } catch (_: OutsideLibrary) { }
         }
@@ -191,7 +192,7 @@ class LibrarySyncTest {
         val photo = GraphSync(http).refresh(root, "seed").upserts.single()
         assertEquals("p", photo.id)
         assertEquals(0, bytesRead)
-        GraphMedia(http).description(root, photo)
+        GraphMedia(http, root).metadata(photo)
         assertEquals(1, bytesRead)
     }
 
@@ -245,7 +246,7 @@ class LibrarySyncTest {
         failures["root/children"] = IOException()
         assertFalse(engine.runOnce(root))
         assertFalse(engine.state.value.syncing)
-        failures["root/children"] = OneDriveAuth.ReauthRequired("expired")
+        failures["root/children"] = OneDriveAuth.ReauthRequired()
         assertFalse(engine.runOnce(root))
         assertTrue(expired)
         assertTrue(engine.state.value.failure is OneDriveAuth.ReauthRequired)
@@ -256,7 +257,7 @@ class LibrarySyncTest {
         throttle = true
         val photo = PhotoRow("p", "p.jpg", "event", null, null, null, "")
         try {
-            GraphMedia(http).description(root, photo)
+            GraphMedia(http, root).metadata(photo)
             fail("moved item returned")
         } catch (_: OutsideLibrary) { }
         assertEquals(0, bytesRead)
@@ -277,5 +278,36 @@ class LibrarySyncTest {
             assertFalse(e.message!!.contains("private"))
         }
         assertFalse(Errors.message(IllegalStateException("sentinel.jpg")).contains("sentinel"))
+    }
+
+    @Test fun firstPhotoInTwentyYearsTakesSixRequestsIncludingMembershipChecks() = runBlocking {
+        val years = (1..20).map { year ->
+            val y = "year$year"
+            val event = "event$year"
+            routes[y] = item(y, folder = true)
+            routes["$y/children"] = page(item(event, y, true))
+            routes[event] = item(event, y, true)
+            routes["$event/children"] = page(item("p$year", event))
+            routes.getValue(y)
+        }
+        routes["root/children"] = page(*years.toTypedArray())
+        var first = 0
+        var count = 0
+        GraphSync(http).crawl(root) {
+            if (first == 0) first = reads.size
+            count += it.size
+        }
+        assertEquals(6, first)
+        assertEquals(20, count)
+        assertEquals(0, bytesRead)
+    }
+
+    @Test fun failedCatchUpDoesNotPruneOldMembershipsOrAdvanceTheCursor() = runBlocking {
+        db.upsertAll("root", listOf(PhotoRow("old", "old", "", null, null, null, "")))
+        failures["seed"] = IOException()
+        assertFalse(engine().runOnce(root))
+        assertEquals(setOf("old", "p"), db.ids("root").toSet())
+        assertNull(db.deltaLinkFor("root"))
+        assertTrue(removed.isEmpty())
     }
 }

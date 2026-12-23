@@ -135,3 +135,11 @@ een volgende scan nodig zijn. De TV vraagt nooit stilzwijgend een feed voor de h
 Controleer de actuele ouderketen bij indexeren, vooruitladen en tonen. Toon alleen een
 geslaagd gedecodeerde foto met het bijbehorende onderschrift. Beide renderers delen
 een begrensde geheugencache. Er is geen permanente beeldcache of externe foutregistratie.
+
+## Vervolgontwerp
+
+[ADR-0030](0030-fotoshow-met-verwisselbare-bronnen.md) legt vast welke taken bij de
+fotobron horen en hoe meerdere verzamelingen de index delen.
+[ADR-0031](0031-opnamedatum-uit-exif.md) herziet de keuze voor het jaar uit het pad.
+De [OneDrive-proeven](../research/onedrive-performance.md) beschrijven hoe we de
+netwerkkosten kunnen verlagen met behoud van de toegangscontroles.

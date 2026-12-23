@@ -1,8 +1,8 @@
 package fyi.kuijper.throwback.engine
 
+import fyi.kuijper.throwback.catalog.PlaceResolver
 import fyi.kuijper.throwback.db.PhotoDao
-import fyi.kuijper.throwback.onedrive.PhotoRow
-import fyi.kuijper.throwback.onedrive.PlaceResolver
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.player.PhotoKey
 import fyi.kuijper.throwback.player.key
 import kotlinx.coroutines.Dispatchers
@@ -14,13 +14,15 @@ class IndexUpdater(
     private val places: PlaceResolver,
     private val onChange: (String, List<PhotoKey>, List<String>) -> Unit,
 ) {
-    suspend fun store(folderId: String, rows: List<PhotoRow>, removed: List<String> = emptyList()) {
-        if (rows.isEmpty() && removed.isEmpty()) return
-        // Older TV boxes limit SQLite to 999 bound parameters in a single statement.
-        for (batch in removed.chunked(900)) db.deleteIds(folderId, batch)
-        if (rows.isNotEmpty()) db.upsertAll(folderId, rows)
-        onChange(folderId, rows.map { it.key() }, removed)
+    suspend fun store(
+        folderId: String, rows: List<PhotoRow>, removed: List<String> = emptyList(), checkpoint: String? = null,
+    ) {
+        if (rows.isEmpty() && removed.isEmpty() && checkpoint == null) return
+        val changed = db.commit(folderId, rows, removed, checkpoint)
+        if (changed.isNotEmpty() || removed.isNotEmpty()) onChange(folderId, changed.map { it.key() }, removed)
     }
+
+    fun clearLocations() = places.clear()
 
     suspend fun geocodePending(folderId: String) {
         val pending = db.photosNeedingPlace(folderId)

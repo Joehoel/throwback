@@ -6,14 +6,15 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
-import java.security.KeyStore
+import fyi.kuijper.throwback.engine.SourceId
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.security.KeyStore
 
 /** One verified personal drive owns the entire local index. The access token stays in memory. */
-class TokenStore internal constructor(private val prefs: SharedPreferences) {
+internal class TokenStore internal constructor(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("throwback_onedrive", Context.MODE_PRIVATE))
 
     init {
@@ -25,10 +26,15 @@ class TokenStore internal constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString("drive_id", null)?.let { DriveIdentity(it, prefs.getString("owner_id", null)) }
 
     val folderId: String? get() = prefs.getString("folder_id", null)
-    val hasFolder: Boolean get() = folderId != null
     val isConnected: Boolean get() = identity != null && prefs.contains("credential")
+    val sourceId: SourceId?
+        get() = identity?.let { SourceId("onedrive", it.ownerId.orEmpty(), it.id) }
     val root: LibraryRoot?
-        get() = if (isConnected) folderId?.let { LibraryRoot(checkNotNull(identity).id, it) } else null
+        get() {
+            if (!isConnected) return null
+            val source = sourceId ?: return null
+            return folderId?.let { LibraryRoot(source.library, it, source.prefix + it) }
+        }
 
     fun selectFolder(id: String?) = prefs.edit { putString("folder_id", id) }
 
@@ -43,11 +49,11 @@ class TokenStore internal constructor(private val prefs: SharedPreferences) {
     }
 
     fun refreshToken(): String {
-        val value = prefs.getString("credential", null) ?: throw OneDriveAuth.ReauthRequired("Disconnected")
+        val value = prefs.getString("credential", null) ?: throw OneDriveAuth.ReauthRequired()
         return try {
             DeviceCredential.open(value, checkNotNull(identity))
         } catch (_: Exception) {
-            throw OneDriveAuth.ReauthRequired("Device credential unavailable")
+            throw OneDriveAuth.ReauthRequired()
         }
     }
 

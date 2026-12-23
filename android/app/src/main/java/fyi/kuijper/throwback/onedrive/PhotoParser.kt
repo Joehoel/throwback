@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.db.PhotoRow
 import org.apache.commons.text.StringEscapeUtils
 import org.json.JSONObject
 
@@ -7,7 +8,7 @@ import org.json.JSONObject
  * Pure parser: one Graph `children` item -> [PhotoRow] (or null if it is not a photo). Event and year
  * come from the folder path. No network/IO, so it stays fast to unit-test.
  */
-object PhotoParser {
+internal object PhotoParser {
     private val yearRegex = Regex("(?:19|20)\\d{2}")
 
     fun toPhotoRow(folderPath: String, item: JSONObject): PhotoRow? =
@@ -24,18 +25,16 @@ object PhotoParser {
         val id = item.optString("id")
         if (id.isEmpty()) return null
         if (!GraphSchema.isMediaItem(item)) return null
-        val photo = item.optJSONObject("photo")
         return PhotoRow(
             id = id,
             name = item.optString("name"),
             event = event,
-            year = year ?: yearFromTaken(photo),
-            description = if (item.has("description")) {
-                // OneDrive sometimes returns descriptions HTML-encoded (&amp; &quot; &#39; ...);
-                // decode all HTML4 entities.
-                item.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4)
-            } else null,
-            taken = photo?.optStringOrNull("takenDateTime"),
+            year = null,
+            folderYear = year,
+            version = GraphSchema.version(item),
+            // OneDrive sometimes returns descriptions HTML-encoded.
+            description = item.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4),
+            taken = null,
             path = folderPath,
             lat = item.optJSONObject("location")?.coord("latitude"),
             lon = item.optJSONObject("location")?.coord("longitude"),
@@ -48,12 +47,9 @@ object PhotoParser {
     fun eventFromPath(path: String): String =
         path.substringAfter("root:", path).trim('/').substringAfterLast('/').ifBlank { "OneDrive" }
 
-    /** Year from the folder name, preferred over EXIF (ADR-0002). */
+    /** Fallback only after the original has confirmed that no usable capture date exists. */
     fun yearFromPath(path: String): Int? =
         path.substringAfter("root:", path).split('/').firstNotNullOfOrNull { seg ->
             yearRegex.matchEntire(seg.trim())?.value?.toIntOrNull()
         }
-
-    private fun yearFromTaken(photo: JSONObject?): Int? =
-        photo?.optString("takenDateTime").orEmpty().let { yearRegex.find(it)?.value?.toIntOrNull() }
 }

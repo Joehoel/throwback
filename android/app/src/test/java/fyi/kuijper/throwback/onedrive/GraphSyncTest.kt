@@ -1,13 +1,16 @@
 package fyi.kuijper.throwback.onedrive
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import java.io.IOException
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class GraphSyncTest {
 
@@ -17,7 +20,10 @@ class GraphSyncTest {
         val byteCounts = mutableListOf<Int>()
         override suspend fun getJson(pathOrUrl: String): JSONObject =
             pages[pathOrUrl] ?: error("onbekende URL: $pathOrUrl")
-        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? = pages[pathOrUrl]
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? =
+            pages[pathOrUrl.substringBefore(",@microsoft.graph.downloadUrl")]?.also {
+                if ("downloadUrl" in pathOrUrl) it.put("@microsoft.graph.downloadUrl", "https://cdn.invalid/file")
+            }
         override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? {
             byteCounts += byteCount
             return null
@@ -63,9 +69,9 @@ class GraphSyncTest {
         assertEquals("https://g/newtoken", changes.newDeltaLink)
         assertEquals(listOf("p1", "p2"), changes.upserts.map { it.id })
         assertEquals("Dans", changes.upserts[0].description)
-        assertEquals(2019, changes.upserts[0].year)
+        assertEquals(2019, changes.upserts[0].folderYear)
         assertEquals("Bruiloft", changes.upserts[0].event)
-        assertEquals(2020, changes.upserts[1].year)
+        assertEquals(2020, changes.upserts[1].folderYear)
     }
 
     @Test
@@ -136,7 +142,7 @@ class GraphSyncTest {
 
         val photo = GraphSync(http).refresh(root, "https://g/delta1").upserts.single()
         assertTrue("No file reads during sync", http.byteCounts.isEmpty())
-        GraphMedia(http).description(root, photo)
+        GraphMedia(http, root).metadata(photo)
 
         val window = http.byteCounts.singleOrNull()
             ?: error("verwachtte precies één content-GET, kreeg ${http.byteCounts}")
@@ -158,7 +164,7 @@ class GraphSyncTest {
 
     @Test
     fun `netwerkfout, verlopen sessie of annulering bij details levert geen bruikbare delta op`() = runBlocking {
-        for (error in listOf(IOException(), OneDriveAuth.ReauthRequired("401"), CancellationException())) {
+        for (error in listOf(IOException(), OneDriveAuth.ReauthRequired(), CancellationException())) {
             val http = object : GraphHttp {
                 override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) = if (pathOrUrl == "d") {
                     json("""{"value":[{"id":"p","photo":{}}],"@odata.deltaLink":"new"}""")
@@ -173,5 +179,25 @@ class GraphSyncTest {
     fun `onvolledige laatste pagina mag de opgeslagen delta niet wissen`() = runBlocking {
         val http = FakeGraphHttp(mapOf("d" to json("""{"value":[],"@odata.deltaLink":null}""")))
         assertTrue(runCatching { GraphSync(http).refresh(root, "d") }.exceptionOrNull() is GraphFailure)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun twelveChangedItemsRequireThreeWavesOfFourDetailRequests() = runTest {
+        val http = object : GraphHttp {
+            override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject {
+                if (pathOrUrl == "delta") {
+                    val changes = (1..12).map { JSONObject().put("id", "p$it") }
+                    return JSONObject().put("value", org.json.JSONArray(changes)).put("@odata.deltaLink", "done")
+                }
+                delay(100)
+                val id = pathOrUrl.substringAfter("items/").substringBefore('?')
+                return json("""{"id":"$id","photo":{},"parentReference":{"driveId":"drive","id":"root"}}""")
+            }
+            override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) =
+                error("Unexpected original download")
+        }
+        val result = GraphSync(http).refresh(root, "delta")
+        assertEquals(12, result.upserts.size)
+        assertEquals(300L, currentTime)
     }
 }

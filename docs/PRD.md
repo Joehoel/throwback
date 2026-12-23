@@ -37,8 +37,12 @@ De afgesproken vorm, kort:
 - **OneDrive is de bron van waarheid** (ADR-0001), persoonlijk account (ADR-0002).
 - **Lokale index (Room)** als bron voor de show, gevuld via Graph, met een tijdelijke beeldcache in het geheugen (ADR-0004).
 - **Primair een gewone app**; óók als `DreamService` geregistreerd (ADR-0003).
-- **Jaar uit de mapnaam**, niet uit EXIF (onbetrouwbaar bij scans).
+- **Opnamedatum** volgens [ADR-0031](adr/0031-opnamedatum-uit-exif.md). De kalenderdag
+  uit EXIF gaat voor. Het mapjaar is een terugval bij ontbrekende of ongeldige EXIF.
 - **Hoofdmap in de app gekozen**, niet hardcoded; delta beperkt tot die map.
+
+Het [ontwerp van de Fotoshow](design/fotoshow.md) beschrijft hoe meerdere
+fotobronnen dezelfde speler en filters kunnen gebruiken. OneDrive Personal is de eerste bron.
 
 <details>
 <summary>Tech stack</summary>

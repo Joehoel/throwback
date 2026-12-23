@@ -14,6 +14,8 @@ een herziening vanuit het oude besluit naar de opvolger. Nummers blijven gereser
 | [0007](0007-observability-met-sentry.md) | Foutmeldingen en prestatiemetingen via Sentry (vervallen) | TV |
 | [0019](0019-bestandsmetadata-als-bron-van-waarheid.md) | Bestandsmetadata voor Beschrijving, Locatie en Oriëntatie | Gedeeld |
 | [0029](0029-fotobeheer-via-mcp.md) | Fotobeheer via een agent-onafhankelijke MCP-server | MCP |
+| [0030](0030-fotoshow-met-verwisselbare-bronnen.md) | Eén verzameling `Photos` met verwisselbare bronnen | TV |
+| [0031](0031-opnamedatum-uit-exif.md) | De opnamedatum uit EXIF gaat voor het jaar uit de mapnaam | TV |
 
 ## Historie
 
