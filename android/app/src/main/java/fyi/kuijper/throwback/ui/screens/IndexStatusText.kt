@@ -17,6 +17,7 @@ fun indexStatusText(state: UiState.Settings): String? {
     return when {
         state.indexing && state.processed > 0 && state.total > 0 ->
             "Indexeren… ${fmt(state.processed)} / ${fmt(state.total)} foto's"
+        state.indexing && state.processed > 0 -> "Indexeren… ${fmt(state.processed)} foto's"
         state.indexing -> "Bibliotheek bijwerken…"
         state.syncError != null -> "$count foto's · laatste verversing mislukt"
         else -> "$count foto's geïndexeerd"

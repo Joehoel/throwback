@@ -1,7 +1,7 @@
 package fyi.kuijper.throwback
 
 import android.app.Application
-import io.sentry.SentryOptions
+import io.sentry.KeyValueCollectionBehavior
 import io.sentry.android.core.SentryAndroid
 
 /** Owns the process-wide [AppContainer], shared by the Activity and the screensaver. */
@@ -36,19 +36,21 @@ class ThrowbackApp : Application() {
             options.logs.isEnabled = true
 
             options.isDebug = BuildConfig.DEBUG
-            options.isSendDefaultPii = false
+            options.dataCollection.apply {
+                userInfo = false
+                databaseQueryData = false
+                filePaths = false
+                urlQueryParams = KeyValueCollectionBehavior.off()
+                cookies = KeyValueCollectionBehavior.off()
+                httpHeaders.request = KeyValueCollectionBehavior.off()
+                httpHeaders.response = KeyValueCollectionBehavior.off()
+                httpBodies = emptySet()
+            }
 
             // A native crash during teardown (the SurfaceView abort we hit) can't always be reported in the
             // same process, so also pick up tombstones written on a previous run at next startup. Pairs with
             // the io.sentry.tombstone.* manifest flags.
             options.isReportHistoricalTombstones = true
-
-            options.beforeBreadcrumb = SentryOptions.BeforeBreadcrumbCallback { crumb, _ ->
-                (crumb.data["url"] as? String)?.let { url ->
-                    if (TOKEN_BEARING_HOSTS.any { it in url }) crumb.setData("url", url.substringBefore('?'))
-                }
-                crumb
-            }
         }
     }
 
@@ -56,8 +58,5 @@ class ThrowbackApp : Application() {
         // Public DSN (safe to commit) for the "throwback" project, org de-nieuwe-psalmberijming.
         const val SENTRY_DSN =
             "https://da9522b74c61cf253f8cf577a6c74243@o4504564317749248.ingest.us.sentry.io/4511485047013376"
-
-        // OneDrive item content (302 → SAS URL) and SharePoint/blob downloads carry a token in the query.
-        val TOKEN_BEARING_HOSTS = listOf("sharepoint.com", "blob.core", "graph.microsoft.com")
     }
 }

@@ -1,6 +1,8 @@
 package fyi.kuijper.throwback.onedrive
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -131,11 +133,44 @@ class GraphSyncTest {
             )
         )
 
-        GraphSync(http).refresh("https://g/delta1")
+        val photo = GraphSync(http).refresh("https://g/delta1").upserts.single()
+        assertTrue("No file reads during sync", http.byteCounts.isEmpty())
+        GraphMedia(http).description(photo)
 
         val window = http.byteCounts.singleOrNull()
             ?: error("verwachtte precies één content-GET, kreeg ${http.byteCounts}")
         assertTrue("head-slice ($window B) moet ≥ 64 KB zijn om een vol EXIF-segment te dekken",
             window >= 64 * 1024)
+    }
+
+    @Test
+    fun `laatste wijziging per id wint en een intussen verdwenen foto verdwijnt uit de index`() = runBlocking {
+        val http = FakeGraphHttp(mapOf(
+            "d" to json("""{"value":[{"id":"p","deleted":{}},{"id":"q","photo":{}}],"@odata.nextLink":"more"}"""),
+            "more" to json("""{"value":[{"id":"p","photo":{},"deleted":null},{"id":"q","deleted":{}},{"id":"r","photo":{}}],"@odata.deltaLink":"ok"}"""),
+            "/me/drive/items/p?%24select=$select" to json("""{"id":"p","photo":{}}"""),
+        ))
+        val changes = GraphSync(http).refresh("d")
+        assertEquals(listOf("p"), changes.upserts.map { it.id })
+        assertEquals(listOf("q", "r"), changes.deletedIds)
+    }
+
+    @Test
+    fun `netwerkfout, verlopen sessie of annulering bij details levert geen bruikbare delta op`() = runBlocking {
+        for (error in listOf(IOException(), OneDriveAuth.ReauthRequired("401"), CancellationException())) {
+            val http = object : GraphHttp {
+                override suspend fun getJsonOrNull(pathOrUrl: String) = if (pathOrUrl == "d") {
+                    json("""{"value":[{"id":"p","photo":{}}],"@odata.deltaLink":"new"}""")
+                } else throw error
+                override suspend fun getBytes(pathOrUrl: String, byteCount: Int) = null
+            }
+            assertEquals(error, runCatching { GraphSync(http).refresh("d") }.exceptionOrNull())
+        }
+    }
+
+    @Test
+    fun `onvolledige laatste pagina mag de opgeslagen delta niet wissen`() = runBlocking {
+        val http = FakeGraphHttp(mapOf("d" to json("""{"value":[],"@odata.deltaLink":null}""")))
+        assertTrue(runCatching { GraphSync(http).refresh("d") }.exceptionOrNull() is GraphFailure)
     }
 }

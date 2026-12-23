@@ -1,5 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Resolves a photo's Beschrijving via the fixed fallback chain (ADR-0019): first the typed
  * `driveItem.description` field; if empty, the *embedded* photo metadata (XMP `dc:description`/`dc:title`
@@ -40,8 +42,15 @@ class DescriptionResolver(
         return parseEmbedded(bytes) ?: typed
     }
 
-    private suspend fun fetch(photoId: String, byteCount: Int): ByteArray? =
-        runCatching { fetchBytes(photoId, byteCount) }.getOrNull()
+    private suspend fun fetch(photoId: String, byteCount: Int): ByteArray? = try {
+        fetchBytes(photoId, byteCount)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: OneDriveAuth.ReauthRequired) {
+        throw e
+    } catch (_: Exception) {
+        null // Optional metadata. A later display can retry.
+    }
 
     companion object {
         /** First read: reaches the scan in one request for an ordinary photo (EXIF + XMP + ICC headers). */

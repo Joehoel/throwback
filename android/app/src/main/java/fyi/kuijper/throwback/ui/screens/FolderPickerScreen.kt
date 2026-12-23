@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class)
 
 package fyi.kuijper.throwback.ui.screens
 
@@ -44,6 +44,7 @@ import fyi.kuijper.throwback.ui.components.LoadingRow
 import fyi.kuijper.throwback.ui.components.ScreenHeader
 import fyi.kuijper.throwback.ui.components.TvSpinner
 import fyi.kuijper.throwback.ui.components.WideRow
+import fyi.kuijper.throwback.ui.components.requestWhenAttached
 import fyi.kuijper.throwback.ui.theme.ContentMaxWidth
 import fyi.kuijper.throwback.ui.theme.SpaceL
 import fyi.kuijper.throwback.ui.theme.SpaceM
@@ -76,7 +77,7 @@ fun FolderPickerScreen(
     LaunchedEffect(state.path, state.loading, state.folders, state.suggestions, state.preparing) {
         if (state.loading) return@LaunchedEffect
         val target = if (canActOnFolder || state.preparing) chooseFocus else listFirstFocus
-        runCatching { target.requestFocus() }
+        target.requestWhenAttached()
     }
     // horizontalPadding = 0: the LazyColumn fills the full width and clips there; rows are capped at
     // ContentMaxWidth and centered so the focus scale doesn't clip against the edge.
@@ -178,7 +179,7 @@ private fun FolderAndSuggestionList(
         if (upTarget != null) it.focusProperties { up = upTarget } else it
     }
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().focusRestorer { firstFocus },
+        modifier = Modifier.fillMaxWidth().focusRestorer(firstFocus),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(SpaceS),
         contentPadding = PaddingValues(vertical = SpaceS),

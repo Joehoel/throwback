@@ -11,12 +11,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -48,22 +46,21 @@ class PlaceResolver internal constructor(
 
     /** Reverse-geocode a batch; returns id -> place label for the photos it could place. */
     suspend fun resolve(photos: List<PhotoRow>): Map<String, String> {
-        val located = photos.filter { it.lat != null && it.lon != null && it.place == null }
-        if (located.isEmpty()) return emptyMap()
-        val clusters = located.groupBy { GeoCluster.keyOf(it.event, it.lat!!, it.lon!!) }
-        return coroutineScope {
-            val gate = Semaphore(MAX_CONCURRENT_LOOKUPS)
-            clusters.values.map { members ->
-                async {
-                    if (!currentCoroutineContext().isActive) return@async emptyList<Pair<String, String>>()
-                    gate.withPermit {
-                        val rep = members.first()
-                        val label = cachedLabel(rep.lat!!, rep.lon!!) ?: return@withPermit emptyList()
-                        members.map { it.id to label }
-                    }
+        val clusters = photos.filter { it.lat != null && it.lon != null && it.place == null }
+            .groupBy { GeoCluster.keyOf(it.event, it.lat!!, it.lon!!) }
+        val labels = mutableMapOf<String, String>()
+        coroutineScope {
+            for (batch in clusters.values.chunked(MAX_CONCURRENT_LOOKUPS)) {
+                val results = batch.map { group ->
+                    val photo = group.first()
+                    async { cachedLabel(photo.lat!!, photo.lon!!) }
+                }.awaitAll()
+                for ((i, label) in results.withIndex()) {
+                    if (label != null) for (photo in batch[i]) labels[photo.id] = label
                 }
-            }.awaitAll().flatten().toMap()
+            }
         }
+        return labels
     }
 
     private suspend fun cachedLabel(lat: Double, lon: Double): String? {
@@ -73,9 +70,15 @@ class PlaceResolver internal constructor(
         cache[key]?.let { return it.ifBlank { null } }
         // Transient errors (rate-limit / "Service not Available") throw and are not cached, so a later
         // pass retries; a successful lookup (including "no usable address" -> null) is cached.
-        val label = runCatching { geocodeOne(lat, lon) }.getOrElse { return null }
-        cache[key] = label ?: ""
-        return label
+        val label = try {
+            withTimeoutOrNull(10_000) { geocodeOne(lat, lon).orEmpty() } ?: return null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        cache[key] = label
+        return label.ifBlank { null }
     }
 
     private companion object {

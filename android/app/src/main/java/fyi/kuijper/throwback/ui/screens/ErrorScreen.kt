@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,7 +30,7 @@ import fyi.kuijper.throwback.ui.theme.SpaceXl
 import fyi.kuijper.throwback.ui.theme.TvScreen
 
 @Composable
-fun ErrorScreen(state: UiState.Error, onRetry: () -> Unit) {
+fun ErrorScreen(state: UiState.Error, onRetry: () -> Unit, onChangeFolder: () -> Unit) {
     val focus = rememberInitialFocus()
     TvScreen(contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -57,6 +58,10 @@ fun ErrorScreen(state: UiState.Error, onRetry: () -> Unit) {
                 modifier = Modifier.focusRequester(focus),
                 primary = true,
             )
+            if (state.canChangeFolder) {
+                Spacer(Modifier.height(SpaceM))
+                ActionButton("Andere map", Icons.Default.Folder, onChangeFolder)
+            }
         }
     }
 }

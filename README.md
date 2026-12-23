@@ -28,7 +28,13 @@ You’ll need a TV or streaming device running **Android 8.0 or later** and a
 
 The slideshow starts as soon as the first photos load. While you watch,
 Throwback builds an index of the selected folder and its subfolders on your TV.
-The app has read-only access to your OneDrive files.
+On later starts, it uses that index while it checks OneDrive for changes. If a
+photo has no description in OneDrive, Throwback looks for a caption in the
+file’s metadata when it displays the photo.
+
+The app has read-only access to your OneDrive files. If you need to sign in
+again, Throwback resumes the slideshow when OneDrive confirms it’s the same
+account. Otherwise, you’ll be asked to choose a folder.
 
 <details>
 <summary>Install from your computer using ADB</summary>
@@ -63,14 +69,20 @@ Open the controls to switch folders or select **Instellingen** (Settings).
 There you can adjust how long each photo stays on screen, switch between
 shuffle and chronological order, and turn captions on or off.
 
+With **Volgorde** set to **Shuffle**, each photo gets one turn per round.
+Throwback treats each folder path as a separate event and alternates between
+events when it can. If one folder has more photos than all the others combined,
+Throwback spreads those extra photos across the round. New photos join the
+current round. Press <kbd>←</kbd> to retrace the order you saw them in.
+
 On [supported TVs](docs/adr/0003-gewone-app-geen-screensaver.md), you can also
 use Throwback as a **screensaver**. Open **Instellingen → Screensaver instellen**
 (Settings → Set up screensaver), then select Throwback in your TV’s settings.
 
 ## Build from source
 
-Use **JDK 17 or later** and **Android SDK Platform 36.1**. The
-[CI workflow](.github/workflows/ci.yml) uses JDK 21.
+Use **JDK 21** and **Android SDK Platform 37.2**. The app targets API 37
+and supports Android 8.0 (API 26) and later.
 
 ```sh
 cd android
@@ -80,7 +92,9 @@ cd android
 
 The debug APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
 Run `./gradlew installDebug` from the `android` directory to install it on a
-connected device.
+connected device. Run `./gradlew connectedDebugAndroidTest` on an Android TV
+device or emulator to test the database migration, playback, rendering, and
+account changes.
 
 `-PsentryUpload=false` skips source code and mapping file uploads during the
 build. The app still reports errors and performance data to

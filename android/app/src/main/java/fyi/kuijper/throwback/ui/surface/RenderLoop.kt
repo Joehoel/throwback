@@ -24,17 +24,24 @@ class RenderLoop(private val frameMs: Long) {
         thread = Thread {
             while (running) {
                 frame()
-                Thread.sleep(frameMs)
+                if (running) Thread.sleep(frameMs)
             }
         }.also { it.name = "photo-surface-render"; it.start() }
     }
 
     fun stop() {
         running = false
-        // Block until the loop thread has fully exited, so any frame already drawing finishes against
-        // the still-valid surface and no new frame starts after we return. join() is what makes the
-        // SurfaceView teardown safe.
-        thread?.let { runCatching { it.join() } }
+        // Surface destruction must wait for the in-flight frame even if the caller is interrupted.
+        val renderer = thread ?: return
+        var interrupted = false
+        while (renderer.isAlive) {
+            try {
+                renderer.join()
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
+        }
         thread = null
+        if (interrupted) Thread.currentThread().interrupt()
     }
 }

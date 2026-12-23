@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.ui.components.ActionButton
+import fyi.kuijper.throwback.ui.components.requestWhenAttached
 import fyi.kuijper.throwback.ui.theme.SpaceM
 
 /** How long the control bar stays up after the last interaction before auto-hiding. */
@@ -70,11 +71,11 @@ fun SlideshowScreen(
     // The bar auto-hides after a while of inactivity; focus returns to the show.
     LaunchedEffect(controlsVisible) {
         if (controlsVisible) {
-            runCatching { barFocus.requestFocus() }
+            barFocus.requestWhenAttached()
             kotlinx.coroutines.delay(CONTROLS_HIDE_DELAY_MS)
             controlsVisible = false
         } else {
-            runCatching { showFocus.requestFocus() }
+            showFocus.requestWhenAttached()
         }
     }
 

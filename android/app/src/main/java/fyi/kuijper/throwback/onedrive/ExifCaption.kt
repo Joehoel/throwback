@@ -29,7 +29,11 @@ object ExifCaption {
     fun parse(bytes: ByteArray): String? = parse(ByteArrayInputStream(bytes))
 
     fun parse(input: InputStream): String? {
-        val metadata = runCatching { ImageMetadataReader.readMetadata(input) }.getOrNull() ?: return null
+        val metadata = try {
+            ImageMetadataReader.readMetadata(input)
+        } catch (_: Exception) {
+            return null
+        }
         val exif = metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)
         return pickCaption(
             xmp = xmpCaption(metadata),

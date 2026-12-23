@@ -47,15 +47,23 @@ import fyi.kuijper.throwback.ui.theme.SpaceS
 @Composable
 fun rememberInitialFocus(): FocusRequester {
     val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+    LaunchedEffect(Unit) { requester.requestWhenAttached() }
     return requester
+}
+
+internal fun FocusRequester.requestWhenAttached() {
+    try {
+        requestFocus()
+    } catch (_: IllegalStateException) {
+        // The list can be empty, or the target may have left composition during a screen change.
+    }
 }
 
 @Composable
 fun ScreenHeader(
     title: String,
-    subtitle: String? = null,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     Column(modifier = modifier) {
         Text(text = title, style = MaterialTheme.typography.headlineMedium)

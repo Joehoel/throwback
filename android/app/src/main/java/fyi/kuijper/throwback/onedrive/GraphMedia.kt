@@ -21,11 +21,14 @@ package fyi.kuijper.throwback.onedrive
  */
 class GraphMedia(private val http: GraphHttp) {
 
+    private val descriptions = DescriptionResolver({ id, size -> http.getBytes("/me/drive/items/$id/content", size) })
+
+    suspend fun description(photo: PhotoRow): String? = descriptions.resolve(photo.description, photo.id)
+
     suspend fun thumbnailUrl(id: String): String? =
         http.getJsonOrNull("/me/drive/items/$id/thumbnails/0?\$select=$SIZE")
             ?.optJSONObject(SIZE)
-            ?.optString("url")
-            ?.ifBlank { null }
+            ?.optStringOrNull("url")
 
     private companion object {
         // Custom thumbnail size string (fit-within bounding box, aspect preserved — no `_crop`).

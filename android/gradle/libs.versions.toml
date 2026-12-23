@@ -1,37 +1,38 @@
 [versions]
-agp = "9.2.1"
-coreKtx = "1.18.0"
-appcompat = "1.7.1"
-kotlin = "2.3.21"
-composeBom = "2026.05.01"
-tvFoundation = "1.0.0"
+agp = "9.5.3"
+coreKtx = "1.20.0"
+appcompat = "1.8.0"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
 tvMaterial = "1.1.0"
-lifecycleRuntimeKtx = "2.10.0"
-activityCompose = "1.13.0"
-okhttp = "5.3.2"
+lifecycleRuntimeKtx = "2.11.1"
+activityCompose = "1.13.1"
+okhttp = "5.5.1"
 kotlinxCoroutines = "1.11.0"
+kotlinxSerialization = "1.13.0"
 junit = "4.13.2"
-orgJson = "20260522"
-coil = "3.4.0"
-zxing = "3.5.4"
+orgJson = "20261213"
+coil = "3.7.0"
+zxing = "3.6.0"
 commonsText = "1.15.0"
-metadataExtractor = "2.19.0"
-ksp = "2.3.9"
-room = "2.8.4"
-sentry = "8.43.0"
-sentryGradlePlugin = "6.9.0"
+metadataExtractor = "2.22.0"
+ksp = "2.3.16"
+room = "2.8.5"
+testRunner = "1.7.0"
+sentry = "8.69.1"
+sentryGradlePlugin = "6.30.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-animation = { group = "androidx.compose.animation", name = "animation" }
 androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
-androidx-tv-foundation = { group = "androidx.tv", name = "tv-foundation", version.ref = "tvFoundation" }
 androidx-tv-material = { group = "androidx.tv", name = "tv-material", version.ref = "tvMaterial" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
@@ -39,17 +40,20 @@ androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "l
 androidx-lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycleRuntimeKtx" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+kotlinx-serialization-bom = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-bom", version.ref = "kotlinxSerialization" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
-coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil = { group = "io.coil-kt.coil3", name = "coil", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 commons-text = { group = "org.apache.commons", name = "commons-text", version.ref = "commonsText" }
 metadata-extractor = { group = "com.drewnoakes", name = "metadata-extractor", version.ref = "metadataExtractor" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
-androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }
 # Sentry: BOM pins every io.sentry:* module; the rest omit versions so the BOM resolves them.
 sentry-bom = { group = "io.sentry", name = "sentry-bom", version.ref = "sentry" }
 sentry-android = { group = "io.sentry", name = "sentry-android" }

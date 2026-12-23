@@ -4,23 +4,36 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import fyi.kuijper.throwback.onedrive.PhotoRow
 
-/**
- * The local index (see ADR-0004). Room manages schema + migrations: on a schema change bump [version]
- * and add an `@AutoMigration` — Room generates the SQL from the exported schemas (see `app/schemas`).
- *
- * The index is a rebuildable cache (OneDrive is the source of truth, ADR-0001), so on the rare missing
- * migration Room falls back to rebuilding instead of crashing — one re-crawl.
- */
-@Database(entities = [PhotoRow::class, MetaEntity::class], version = 1, exportSchema = true)
+/** Local, rebuildable index. Keep exported schemas in app/schemas for migration tests. */
+@Database(entities = [PhotoRow::class, MetaEntity::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "throwback.db")
+                .addMigrations(scopedPhotos)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
+
+        // SQLite cannot change a primary key in place. Keep all indexed photos and sync tokens.
+        internal val scopedPhotos: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE photo RENAME TO old_photo")
+                db.execSQL(
+                    """CREATE TABLE photo (
+                        id TEXT NOT NULL, name TEXT NOT NULL, event TEXT NOT NULL, year INTEGER,
+                        description TEXT, taken TEXT, path TEXT NOT NULL, lat REAL, lon REAL,
+                        place TEXT, rootId TEXT NOT NULL, PRIMARY KEY(rootId, id)
+                    )""",
+                )
+                db.execSQL("INSERT INTO photo SELECT * FROM old_photo WHERE rootId IS NOT NULL")
+                db.execSQL("DROP TABLE old_photo")
+            }
+        }
     }
 }

@@ -2,7 +2,7 @@ package fyi.kuijper.throwback
 
 import fyi.kuijper.throwback.onedrive.DriveItem
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
-import fyi.kuijper.throwback.onedrive.PhotoRow
+import fyi.kuijper.throwback.engine.SlideshowEngine
 
 /** One folder in the picker's navigation path (root = id null). */
 data class Crumb(val id: String?, val name: String)
@@ -30,12 +30,10 @@ sealed interface UiState {
     ) : UiState
     /** The running slideshow (the app's "home"). */
     data class Show(
-        val photo: PhotoRow?,
-        val imageUrl: String?,
+        val frame: SlideshowEngine.Frame?,
         val paused: Boolean,
         val captionEnabled: Boolean,
-        val syncing: Boolean,
-        val offlineHint: Boolean,
+        val hint: String?,
         /** Experimental native-resolution SurfaceView renderer instead of the Compose one. */
         val surfaceRenderer: Boolean,
         /** Seconds each photo stays up — so the Ken Burns move matches the on-screen time. */
@@ -56,7 +54,7 @@ sealed interface UiState {
         val indexing: Boolean = false,
         val syncError: String? = null,
     ) : UiState
-    data class Error(val message: String) : UiState
+    data class Error(val message: String, val canChangeFolder: Boolean) : UiState
 }
 
 /**

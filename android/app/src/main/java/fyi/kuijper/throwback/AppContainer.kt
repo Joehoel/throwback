@@ -12,6 +12,7 @@ import fyi.kuijper.throwback.onedrive.OkHttpGraphHttp
 import fyi.kuijper.throwback.onedrive.PlaceResolver
 import fyi.kuijper.throwback.onedrive.Session
 import fyi.kuijper.throwback.onedrive.TokenStore
+import fyi.kuijper.throwback.ui.loadSlide
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +23,7 @@ import kotlinx.coroutines.SupervisorJob
  * engines run on a process scope, not viewModelScope, so the show survives the Activity↔Dream transition.
  */
 class AppContainer(app: Application) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val settings = Settings(app)
     val store = TokenStore(app)
@@ -36,11 +37,6 @@ class AppContainer(app: Application) {
     private val graphSync = GraphSync(graphHttp)
     private val placeResolver = PlaceResolver(app)
 
-    val slideshow = SlideshowEngine(app, db, media, scope) { settings.slideSeconds }
-    private val indexUpdater = IndexUpdater(
-        db, placeResolver,
-        onAdded = slideshow::appendIds,
-        onRemoved = slideshow::removeIds,
-    )
-    val sync = SyncEngine(db, graphSync, indexUpdater, scope)
+    val slideshow = SlideshowEngine(db, media, scope, { id -> loadSlide(app, media, id) }) { settings.state.value }
+    val sync = SyncEngine(db, graphSync, IndexUpdater(db, placeResolver, slideshow::update), scope)
 }

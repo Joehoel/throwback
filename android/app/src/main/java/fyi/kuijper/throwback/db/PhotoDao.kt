@@ -7,84 +7,73 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import fyi.kuijper.throwback.onedrive.PhotoRow
+import fyi.kuijper.throwback.player.PhotoKey
 
-/**
- * Persistence interface for the local index (see ADR-0004). Room generates the implementation; engines
- * talk to it directly — no extra repository layer, since it would only forward. The index is per chosen
- * folder ([PhotoRow.rootId]); the DAO stamps it on save.
- */
+data class IndexStats(val indexed: Int, val located: Int, val geocoded: Int)
+
 @Dao
 interface PhotoDao {
+    @Query(
+        """SELECT COUNT(*) AS `indexed`, COUNT(CASE WHEN lat IS NOT NULL AND lon IS NOT NULL THEN 1 END) AS located,
+           COUNT(place) AS geocoded FROM photo WHERE rootId = :rootId""",
+    )
+    suspend fun stats(rootId: String): IndexStats
 
-    @Query("SELECT COUNT(*) FROM photo WHERE rootId = :rootId")
-    suspend fun count(rootId: String): Int
+    @Query("SELECT id, path, year, taken, name FROM photo WHERE rootId = :rootId")
+    suspend fun playlist(rootId: String): List<PhotoKey>
 
-    /** Photos under [rootId] that carry GPS — the denominator for the geocoding progress row. */
-    @Query("SELECT COUNT(*) FROM photo WHERE rootId = :rootId AND lat IS NOT NULL AND lon IS NOT NULL")
-    suspend fun countWithGps(rootId: String): Int
+    @Query("SELECT id FROM photo WHERE rootId = :rootId")
+    suspend fun ids(rootId: String): List<String>
 
-    /** Photos under [rootId] that already have a reverse-geocoded place label. */
-    @Query("SELECT COUNT(*) FROM photo WHERE rootId = :rootId AND place IS NOT NULL")
-    suspend fun countGeocoded(rootId: String): Int
+    @Query("SELECT * FROM photo WHERE rootId = :rootId AND id = :id")
+    suspend fun get(rootId: String, id: String): PhotoRow?
 
-    /**
-     * Upsert per photo under [rootId]. For an existing row we never *clear* its location data on a
-     * re-crawl: `place` is left untouched (not in the SET list) and `lat`/`lon` are kept when the crawl
-     * carries none. OneDrive's `location` facet can go empty for an item (older items lost it in the
-     * !s-storage migration), and overwriting captured coordinates with null would silently destroy them.
-     * A re-geotagged item still updates, since a non-null value wins. New rows are inserted as-is.
-     */
+    /** New photos take one insert. Only conflicts need a location-preserving update. */
     @Transaction
     suspend fun upsertAll(rootId: String, rows: List<PhotoRow>) {
-        if (rows.isEmpty()) return
-        val stamped = rows.map { it.copy(rootId = rootId) }
-        insertIgnore(stamped) // new rows incl. place + coords; existing rows updated below
-        for (r in stamped) {
-            updateKeepingLocation(
-                id = r.id, name = r.name, event = r.event, year = r.year,
-                description = r.description, taken = r.taken, path = r.path,
-                lat = r.lat, lon = r.lon, rootId = r.rootId,
-            )
+        val inserted = insertIgnore(rows.map { it.copy(rootId = rootId) })
+        rows.forEachIndexed { index, row ->
+            if (inserted[index] == -1L) {
+                updateKeepingLocation(
+                    rootId, row.id, row.name, row.event, row.year, row.description, row.taken,
+                    row.path, row.lat, row.lon,
+                )
+            }
         }
     }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertIgnore(rows: List<PhotoRow>)
+    suspend fun insertIgnore(rows: List<PhotoRow>): List<Long>
 
+    // A missing GPS facet must not erase a known fix. Invalidate the label on a real move.
     @Query(
-        // COALESCE keeps a previously-captured coordinate when this crawl carries none, so a re-crawl
-        // (or a facet that went empty) can't wipe a GPS fix we already had. `place` is likewise kept by
-        // being absent from the SET list.
         """UPDATE photo SET name = :name, event = :event, year = :year, description = :description,
            taken = :taken, path = :path,
-           lat = COALESCE(:lat, lat), lon = COALESCE(:lon, lon),
-           rootId = :rootId WHERE id = :id""",
+           place = CASE WHEN (:lat IS NOT NULL AND :lat IS NOT lat) OR (:lon IS NOT NULL AND :lon IS NOT lon)
+                        THEN NULL ELSE place END,
+           lat = COALESCE(:lat, lat), lon = COALESCE(:lon, lon)
+           WHERE rootId = :rootId AND id = :id""",
     )
     suspend fun updateKeepingLocation(
-        id: String, name: String, event: String, year: Int?, description: String?,
-        taken: String?, path: String, lat: Double?, lon: Double?, rootId: String?,
+        rootId: String, id: String, name: String, event: String, year: Int?, description: String?,
+        taken: String?, path: String, lat: Double?, lon: Double?,
     )
 
-    @Query("DELETE FROM photo WHERE id IN (:ids)")
-    suspend fun deleteIds(ids: List<String>)
+    @Query("DELETE FROM photo WHERE rootId = :rootId AND id IN (:ids)")
+    suspend fun deleteIds(rootId: String, ids: List<String>)
 
-    @Query("SELECT * FROM photo WHERE id = :id")
-    suspend fun get(id: String): PhotoRow?
+    @Query("UPDATE photo SET description = :text WHERE rootId = :rootId AND id = :id AND description IS NULL")
+    suspend fun saveCaption(rootId: String, id: String, text: String)
 
-    @Query("SELECT * FROM photo WHERE rootId = :rootId")
-    suspend fun allPhotos(rootId: String): List<PhotoRow>
-
-    /** Photos (in [rootId]) with GPS but no geocoded [PhotoRow.place] yet. */
     @Query("SELECT * FROM photo WHERE rootId = :rootId AND lat IS NOT NULL AND lon IS NOT NULL AND place IS NULL")
     suspend fun photosNeedingPlace(rootId: String): List<PhotoRow>
 
-    @Query("UPDATE photo SET place = :place WHERE id = :id")
-    suspend fun updatePlace(id: String, place: String?)
+    @Query("UPDATE photo SET place = :place WHERE rootId = :rootId AND id = :id")
+    suspend fun updatePlace(rootId: String, id: String, place: String)
 
-    /** Write a batch of place labels in one transaction (after clustering in the geocode pass). */
     @Transaction
-    suspend fun updatePlaces(places: Map<String, String?>) {
-        for ((id, place) in places) updatePlace(id, place)
+    suspend fun updatePlaces(rootId: String, places: Map<String, String>) {
+        for ((id, place) in places) updatePlace(rootId, id, place)
     }
 
     @Query("SELECT v FROM meta WHERE k = :key")

@@ -4,13 +4,18 @@ import fyi.kuijper.throwback.Crumb
 import fyi.kuijper.throwback.FolderSuggestion
 import fyi.kuijper.throwback.onedrive.DriveItem
 import fyi.kuijper.throwback.onedrive.GraphClient
+import fyi.kuijper.throwback.onedrive.GraphFailure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -41,9 +46,12 @@ class FolderPicker(
 
     private var loadJob: Job? = null
 
-    /** The coordinator chose a folder: show the loading state until the first photos arrive. */
+    fun cancel() { loadJob?.cancel() }
+
+    /** Keep the picker visible while the first photos arrive. */
     fun markPreparing() {
-        _state.value = _state.value.copy(preparing = true)
+        cancel()
+        _state.value = _state.value.copy(preparing = true, loading = false)
     }
 
     /** Start at the OneDrive root (id null is not selectable, only browsable). */
@@ -65,10 +73,16 @@ class FolderPicker(
         loadJob?.cancel()
         loadJob = scope.launch {
             try {
-                val folders = graph.listFolders(path.last().id)
-                // Only show suggested photo folders at the top, not deep in the tree.
-                val suggestions = if (path.size == 1) detectSuggestions() else emptyList()
-                _state.value = State(path, folders, suggestions, loading = false)
+                _state.value = coroutineScope {
+                    val suggestions = if (path.size == 1) {
+                        listOf(
+                            async { suggestion("cameraroll", "Camera-album") },
+                            async { suggestion("photos", "Foto's") },
+                        )
+                    } else emptyList()
+                    val folders = graph.listFolders(path.last().id)
+                    State(path, folders, suggestions.awaitAll().filterNotNull().distinctBy { it.id })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -77,14 +91,14 @@ class FolderPicker(
         }
     }
 
-    private suspend fun detectSuggestions(): List<FolderSuggestion> {
-        val found = LinkedHashMap<String, FolderSuggestion>()
-        graph.specialFolder("cameraroll")?.let {
-            found[it.id] = FolderSuggestion(it.id, "Camera-album", it.childCount)
+    /** A slow or inaccessible shortcut must not prevent browsing the actual folders. */
+    private suspend fun suggestion(name: String, label: String): FolderSuggestion? = try {
+        withTimeoutOrNull(2_000) {
+            graph.specialFolder(name)?.let { FolderSuggestion(it.id, label, it.childCount) }
         }
-        graph.specialFolder("photos")?.let {
-            found.putIfAbsent(it.id, FolderSuggestion(it.id, "Foto's", it.childCount))
-        }
-        return found.values.toList()
+    } catch (_: GraphFailure) {
+        null
+    } catch (_: IOException) {
+        null
     }
 }

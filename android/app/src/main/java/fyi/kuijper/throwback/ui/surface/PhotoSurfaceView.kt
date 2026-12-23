@@ -8,46 +8,22 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.os.SystemClock
 import android.util.AttributeSet
-import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import fyi.kuijper.throwback.ui.KenBurns
+import fyi.kuijper.throwback.ui.SlideImage
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * EXPLORATION (branch explore/surfaceview-4k). Renders the slideshow into a [SurfaceView] instead of a
- * Compose `AsyncImage`, so it can draw at the display's *native* resolution on Android TV boxes whose
- * UI layer is composited at 1080p (Chromecast/Google TV Streamer class). A SurfaceView gets its own
- * SurfaceFlinger layer, composited at the display mode resolution rather than the 1080p UI layer — see
- * https://developer.android.com/media/media3/ui/surface. We request that buffer with
- * [SurfaceHolder.setFixedSize] sized to [Display.Mode.physicalWidth]/`physicalHeight` (= Media3's
- * `Util.getCurrentDisplayModeSize`).
- *
- * The split only exists where `mode.physicalWidth` > `Display.getSize` (the Google TV Streamer: 3840 vs
- * 1920). On the KPN box the OS-level display mode is *itself* 1080p (the 2160p HDMI upscale happens in
- * the vendor scaler, below the framework), so there's no gap to exploit — and an emulator shows them
- * equal too. We log all three sizes ([logSizes]) so the real win can be confirmed per device.
- *
- * Drawing runs on its own thread via [SurfaceHolder.lockHardwareCanvas] (GPU-backed, API 26+). One
- * slide at a time, with a Ken Burns pan/zoom, a crossfade from the previous slide, and a blurred
- * cover background behind portrait photos (which are drawn whole).
- */
+/** Renders at the panel's native resolution even when Android composites the UI at 1080p. */
 class PhotoSurfaceView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
     SurfaceView(context, attrs), SurfaceHolder.Callback {
 
-    /** A loaded photo ready to draw: the sharp bitmap, an optional pre-blurred cover, orientation, move. */
-    class Slide(
-        val sharp: Bitmap,
-        val blurred: Bitmap?,
-        val landscape: Boolean,
-        val kb: KenBurns,
-    )
-
-    // Drawn state — written from the UI thread (present/setPaused), read from the render thread. Volatile
-    // refs are enough: each is an immutable handoff, and a torn frame would only be one stale draw.
-    @Volatile private var cur: Slide? = null
-    @Volatile private var prev: Slide? = null
+    // A single atomic hand-off. Only the render thread mutates slide and animation state.
+    private data class Transition(val image: SlideImage?, val fadeMillis: Float)
+    private val pending = AtomicReference<Transition?>()
+    private var cur: SlideImage? = null
+    private var prev: SlideImage? = null
     @Volatile private var paused = false
     @Volatile private var slideMillis = 15_000
 
@@ -62,29 +38,14 @@ class PhotoSurfaceView @JvmOverloads constructor(context: Context, attrs: Attrib
     private val matrix = Matrix()
 
     private val renderLoop = RenderLoop(FRAME_MS)
-    private var bufferW = 0
-    private var bufferH = 0
-
     init {
         holder.addCallback(this)
         // Behind the window (default), so Compose overlays (caption, hints) draw on top in the UI layer.
         setZOrderMediaOverlay(false)
     }
 
-    /**
-     * Hand a freshly loaded slide to the renderer; starts its crossfade in and Ken Burns from zero.
-     * [fadeMillis] is how long the crossfade-in takes — short for a manual next/previous (so stepping
-     * feels responsive), long for the automatic slide change (a slow dissolve). The caller decides which.
-     */
-    fun present(slide: Slide, fadeMillis: Float) {
-        synchronized(this) {
-            prevFrozenProgress = progressOf(slideClock)
-            prev = cur
-            cur = slide
-            slideClock = 0L
-            fadeClock = 0L
-            fadeMs = fadeMillis
-        }
+    fun present(image: SlideImage?, fadeMillis: Float) {
+        pending.set(Transition(image, fadeMillis))
     }
 
     fun setPaused(value: Boolean) { paused = value }
@@ -95,17 +56,12 @@ class PhotoSurfaceView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     override fun surfaceCreated(h: SurfaceHolder) {
         val (nw, nh) = nativeModeSize()
-        logSizes(nw, nh)
         // Ask SurfaceFlinger for a native-resolution buffer regardless of this view's on-screen box.
         if (nw > 0 && nh > 0) h.setFixedSize(nw, nh) // -> surfaceChanged fires again with the new size
         startRenderLoop()
     }
 
-    override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
-        bufferW = width
-        bufferH = height
-        Log.i(TAG, "surfaceChanged: drawing buffer = ${width}x$height (this is what we actually render into)")
-    }
+    override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
     override fun surfaceDestroyed(h: SurfaceHolder) {
         // Blocks until the render thread has finished any in-flight frame, so nothing locks/posts the
@@ -125,10 +81,15 @@ class PhotoSurfaceView @JvmOverloads constructor(context: Context, attrs: Attrib
         val now = SystemClock.uptimeMillis()
         val dt = now - lastFrameUptime
         lastFrameUptime = now
-        // The crossfade must always finish, even while paused: navigating (next/prev) while the show is
-        // paused calls present() and resets fadeClock to 0, so gating the fade on !paused would leave the
-        // new photo stuck at alpha 0 under the old one — i.e. navigation does nothing. Only the Ken Burns
-        // pan/zoom (slideClock) honours pause; the Compose renderer likewise keeps animating regardless.
+        pending.getAndSet(null)?.let { transition ->
+            prevFrozenProgress = progressOf(slideClock)
+            prev = if (transition.image == null) null else cur
+            cur = transition.image
+            slideClock = 0L
+            fadeClock = 0L
+            fadeMs = transition.fadeMillis
+        }
+        // Keep the crossfade active when stepping manually during pause.
         fadeClock += dt
         if (!paused) slideClock += dt
 
@@ -142,7 +103,7 @@ class PhotoSurfaceView @JvmOverloads constructor(context: Context, attrs: Attrib
             val current = cur ?: return
             val fade = min(1f, fadeClock.toFloat() / fadeMs)
             // Outgoing slide stays visible underneath until the new one has fully faded in (no black flash).
-            if (fade < 1f) prev?.let { drawSlide(canvas, it, prevFrozenProgress, alpha = 1f) }
+            if (fade < 1f) prev?.let { drawSlide(canvas, it, prevFrozenProgress, alpha = 1f) } else prev = null
             drawSlide(canvas, current, progressOf(slideClock), alpha = fade)
         } finally {
             holder.unlockCanvasAndPost(canvas)
@@ -153,9 +114,9 @@ class PhotoSurfaceView @JvmOverloads constructor(context: Context, attrs: Attrib
         min(1f, clock.toFloat() / slideMillis.coerceAtLeast(1))
 
     /** Draw one slide at [progress] (0..1 Ken Burns) and [alpha], cover-filling or fit+blur per orientation. */
-    private fun drawSlide(canvas: Canvas, slide: Slide, progress: Float, alpha: Float) {
-        val sw = bufferW.toFloat()
-        val sh = bufferH.toFloat()
+    private fun drawSlide(canvas: Canvas, slide: SlideImage, progress: Float, alpha: Float) {
+        val sw = canvas.width.toFloat()
+        val sh = canvas.height.toFloat()
         if (sw <= 0 || sh <= 0) return
         val kb = slide.kb
         val scale = lerp(kb.scaleStart, kb.scaleEnd, progress)
@@ -208,15 +169,7 @@ class PhotoSurfaceView @JvmOverloads constructor(context: Context, attrs: Attrib
         return mode.physicalWidth to mode.physicalHeight
     }
 
-    private fun logSizes(nativeW: Int, nativeH: Int) {
-        val ui = android.graphics.Point().also { @Suppress("DEPRECATION") display?.getSize(it) }
-        val gap = if (nativeW > ui.x) "  <-- UI is downscaled; SurfaceView CAN reach native" else
-            "  (no gap: UI already == native, SurfaceView gains nothing here)"
-        Log.i(TAG, "display sizes  ui=${ui.x}x${ui.y}  nativeMode=${nativeW}x$nativeH$gap")
-    }
-
     private companion object {
-        const val TAG = "PhotoSurface4K"
         const val FRAME_MS = 16L
         const val PORTRAIT_BUMP = 0.18f
     }

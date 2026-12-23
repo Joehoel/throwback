@@ -1,0 +1,50 @@
+package fyi.kuijper.throwback
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.platform.app.InstrumentationRegistry
+import fyi.kuijper.throwback.db.AppDatabase
+import fyi.kuijper.throwback.db.IndexStats
+import fyi.kuijper.throwback.onedrive.PhotoRow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+
+class PhotoIndexTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    @get:Rule
+    val migrations = MigrationTestHelper(instrumentation, AppDatabase::class.java)
+
+    @Test
+    fun migrateAndKeepOverlappingRootsIndependent() = runBlocking {
+        val name = "migration-test.db"
+        migrations.createDatabase(name, 1).use { db ->
+            db.execSQL("INSERT INTO photo(id, name, event, path, rootId, place, lat, lon) VALUES ('p', 'p.jpg', 'E', '/E', 'parent', 'Urk', 52.3, 5.0)")
+            db.execSQL("INSERT INTO meta VALUES ('delta_link:parent', 'cursor')")
+        }
+        migrations.runMigrationsAndValidate(name, 2, true, AppDatabase.scopedPhotos).close()
+        val database = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).build()
+        try {
+            val dao = database.photoDao()
+            assertEquals("cursor", dao.deltaLinkFor("parent"))
+            val photo = PhotoRow("p", "new.jpg", "E", 2018, null, null, "/E")
+            dao.upsertAll("parent", listOf(photo))
+            dao.upsertAll("child", listOf(photo))
+            assertEquals(IndexStats(1, 1, 1), dao.stats("parent"))
+            assertEquals("Urk", dao.get("parent", "p")?.place)
+            assertEquals("new.jpg", dao.playlist("parent").single().name)
+            dao.saveCaption("parent", "p", "Ingebed")
+            assertNull(dao.get("child", "p")?.description)
+            dao.deleteIds("child", listOf("p"))
+            assertEquals("Ingebed", dao.get("parent", "p")?.description)
+            dao.upsertAll("parent", listOf(photo.copy(lat = 53.0, lon = 6.0)))
+            assertNull(dao.get("parent", "p")?.place)
+        } finally {
+            database.close()
+            instrumentation.targetContext.deleteDatabase(name)
+        }
+    }
+}

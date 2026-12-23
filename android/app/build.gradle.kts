@@ -23,15 +23,16 @@ val appVersionCode: Int = releaseSemver?.split(".")?.let { (maj, min, patch) ->
 android {
     namespace = "fyi.kuijper.throwback"
     compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
+        version = release(37) {
+            minorApiLevel = 2
         }
     }
 
     defaultConfig {
         applicationId = "fyi.kuijper.throwback"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode
         versionName = appVersionName
     }
@@ -52,7 +53,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -66,8 +68,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
@@ -90,15 +92,13 @@ sentry {
     projectName = System.getenv("SENTRY_PROJECT") ?: "throwback"
     authToken = System.getenv("SENTRY_AUTH_TOKEN") ?: (findProperty("sentryAuthToken") as String?)
 
-    // Readable stack frames in release builds (no-op while isMinifyEnabled = false, correct once on).
     // Upload to Sentry is on by default but can be skipped per-build with -PsentryUpload=false — handy
     // for a quick local sideload that shouldn't depend on the auth token / project slug being set up.
-    val uploadToSentry = (findProperty("sentryUpload") as String?) != "false"
+    val uploadToSentry = !authToken.orNull.isNullOrBlank() && findProperty("sentryUpload") != "false"
     includeSourceContext = uploadToSentry
     autoUploadProguardMapping = uploadToSentry
 
-    // Bytecode auto-instrumentation: trace Room queries + capture android.util.Log as breadcrumbs.
-    // OkHttp is wired by hand (the code uses bare OkHttpClient(), which the bytecode hook can miss).
+    // Trace Room queries. The shared OkHttp client adds its own interceptor.
     tracingInstrumentation {
         enabled = true
         features = setOf(InstrumentationFeature.DATABASE)
@@ -127,18 +127,22 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.coil.compose)
+    // Keep Lifecycle's serialization runtime compatible with Room's schema reader in androidTest.
+    implementation(platform(libs.kotlinx.serialization.bom))
+    implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(platform(libs.sentry.bom))
     implementation(libs.sentry.android)
     implementation(libs.sentry.okhttp)
     implementation(libs.sentry.kotlin.extensions)
-    implementation("androidx.compose.animation:animation")
+    implementation(libs.androidx.compose.animation)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.org.json)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)

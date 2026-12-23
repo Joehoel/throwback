@@ -3,138 +3,120 @@ package fyi.kuijper.throwback.onedrive
 import io.sentry.okhttp.SentryOkHttpInterceptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.json.JSONException
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
-/**
- * Low-level transport to Microsoft Graph: owns the single OkHttp client, attaches the Bearer token,
- * walks `@odata.nextLink` pagination, translates Graph errors to exceptions (incl. 401 →
- * [OneDriveAuth.ReauthRequired]) and honours 429/503 `Retry-After`. The feature modules
- * ([GraphClient], [GraphMedia], [GraphSync]) only know Graph's resource shapes, not this transport.
- *
- * An interface (not just a class) so those feature modules get a fake transport with canned JSON in
- * tests — same injectable-fetcher approach as [GraphCrawler].
- */
+/** Status only. Continuation URLs and response bodies may contain private data. */
+class GraphFailure(val code: Int) : Exception("Microsoft Graph HTTP $code")
+
 interface GraphHttp {
-    /**
-     * GET the JSON at [pathOrUrl] — relative to the Graph base (`/me/drive/...`) or an absolute
-     * continuation URL (`@odata.nextLink`/`deltaLink`). Throws on any error (404 included).
-     */
-    suspend fun getJson(pathOrUrl: String): JSONObject
-
-    /** Like [getJson], but returns `null` on 404 (legitimately absent) instead of throwing. */
+    suspend fun getJson(pathOrUrl: String): JSONObject = getJsonOrNull(pathOrUrl) ?: throw GraphFailure(404)
     suspend fun getJsonOrNull(pathOrUrl: String): JSONObject?
-
-    /** First [byteCount] bytes of [pathOrUrl] (Range request); best-effort, `null` on failure. */
     suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray?
 
-    /**
-     * Walks `@odata.nextLink`, handing each page to [onPage]. Built on [getJson] so every fake
-     * transport exercises this loop for free; the caller extracts `value`/`@odata.deltaLink` itself
-     * (the terminal value differs per caller).
-     */
-    suspend fun paginate(firstPathOrUrl: String, onPage: (JSONObject) -> Unit) {
-        var url: String? = firstPathOrUrl
-        while (url != null) {
+    /** Consume a page before requesting the next, so a large folder never has to fit in memory. */
+    suspend fun paginate(firstPathOrUrl: String, onPage: suspend (JSONObject) -> Unit): JSONObject {
+        var url = firstPathOrUrl
+        while (true) {
             val page = getJson(url)
             onPage(page)
-            url = page.optStringOrNull("@odata.nextLink")
+            if (page.isNull("@odata.nextLink")) return page
+            val next = page.optStringOrNull("@odata.nextLink") ?: throw GraphFailure(502)
+            if (next == url) throw GraphFailure(502)
+            url = next
         }
     }
 }
 
-/** The real [GraphHttp]: one shared OkHttp client, token via [accessToken]. */
+internal val oneDriveHttp = OkHttpClient.Builder()
+    .addInterceptor(SentryOkHttpInterceptor())
+    .callTimeout(30, TimeUnit.SECONDS)
+    .build()
+
+/** A JSON error message may include part of a login response or a private download link. */
+internal fun Response.readJson(): JSONObject = try {
+    JSONObject(body.string())
+} catch (_: JSONException) {
+    throw GraphFailure(502)
+}
+
+/** Cancels the socket as well as the coroutine on a folder change or remote-control step. */
+internal suspend fun <T> Call.read(block: (Response) -> T): T = withContext(Dispatchers.IO) {
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        try {
+            continuation.resume(execute().use(block))
+        } catch (e: Exception) {
+            continuation.resumeWithException(e)
+        }
+    }
+}
+
 class OkHttpGraphHttp(
     private val accessToken: suspend () -> String,
     private val base: String = "https://graph.microsoft.com/v1.0",
+    private val http: OkHttpClient = oneDriveHttp,
 ) : GraphHttp {
-    // Sentry interceptor → an http.client span per Graph call (nested under the active index/auth
-    // transaction) plus breadcrumbs; it never reads the Authorization header or request body.
-    private val http = OkHttpClient.Builder()
-        .addInterceptor(SentryOkHttpInterceptor())
-        .build()
+    private val origin = base.toHttpUrl()
 
-    override suspend fun getJson(pathOrUrl: String): JSONObject =
-        request(pathOrUrl) ?: error("Graph: niet gevonden (404) — $pathOrUrl")
+    override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = get(pathOrUrl, parse = Response::readJson)
 
-    override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = request(pathOrUrl)
+    override suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray? =
+        get(pathOrUrl, byteCount) { response ->
+            // Some hosts ignore Range. Never buffer the whole file, even for a 200 response.
+            val bytes = ByteArray(byteCount)
+            val input = response.body.byteStream()
+            var offset = 0
+            while (offset < byteCount) {
+                val n = input.read(bytes, offset, byteCount - offset)
+                if (n < 0) break
+                offset += n
+            }
+            if (offset == byteCount) bytes else bytes.copyOf(offset)
+        }
 
-    // Best-effort: a transient throttle must not silently drop the embedded caption (it would stick as
-    // a null description until the next full re-crawl), so it shares the same 429/503 backoff as the
-    // JSON path and just folds a final give-up (or any other failure) into null.
-    override suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray? = runCatching {
-        withThrottleRetry({ token ->
-            Request.Builder()
-                .url(urlOf(pathOrUrl))
-                .header("Authorization", "Bearer $token")
-                .header("Range", "bytes=0-${byteCount - 1}")
-                .build()
-        }) { resp -> if (resp.isSuccessful) resp.body?.byteStream()?.readUpTo(byteCount) else null }
-    }.getOrNull()
-
-    /**
-     * GET with central error handling: `null` on 404, [OneDriveAuth.ReauthRequired] on 401, other
-     * errors thrown. (429/503 backoff is handled by [withThrottleRetry].)
-     */
-    private suspend fun request(pathOrUrl: String): JSONObject? =
-        withThrottleRetry({ token -> Request.Builder().url(urlOf(pathOrUrl)).header("Authorization", "Bearer $token").build() }) { resp ->
-            when (resp.code) {
-                404 -> null
-                401 -> throw OneDriveAuth.ReauthRequired("Graph weigerde het token (401)")
-                else -> JSONObject(resp.body?.string().orEmpty()).also {
-                    if (!resp.isSuccessful) error(it.optJSONObject("error")?.optString("message") ?: "Graph-fout ${resp.code}")
+    private suspend fun <T> get(path: String, byteCount: Int? = null, parse: (Response) -> T): T? {
+        val url = (if (path.startsWith('/')) base + path else path).toHttpUrlOrNull()
+            ?: throw GraphFailure(502)
+        // Pagination and delta URLs come from the server. Never attach credentials to a different origin.
+        if (url.host != origin.host || url.scheme != origin.scheme || url.port != origin.port) throw GraphFailure(502)
+        val builder = Request.Builder().url(url)
+        if (byteCount != null) builder.header("Range", "bytes=0-${byteCount - 1}")
+        for (attempt in 0..MAX_RETRIES) {
+            val request = builder.header("Authorization", "Bearer ${accessToken()}").build()
+            var waitSeconds: Long? = null
+            val result = http.newCall(request).read { response ->
+                when (response.code) {
+                    401 -> throw OneDriveAuth.ReauthRequired("Graph HTTP 401")
+                    404 -> null
+                    429, 503 -> {
+                        if (attempt == MAX_RETRIES) throw GraphFailure(response.code)
+                        waitSeconds = response.header("Retry-After")?.toLongOrNull()?.takeIf { it >= 0 }
+                            ?: (1L shl attempt)
+                        null
+                    }
+                    in 200..299 -> parse(response)
+                    else -> throw GraphFailure(response.code)
                 }
             }
+            val wait = waitSeconds ?: return result
+            delay(TimeUnit.SECONDS.toMillis(wait))
         }
-
-    /**
-     * Runs [buildRequest] (with a fresh bearer token) and hands the response to [handle], transparently
-     * retrying 429/503 per `Retry-After` (capped at [MAX_THROTTLE_RETRIES]). [handle] therefore never
-     * sees a 429/503; it returns the final value or throws.
-     */
-    private suspend fun <T> withThrottleRetry(
-        buildRequest: (token: String) -> Request,
-        handle: (Response) -> T,
-    ): T = withContext(Dispatchers.IO) {
-        var attempt = 0
-        while (true) {
-            val req = buildRequest(accessToken())
-            val retryAfterSeconds = http.newCall(req).execute().use { resp ->
-                if (resp.code == 429 || resp.code == 503) {
-                    if (attempt++ > MAX_THROTTLE_RETRIES) error("Te vaak afgeknepen door Graph")
-                    resp.header("Retry-After")?.toLongOrNull() ?: 5L
-                } else {
-                    return@withContext handle(resp)
-                }
-            }
-            delay(retryAfterSeconds * 1000)
-        }
-        @Suppress("UNREACHABLE_CODE")
-        error("unreachable")
-    }
-
-    private fun urlOf(pathOrUrl: String) =
-        if (pathOrUrl.startsWith("http")) pathOrUrl else base + pathOrUrl
-
-    private fun InputStream.readUpTo(n: Int): ByteArray {
-        val buf = ByteArrayOutputStream(minOf(n, 64 * 1024))
-        val chunk = ByteArray(8192)
-        var total = 0
-        while (total < n) {
-            val read = read(chunk, 0, minOf(chunk.size, n - total))
-            if (read < 0) break
-            buf.write(chunk, 0, read)
-            total += read
-        }
-        return buf.toByteArray()
+        error("Retry limit reached")
     }
 
     private companion object {
-        const val MAX_THROTTLE_RETRIES = 8
+        const val MAX_RETRIES = 4
     }
 }

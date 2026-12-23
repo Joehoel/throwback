@@ -1,10 +1,10 @@
 package fyi.kuijper.throwback.ui.components
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -15,7 +15,7 @@ import com.google.zxing.MultiFormatWriter
  */
 @Composable
 fun rememberQrBitmap(content: String, sizePx: Int = 512): ImageBitmap? = remember(content, sizePx) {
-    runCatching {
+    try {
         val hints = mapOf(EncodeHintType.MARGIN to 1)
         val matrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
         val width = matrix.width
@@ -27,10 +27,12 @@ fun rememberQrBitmap(content: String, sizePx: Int = 512): ImageBitmap? = remembe
                 pixels[offset + x] = if (matrix.get(x, y)) BLACK else WHITE
             }
         }
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        createBitmap(width, height).apply {
             setPixels(pixels, 0, width, 0, 0, width, height)
         }.asImageBitmap()
-    }.getOrNull()
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private const val BLACK = 0xFF000000.toInt()

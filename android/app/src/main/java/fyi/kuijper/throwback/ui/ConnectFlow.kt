@@ -55,6 +55,6 @@ fun ConnectFlow(
             onDisconnect = vm::disconnect,
             screensaverConfigurable = screensaverConfigurable,
         )
-        is UiState.Error -> ErrorScreen(state, onRetry = vm::retry)
+        is UiState.Error -> ErrorScreen(state, onRetry = vm::retry, onChangeFolder = vm::changeFolder)
     }
 }

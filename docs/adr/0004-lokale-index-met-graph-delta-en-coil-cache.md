@@ -100,3 +100,19 @@ stap, en latere batches konden alleen worden áángeplakt. Gevolg: de show speel
 - **`previous()` loopt terug door een `history`** (geclamped aan het sessiebegin; er is niets vóór de
   start). De history is begrensd (`MAX_HISTORY`) zodat een dagenlange show 'm niet onbeperkt laat groeien.
 - **`ordered` (chronologisch, shuffle uit) blijft een lineaire lijst met wrap-around** — ongewijzigd.
+
+## Update 5 (2026-12-23) — afwisseling tussen gebeurtenissen en één scan per hoofdmap
+
+De Fotoshow groepeert de resterende foto’s per volledig mappad. De kans om een map
+te trekken hangt af van het aantal resterende foto’s. Recent getoonde mappen slaan
+een of meer beurten over zolang er genoeg keuze is. Heeft één map de meerderheid,
+dan verdelen de overige foto’s de grootste map zo gelijkmatig mogelijk over de ronde.
+Vooruitladen stopt bij de rondegrens. Nieuwe foto’s en verplaatste foto’s kunnen de
+vooruitgekozen volgorde wijzigen. De huidige foto en de terugbladergeschiedenis blijven staan.
+
+De index bewaart een foto per combinatie van hoofdmap en OneDrive-id. Zo blijft de
+index van een bovenliggende map compleet na een bezoek aan een submap. De eerste
+scan verwerkt iedere pagina direct, zonder aparte telronde. Alleen een voltooide
+scan mag ontbrekende foto’s opruimen en de nieuwe deltalink vastleggen. De app
+leest ontbrekende beschrijvingen bij het tonen van de foto volgens
+[ADR-0019](0019-bestandsmetadata-als-bron-van-waarheid.md).

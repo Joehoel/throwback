@@ -2,8 +2,12 @@ package fyi.kuijper.throwback
 
 import io.sentry.Sentry
 import io.sentry.SentryLevel
+import io.sentry.SpanStatus
+import io.sentry.TransactionOptions
+import io.sentry.kotlin.SentryContext
 import io.sentry.protocol.User
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 
 /**
  * One funnel for the app's Sentry calls, so the engine/onedrive modules depend on a single internal
@@ -11,10 +15,24 @@ import kotlinx.coroutines.CancellationException
  * uninitialised), so unit tests and DSN-less builds need no special handling.
  */
 object Telemetry {
+    suspend fun <T> trace(name: String, op: String, block: suspend () -> T): T {
+        val tx = Sentry.startTransaction(name, op, TransactionOptions().apply { isBindToScope = true })
+        try {
+            return withContext(SentryContext()) { block() }.also { tx.status = SpanStatus.OK }
+        } catch (e: Exception) {
+            if (e !is CancellationException) {
+                tx.throwable = e
+                tx.status = SpanStatus.INTERNAL_ERROR
+            }
+            throw e
+        } finally {
+            tx.finish()
+        }
+    }
 
     /**
      * Report a failure the app *handled* — the Fotoshow keeps running on whatever is already indexed,
-     * so these are otherwise swallowed into a UI string ([SyncEngine.State.lastError]) and never seen.
+     * so these are otherwise swallowed into a UI string and never seen.
      * [op] groups them in Sentry (e.g. "index.crawl", "slideshow.thumbnail"). Coroutine cancellation
      * (a folder switch / retry) is normal control flow, not an error, so it's skipped.
      */

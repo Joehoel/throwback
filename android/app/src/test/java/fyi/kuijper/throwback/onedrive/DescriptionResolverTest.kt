@@ -1,6 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,6 +15,14 @@ import org.junit.Test
 class DescriptionResolverTest {
 
     private val asText: (ByteArray) -> String? = { String(it).ifBlank { null } }
+
+    @Test
+    fun `annulering en een verlopen aanmelding zijn geen ontbrekend bijschrift`() = runBlocking {
+        for (error in listOf(CancellationException(), OneDriveAuth.ReauthRequired("401"))) {
+            val resolver = DescriptionResolver({ _, _ -> throw error }, asText)
+            assertEquals(error, runCatching { resolver.resolve(null, "p1") }.exceptionOrNull())
+        }
+    }
 
     @Test
     fun `het getypte veld wint en er wordt niet gedownload`() = runBlocking {

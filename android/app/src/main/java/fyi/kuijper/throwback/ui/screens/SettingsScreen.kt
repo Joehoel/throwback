@@ -75,7 +75,7 @@ fun SettingsScreen(
             SecondsRow(
                 seconds = state.slideSeconds,
                 onChange = onSeconds,
-                minusFocus = Modifier.focusRequester(focus),
+                modifier = Modifier.focusRequester(focus),
             )
             Spacer(Modifier.height(SpaceM))
             SwitchRow(
@@ -130,9 +130,8 @@ fun SettingsScreen(
 private fun IndexStatus(state: UiState.Settings) {
     val index = indexStatusText(state)
     val geocode = geocodeStatusText(state)
-    if (index == null && geocode == null) return
     Column {
-        listOfNotNull(index, geocode).forEach { line ->
+        listOfNotNull(index, geocode, state.syncError).forEach { line ->
             Text(
                 line,
                 style = MaterialTheme.typography.bodySmall,
@@ -146,7 +145,7 @@ private fun IndexStatus(state: UiState.Settings) {
 private fun SecondsRow(
     seconds: Int,
     onChange: (Int) -> Unit,
-    minusFocus: Modifier,
+    modifier: Modifier,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -161,8 +160,8 @@ private fun SecondsRow(
             )
         }
         Button(
-            onClick = { onChange((seconds - 1).coerceAtLeast(1)) },
-            modifier = minusFocus,
+            onClick = { onChange(seconds - 1) },
+            modifier = modifier,
         ) {
             Icon(Icons.Default.Remove, contentDescription = "Korter", modifier = Modifier.size(24.dp))
         }

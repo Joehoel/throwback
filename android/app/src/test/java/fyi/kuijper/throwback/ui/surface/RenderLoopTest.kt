@@ -40,13 +40,20 @@ class RenderLoopTest {
         }
 
         assertTrue("a frame should start", frameInProgress.await(2, TimeUnit.SECONDS))
-        val stopper = Thread { loop.stop(); stopReturned.set(true) }.also { it.start() }
+        val interruptRestored = AtomicBoolean()
+        val stopper = Thread {
+            Thread.currentThread().interrupt()
+            loop.stop()
+            stopReturned.set(true)
+            interruptRestored.set(Thread.currentThread().isInterrupted)
+        }.also { it.start() }
 
         Thread.sleep(50) // stop() must be blocked on the held frame, not returned
         assertFalse("stop must wait for the in-flight frame", stopReturned.get())
 
         releaseFrame.countDown() // let the held frame finish
         stopper.join(2_000)
+        assertTrue("caller retains its interrupt flag", interruptRestored.get())
         assertTrue("stop should return once the frame finished", stopReturned.get())
 
         Thread.sleep(20) // give any erroneous extra frame a chance to slip through

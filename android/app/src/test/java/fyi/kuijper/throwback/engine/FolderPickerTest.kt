@@ -2,9 +2,13 @@ package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.Crumb
 import fyi.kuijper.throwback.onedrive.GraphClient
+import fyi.kuijper.throwback.onedrive.GraphFailure
 import fyi.kuijper.throwback.onedrive.GraphHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,6 +53,24 @@ class FolderPickerTest {
     )
 
     private fun newPicker() = FolderPicker(GraphClient(fake), CoroutineScope(Dispatchers.Unconfined)) { throw it }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `trage en geweigerde suggesties laten de gewone mappen bruikbaar`() = runTest {
+        val http = object : GraphHttp by fake {
+            override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = when {
+                "/cameraroll?" in pathOrUrl -> throw GraphFailure(403)
+                "/photos?" in pathOrUrl -> awaitCancellation()
+                else -> fake.getJsonOrNull(pathOrUrl)
+            }
+        }
+        val picker = FolderPicker(GraphClient(http), this) { throw it }
+        picker.openRoot()
+        advanceUntilIdle()
+        assertEquals(listOf("2018", "2019"), picker.state.value.folders.map { it.name })
+        assertTrue(picker.state.value.suggestions.isEmpty())
+        assertTrue(!picker.state.value.loading)
+    }
 
     @Test
     fun `openRoot toont gesorteerde rootmappen plus gededupliceerde voorgestelde fotomappen`() {

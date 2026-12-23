@@ -9,7 +9,89 @@ import kotlin.random.Random
 
 class PlaylistTest {
 
+    @Test
+    fun `twee even grote gebeurtenissen wisselen elkaar de hele ronde af`() {
+        val ids = List(80) { "${it % 2}/$it" }
+        repeat(40) { seed ->
+            val p = Playlist.shuffled(ids, Random(seed)) { it.substringBefore('/') }
+            val shown = List(ids.size * 3) {
+                p.window(ahead = 3, behind = 1)
+                p.current!!.also { p.next() }
+            }
+            assertTrue("seed $seed", shown.zipWithNext().none { (a, b) -> a.first() == b.first() })
+            shown.chunked(ids.size).forEach { assertEquals(ids.toSet(), it.toSet()) }
+        }
+    }
+
+    @Test
+    fun `grote gebeurtenis klit ook aan het eind van een ronde niet samen`() {
+        val ids = List(20) { "A/$it" } + List(40) { "map$it/1" }
+        repeat(40) { seed ->
+            val p = Playlist.shuffled(ids, Random(seed)) { it.substringBefore('/') }
+            val shown = List(ids.size) { p.current!!.also { p.next() } }
+            assertTrue("seed $seed", shown.zipWithNext().none { (a, b) -> a.startsWith("A/") && b.startsWith("A/") })
+        }
+    }
+
+    @Test
+    fun `onvermijdelijke herhalingen worden over de ronde verdeeld`() {
+        val ids = List(30) { "A/$it" } + List(9) { "B/$it" }
+        val p = Playlist.shuffled(ids, Random(2)) { it.substringBefore('/') }
+        val shown = List(ids.size) { p.current!!.also { p.next() } }
+        assertEquals(ids.toSet(), shown.toSet())
+        assertTrue(shown.windowed(4).none { run -> run.all { it.startsWith("A/") } })
+    }
+
+    @Test
+    fun `een enkele andere foto komt in het midden ook als de reeks langer is dan de geschiedenis`() {
+        val ids = List(4_000) { "A/$it" } + "B/1"
+        val playlist = Playlist.shuffled(ids, Random(5)) { it.substringBefore('/') }
+        val round = List(ids.size) {
+            playlist.window(ahead = 2, behind = 1)
+            playlist.current!!.also { playlist.next() }
+        }
+        assertEquals(2_000, round.indexOf("B/1"))
+    }
+
+    @Test
+    fun `nieuwe mappen doen meteen mee ondanks vooruitladen en dubbele ids`() {
+        val p = Playlist.shuffled(listOf("A/1"), Random(41)) { it.substringBefore('/') }
+        p.window(3, 1)
+        p.append(listOf("B/1", "B/1", "A/2", "A/2"))
+        assertEquals(listOf("B/1", "A/2"), p.window(3, 0))
+        assertEquals("B/1", p.next())
+        assertEquals("A/2", p.next())
+        assertNotEquals("A/2", p.next())
+    }
+
+    @Test
+    fun `een nieuwe gebeurtenis doorbreekt de alvast klaargezette reeks`() {
+        val p = Playlist.shuffled(List(4) { "A/$it" }, Random(3)) { it.substringBefore('/') }
+        p.window(3, 1)
+        p.append(List(4) { "B/$it" })
+        assertTrue(p.next()!!.startsWith("B/"))
+    }
+
+    @Test
+    fun `verwijderen na meerdere rondes spoelt de geschiedenis niet terug`() {
+        val p = Playlist.shuffled(listOf("1", "2", "3", "4"), Random(1))
+        val shown = List(18) { p.current!!.also { p.next() } } + p.current!!
+        val drop = (1..4).map(Int::toString).first { it != p.current }
+        p.remove(listOf(drop))
+        assertEquals(shown.filterNot { it == drop }.reversed(), List(shown.count { it != drop }) {
+            p.current!!.also { p.previous() }
+        })
+    }
+
     // --- ordered (linear, wrap-around) ---
+
+    @Test
+    fun `ordered verwijderen van de laatste foto gaat door naar de eerste overgebleven foto`() {
+        val p = Playlist.ordered(listOf("a", "b", "c", "d"))
+        p.previous()
+        p.remove(listOf("a", "d"))
+        assertEquals("b", p.current)
+    }
 
     @Test
     fun `ordered loopt door en wrapt van laatste naar eerste`() {
@@ -139,24 +221,21 @@ class PlaylistTest {
     // --- shuffle bag: folder spacing guard ---
 
     @Test
-    fun `spacing guard vermindert het klitten van een grote map`() {
-        // One dominant folder (20 photos) amid many tiny ones — exactly the case that clumps. The guard
-        // can't eliminate clumps over a whole round (deferred big photos pile up at the tail once the
-        // small folders run out), but over the visible early window it should clearly reduce them.
-        val big = (1..20).map { "big$it" }
-        val small = (1..40).map { "small$it" }
-        val ids = big + small
-        val folderOf = { id: String -> if (id.startsWith("big")) "BigFolder" else "small/$id" }
-
-        fun adjacentBigPairs(playlist: Playlist): Int {
-            val seq = listOf(playlist.current!!) + (1..40).map { playlist.next()!! } // early window
-            return (1 until seq.size).count { seq[it].startsWith("big") && seq[it - 1].startsWith("big") }
+    fun `een volledige ronde met twintigduizend foto's en vooruitladen`() {
+        val ids = List(20_000) { "${it / 100}/$it" }
+        val playlist = Playlist.shuffled(ids, Random(42)) { it.substringBefore('/') }
+        val seen = mutableSetOf<String>()
+        var previousFolder: String? = null
+        repeat(ids.size) {
+            val id = playlist.current!!
+            assertTrue("Dubbele foto $id", seen.add(id))
+            val folder = id.substringBefore('/')
+            assertNotEquals(previousFolder, folder)
+            previousFolder = folder
+            playlist.window(ahead = 2, behind = 1)
+            playlist.next()
         }
-
-        val guarded = adjacentBigPairs(Playlist.shuffled(ids, Random(42), folderOf))
-        val plain = adjacentBigPairs(Playlist.shuffled(ids, Random(42))) // no folderOf = no guard
-        assertTrue("guard should reduce clumping (guarded=$guarded, plain=$plain)", guarded < plain)
-        assertEquals("no big-folder clumps in the early window", 0, guarded)
+        assertEquals(ids.toSet(), seen)
     }
 
     @Test

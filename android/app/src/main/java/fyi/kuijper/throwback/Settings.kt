@@ -1,6 +1,7 @@
 package fyi.kuijper.throwback
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +26,7 @@ class Settings(context: Context) {
     val state: StateFlow<SettingsSnapshot> = _state.asStateFlow()
 
     private fun read() = SettingsSnapshot(
-        slideSeconds = prefs.getInt("slide_seconds", 8),
+        slideSeconds = prefs.getInt("slide_seconds", 8).coerceIn(3, 30),
         shuffle = prefs.getBoolean("shuffle", true),
         captionEnabled = prefs.getBoolean("caption_enabled", true),
         surfaceRenderer = prefs.getBoolean("surface_renderer", false),
@@ -36,7 +37,7 @@ class Settings(context: Context) {
         get() = _state.value.slideSeconds
         set(value) {
             val clamped = value.coerceIn(3, 30)
-            prefs.edit().putInt("slide_seconds", clamped).apply()
+            prefs.edit { putInt("slide_seconds", clamped) }
             _state.value = _state.value.copy(slideSeconds = clamped)
         }
 
@@ -44,31 +45,27 @@ class Settings(context: Context) {
     var shuffle: Boolean
         get() = _state.value.shuffle
         set(value) {
-            prefs.edit().putBoolean("shuffle", value).apply()
+            prefs.edit { putBoolean("shuffle", value) }
             _state.value = _state.value.copy(shuffle = value)
         }
 
     var captionEnabled: Boolean
         get() = _state.value.captionEnabled
         set(value) {
-            prefs.edit().putBoolean("caption_enabled", value).apply()
+            prefs.edit { putBoolean("caption_enabled", value) }
             _state.value = _state.value.copy(captionEnabled = value)
         }
 
-    /**
-     * Experimental: render the show through the native-resolution [SurfaceView] path
-     * ([ui.surface.Surface4kCanvas]) instead of the Compose renderer. Off by default; lets the 4K path
-     * be tried on real hardware without a rebuild. See branch explore/surfaceview-4k.
-     */
+    /** Use the panel's native resolution through [ui.surface.PhotoSurfaceView]. */
     var surfaceRenderer: Boolean
         get() = _state.value.surfaceRenderer
         set(value) {
-            prefs.edit().putBoolean("surface_renderer", value).apply()
+            prefs.edit { putBoolean("surface_renderer", value) }
             _state.value = _state.value.copy(surfaceRenderer = value)
         }
 
     /** Whether the one-time "set as screensaver" hint has been shown. (No reactivity needed.) */
     var screensaverHintShown: Boolean
         get() = prefs.getBoolean("screensaver_hint_shown", false)
-        set(value) { prefs.edit().putBoolean("screensaver_hint_shown", value).apply() }
+        set(value) { prefs.edit { putBoolean("screensaver_hint_shown", value) } }
 }

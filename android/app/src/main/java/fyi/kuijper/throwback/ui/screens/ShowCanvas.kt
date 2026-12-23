@@ -1,48 +1,57 @@
+@file:OptIn(ExperimentalTvMaterial3Api::class)
+
 package fyi.kuijper.throwback.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import fyi.kuijper.throwback.UiState
-import fyi.kuijper.throwback.ui.surface.Surface4kCanvas
+import fyi.kuijper.throwback.ui.surface.PhotoSurfaceView
 
-/** Crossfade lengths: a slow dissolve for the automatic slide change, a quick one for manual stepping. */
-private const val AUTO_CROSSFADE_MS = 1500
-private const val MANUAL_CROSSFADE_MS = 200
-
-/**
- * Picks the renderer for a [UiState.Show] — the experimental native-resolution [Surface4kCanvas] when the
- * 4K toggle is on, otherwise the default [SlideshowCanvas] — and maps the state onto its inputs once. Shared
- * by the in-app show ([SlideshowScreen]) and the screensaver (DreamService), which differ only in [paused]
- * (the show pauses; the screensaver never does), so the two call sites can't drift in how they wire the canvas.
- *
- * This is also the single place that turns the "was this a manual step?" signal ([UiState.Show.userInitiated])
- * into a crossfade length, so both renderers stay in sync without each re-deciding it.
- */
+/** The Activity and DreamService share the same decoded frame, timing and overlays. */
 @Composable
 fun ShowCanvas(state: UiState.Show, paused: Boolean, modifier: Modifier = Modifier) {
     val slideMillis = state.slideSeconds * 1000
-    val crossfadeMillis = if (state.userInitiated) MANUAL_CROSSFADE_MS else AUTO_CROSSFADE_MS
-    if (state.surfaceRenderer) {
-        Surface4kCanvas(
-            imageUrl = state.imageUrl,
-            photo = state.photo,
-            captionEnabled = state.captionEnabled,
-            offlineHint = state.offlineHint,
-            paused = paused,
-            modifier = modifier,
-            slideMillis = slideMillis,
-            crossfadeMillis = crossfadeMillis,
-        )
-    } else {
-        SlideshowCanvas(
-            imageUrl = state.imageUrl,
-            photo = state.photo,
-            captionEnabled = state.captionEnabled,
-            offlineHint = state.offlineHint,
-            paused = paused,
-            modifier = modifier,
-            slideMillis = slideMillis,
-            crossfadeMillis = crossfadeMillis,
-        )
+    val fade = if (state.userInitiated) 200 else 1500
+    val image = state.frame?.image
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        if (image == null && state.hint == null) {
+            LoadingScreen()
+        } else if (state.surfaceRenderer) {
+            val context = LocalContext.current
+            val view = remember(context) { PhotoSurfaceView(context) }
+            AndroidView(factory = { view }, modifier = Modifier.fillMaxSize()) {
+                it.setPaused(paused)
+                it.setSlideMillis(slideMillis)
+            }
+            LaunchedEffect(view, image) { view.present(image, fade.toFloat()) }
+        } else {
+            SlideshowCanvas(image, paused, slideMillis, fade)
+        }
+        if (state.captionEnabled) state.frame?.let {
+            Caption(it.photo, Modifier.align(Alignment.BottomStart))
+        }
+        state.hint?.let { SlideHint(it, Modifier.align(Alignment.TopEnd)) }
+        if (paused) {
+            Text(
+                "⏸ Gepauzeerd",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.TopStart).padding(32.dp),
+            )
+        }
     }
 }

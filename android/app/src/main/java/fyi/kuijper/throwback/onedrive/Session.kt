@@ -7,16 +7,13 @@ import kotlinx.coroutines.sync.withLock
  * Owns the OneDrive connection: token cache, automatic refresh, device-code login and disconnect.
  * The refresh token is persisted in [TokenStore]; the access token lives only in memory. The
  * [Mutex] prevents the slideshow and sync engines from refreshing simultaneously (they now share
- * one session). The folder choice stays owned by [TokenStore] itself (see [store]).
+ * one session). The folder choice stays owned by [TokenStore] itself.
  */
-class Session(val store: TokenStore) {
+class Session(private val store: TokenStore) {
 
     @Volatile
     private var tokens: OneDriveAuth.Tokens? = null
     private val refreshLock = Mutex()
-
-    val isConnected: Boolean get() = store.isConnected
-    val hasFolder: Boolean get() = store.hasFolder
 
     /** A valid access token, refreshed (thread-safe) if needed. Throws [OneDriveAuth.ReauthRequired]. */
     suspend fun accessToken(): String {
@@ -34,11 +31,13 @@ class Session(val store: TokenStore) {
 
     suspend fun startDeviceCode(): OneDriveAuth.DeviceCode = OneDriveAuth.startDeviceCode()
 
-    /** Step 2: poll until the user logs in, then persist the refresh token. */
-    suspend fun completeLogin(dc: OneDriveAuth.DeviceCode) {
+    /** A fresh login may belong to a different drive. Verify before resuming the previous folder. */
+    suspend fun completeLogin(dc: OneDriveAuth.DeviceCode, readOwner: suspend () -> String?) {
         val t = OneDriveAuth.pollForTokens(dc)
+        val refresh = t.refreshToken ?: throw OneDriveAuth.LoginFailed("missing_refresh_token")
         tokens = t
-        store.refreshToken = t.refreshToken
+        val owner = if (store.hasFolder && store.ownerId != null) readOwner() else null
+        store.signIn(refresh, owner)
     }
 
     /** Connection expired (reauth needed): forget the tokens so 'Opnieuw' leads back to login. */
