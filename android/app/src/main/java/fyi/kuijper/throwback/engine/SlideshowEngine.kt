@@ -60,12 +60,16 @@ class SlideshowEngine(
     suspend fun open(folder: LibraryRoot, shuffle: Boolean) {
         if (root != folder) {
             reset()
+            val beforeLoad = settings().shuffle
             val initial = withContext(Dispatchers.Default) { PhotoOrder(db.playlist(folder.folderId), shuffle) }
+            // A live settings change during the load takes precedence over the requested opening order.
+            val afterLoad = settings().shuffle
+            if (afterLoad != beforeLoad) initial.shuffle = afterLoad
             root = folder
             order = initial
             _state.value = state.value.copy(hasPhotos = initial.hasPhotos)
         } else {
-            order?.shuffle = shuffle
+            setShuffle(shuffle)
         }
         runLoop()
     }
