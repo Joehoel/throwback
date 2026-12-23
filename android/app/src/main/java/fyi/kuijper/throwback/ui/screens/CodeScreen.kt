@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,17 +25,24 @@ import androidx.tv.material3.Text
 import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.ui.components.LoadingRow
 import fyi.kuijper.throwback.ui.components.ScreenHeader
+import fyi.kuijper.throwback.ui.components.Wordmark
 import fyi.kuijper.throwback.ui.components.rememberQrBitmap
+import fyi.kuijper.throwback.ui.theme.SafeH
+import fyi.kuijper.throwback.ui.theme.SafeV
 import fyi.kuijper.throwback.ui.theme.SpaceL
 import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceS
 import fyi.kuijper.throwback.ui.theme.SpaceXl
-import fyi.kuijper.throwback.ui.theme.TvScreen
 
 @Composable
 fun CodeScreen(state: UiState.ShowCode) {
     val qr = rememberQrBitmap(state.code.verificationUri)
-    TvScreen(contentAlignment = Alignment.Center) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = SafeH, vertical = SafeV),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SpaceXl),
@@ -53,13 +60,15 @@ fun CodeScreen(state: UiState.ShowCode) {
                 )
             }
             Column {
+                Wordmark()
+                Spacer(Modifier.height(SpaceL))
                 ScreenHeader(
                     title = "Koppel je OneDrive",
-                    subtitle = "Scan de QR-code met je telefoon",
+                    subtitle = if (qr != null) "Scan de QR-code met je telefoon" else null,
                 )
-                Spacer(Modifier.height(SpaceL))
+                Spacer(Modifier.height(SpaceS))
                 Text(
-                    "of ga op je telefoon naar:",
+                    if (qr != null) "of ga naar" else "Ga op je telefoon naar",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -70,20 +79,21 @@ fun CodeScreen(state: UiState.ShowCode) {
                 )
                 Spacer(Modifier.height(SpaceM))
                 Text(
-                    "en voer deze code in:",
+                    "Voer deze code in",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(SpaceS))
                 Text(
                     state.code.userCode,
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
                         .padding(horizontal = SpaceL, vertical = SpaceM),
                 )
-                Spacer(Modifier.height(SpaceXl))
+                Spacer(Modifier.height(SpaceL))
                 LoadingRow("Wachten op inloggen…")
             }
         }

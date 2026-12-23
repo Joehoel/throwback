@@ -14,8 +14,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -34,12 +38,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
 import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.ui.components.ActionButton
 import fyi.kuijper.throwback.ui.components.requestWhenAttached
@@ -101,7 +101,11 @@ fun SlideshowScreen(
                 }
             },
     ) {
-        ShowCanvas(state, paused = state.paused && !controlsVisible)
+        // The bottom controls occupy the same space as the photo caption.
+        ShowCanvas(
+            state = if (controlsVisible) state.copy(captionEnabled = false) else state,
+            paused = state.paused && !controlsVisible,
+        )
 
         AnimatedVisibility(
             visible = controlsVisible,
@@ -130,9 +134,9 @@ private fun ControlBar(
 ) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-            .padding(horizontal = 48.dp, vertical = 32.dp),
+            .padding(bottom = 32.dp)
+            .background(MaterialTheme.colorScheme.background.copy(alpha = .94f), RoundedCornerShape(40.dp))
+            .padding(SpaceM),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(SpaceM)) {
             ActionButton(
