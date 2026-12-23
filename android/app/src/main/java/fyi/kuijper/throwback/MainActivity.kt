@@ -4,22 +4,39 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.lifecycleScope
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
+import fyi.kuijper.throwback.remote.Reply
 import fyi.kuijper.throwback.ui.ConnectFlow
 import fyi.kuijper.throwback.ui.screens.ScreensaverHintScreen
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
 
 class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+    private var showHint by mutableStateOf(false)
+    private val control = TvControl { command ->
+        if (hasWindowFocus()) vm.control(command, showHint) else Reply(error = "not_in_focus")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        control.start(lifecycleScope)
+    }
+
+    override fun onPause() {
+        control.stop()
+        super.onPause()
+    }
+
     @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,19 +45,18 @@ class MainActivity : ComponentActivity() {
         // If not: hide the button and skip the hint.
         val screensaverConfigurable = Intent("android.settings.DREAM_SETTINGS")
             .resolveActivity(packageManager) != null
+        showHint = screensaverConfigurable && !appSettings.screensaverHintShown
         setContent {
             ThrowbackTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     shape = RectangleShape,
                 ) {
-                    val vm: MainViewModel = viewModel()
                     val state by vm.state.collectAsState()
-                    var showHint by remember { mutableStateOf(!appSettings.screensaverHintShown) }
 
                     // One-time hint once the show is running, only if the device can configure screensavers.
                     val configured = state is UiState.Show
-                    if (showHint && configured && screensaverConfigurable) {
+                    if (showHint && configured) {
                         ScreensaverHintScreen(
                             onOpenSettings = {
                                 appSettings.screensaverHintShown = true

@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://github.com/Joehoel/throwback/releases/latest"><strong>Download APK</strong></a> ·
   <a href="#remote-controls">Controls</a> ·
+  <a href="android/tv/src/bundle/README.md">CLI and MCP</a> ·
   <a href="#build-from-source">Build guide</a>
 </p>
 
@@ -36,8 +37,12 @@ The app has read-only access to your OneDrive files. If you need to sign in
 again, Throwback resumes the slideshow when OneDrive confirms it’s the same
 account. Otherwise, you’ll be asked to choose a folder.
 
+> [!TIP]
+> Missing the original date on a scanned photo? Put it in a folder like
+> `Photos/1998/Texel/`. Throwback picks up **1998** from the folder name.
+
 <details>
-<summary>Install from your computer using ADB</summary>
+<summary>Install from a computer with an existing ADB connection</summary>
 
 Connect your TV to your computer using ADB. With `uv` and the GitHub CLI (`gh`)
 installed, run this command from the repository root.
@@ -52,9 +57,22 @@ can choose which ones to use.
 
 </details>
 
-> [!TIP]
-> Missing the original date on a scanned photo? Put it in a folder like
-> `Photos/1998/Texel/`. Throwback picks up **1998** from the folder name.
+### Control Throwback from an agent
+
+The [Throwback CLI](android/tv/src/bundle/README.md) installs
+official releases and controls the foreground slideshow. Pair your TV once
+from a terminal. Your agent can then run `throwback mcp` as a local stdio
+server or use the CLI directly.
+
+```sh
+throwback status --device lounge --json
+throwback settings --device lounge --interval 15
+throwback pause --device lounge
+```
+
+Playback requires a TV build with the control socket. The desktop tool and
+the app are built together in this repository. For a development build, use
+the debug APK from the build guide below.
 
 ## Remote controls
 
@@ -95,6 +113,12 @@ Run `./gradlew installDebug` from the `android` directory to install it on a
 connected device. Run `./gradlew connectedDebugAndroidTest` on an Android TV
 device or emulator to test the database migration, playback, rendering, and
 account changes.
+
+To package the desktop tool with its own Java 21 runtime, run
+`./gradlew :tv:bundleCli -PsentryUpload=false` from `android`. Gradle uses
+the JDK 21 toolchain for the current OS and CPU. Unpack the ZIP from
+`android/tv/build/distributions/`. Run `./gradlew :remote:test :tv:test`
+to check the shared protocol, SDK, CLI and MCP server.
 
 `-PsentryUpload=false` skips source code and mapping file uploads during the
 build. The app still reports errors and performance data to

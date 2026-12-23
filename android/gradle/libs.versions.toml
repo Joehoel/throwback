@@ -21,8 +21,16 @@ room = "2.8.5"
 testRunner = "1.7.0"
 sentry = "8.69.1"
 sentryGradlePlugin = "6.30.0"
+kadb = "2.1.4"
 
 [libraries]
+kadb-client = { module = "com.flyfishxu:kadb", version.ref = "kadb" }
+kadb-mdns = { module = "com.flyfishxu:kadb-mdns", version.ref = "kadb" }
+conscrypt = { module = "org.conscrypt:conscrypt-openjdk-uber", version = "2.10.0" }
+mcp-server = { module = "io.modelcontextprotocol:kotlin-sdk-server", version = "0.17.0" }
+apksig = { module = "com.android.tools.build:apksig", version.ref = "agp" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version = "2.0.19" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -63,6 +71,8 @@ sentry-kotlin-extensions = { group = "io.sentry", name = "sentry-kotlin-extensio
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "room" }
 sentry-android-gradle = { id = "io.sentry.android.gradle", version.ref = "sentryGradlePlugin" }

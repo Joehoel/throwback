@@ -22,6 +22,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
+interface Playback {
+    val hasPhotos: Boolean
+    fun next()
+    fun previous()
+    fun setPaused(paused: Boolean)
+}
+
 /** Shared by Activity and DreamService. All cursor changes and frame publication run on main. */
 class SlideshowEngine(
     private val db: PhotoDao,
@@ -29,7 +36,7 @@ class SlideshowEngine(
     private val scope: CoroutineScope,
     loadImage: suspend (String) -> SlideImage,
     private val settings: () -> SettingsSnapshot,
-) {
+) : Playback {
     data class Frame(val photo: PhotoRow, val image: SlideImage)
     data class State(
         val frame: Frame? = null,
@@ -45,7 +52,7 @@ class SlideshowEngine(
     private var root: String? = null
     private var loop: Job? = null
 
-    val hasPhotos get() = order?.hasPhotos == true
+    override val hasPhotos get() = order?.hasPhotos == true
 
     /** Install even an empty order before starting the scan, so no streamed batch can be missed. */
     suspend fun open(folderId: String, shuffle: Boolean) {
@@ -84,18 +91,24 @@ class SlideshowEngine(
         _state.value = State()
     }
 
-    fun next() {
+    override fun next() {
         order?.playlist?.next()
         runLoop(userInitiated = true)
     }
 
-    fun previous() {
+    override fun previous() {
         order?.playlist?.previous()
         runLoop(userInitiated = true)
     }
 
-    fun togglePause() {
-        _state.value = state.value.copy(paused = !state.value.paused)
+    fun togglePause() = setPaused(!state.value.paused)
+
+    override fun setPaused(paused: Boolean) {
+        _state.value = state.value.copy(paused = paused)
+    }
+
+    fun setShuffle(shuffle: Boolean) {
+        order?.shuffle = shuffle
     }
 
     private fun runLoop(userInitiated: Boolean = false) {

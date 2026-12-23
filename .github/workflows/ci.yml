@@ -37,7 +37,12 @@ jobs:
       # Sideloads the Sentry source-context/mapping upload (needs a secret token we don't
       # set in CI); -PsentryUpload=false makes those steps no-op so the build needs no secrets.
       - name: Tests, lint, and debug build
-        run: ./gradlew test lintDebug assembleDebug -PsentryUpload=false
+        run: ./gradlew test lintDebug assembleDebug :tv:bundleCli -PsentryUpload=false
+
+      - name: Smoke test the standalone CLI
+        run: |
+          unzip -q tv/build/distributions/throwback-*.zip -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/throwback/bin/throwback" devices --json | jq -e '.devices == []'
 
       - name: Upload reports
         if: ${{ !cancelled() }}
@@ -46,5 +51,7 @@ jobs:
           name: reports
           path: |
             android/app/build/reports/tests/
+            android/remote/build/reports/tests/
+            android/tv/build/reports/tests/
             android/app/build/reports/lint-results-*.html
           if-no-files-found: ignore

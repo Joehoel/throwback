@@ -110,6 +110,7 @@ sentry {
 }
 
 dependencies {
+    implementation(project(":remote"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(platform(libs.androidx.compose.bom))

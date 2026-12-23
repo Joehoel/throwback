@@ -1,0 +1,55 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    application
+}
+
+kotlin { jvmToolchain(21) }
+
+val cliName = "throwback"
+
+application {
+    applicationName = cliName
+    mainClass = "fyi.kuijper.throwback.tv.MainKt"
+}
+
+dependencies {
+    api(project(":remote"))
+    implementation(libs.kadb.client)
+    implementation(libs.kadb.mdns)
+    runtimeOnly(libs.conscrypt)
+    implementation(libs.mcp.server)
+    implementation(libs.apksig)
+    runtimeOnly(libs.slf4j.nop)
+    testImplementation(libs.junit)
+}
+
+// Use the same JDK for compiling and shipping the tool. Android and the desktop runtime stay separate.
+val jdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+val runtimeDir = layout.buildDirectory.dir("runtime")
+val linkRuntime by tasks.registering(Exec::class) {
+    val windows = System.getProperty("os.name").startsWith("Windows")
+    val executableName = if (windows) "jlink.exe" else "jlink"
+    executable(jdk.get().metadata.installationPath.file("bin/$executableName"))
+    args(
+        "--add-modules", "java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,jdk.crypto.ec,jdk.net,jdk.unsupported",
+        "--strip-debug", "--no-header-files", "--no-man-pages", "--output", runtimeDir.get().asFile,
+    )
+    outputs.dir(runtimeDir)
+    doFirst { runtimeDir.get().asFile.deleteRecursively() }
+}
+
+tasks.register<Zip>("bundleCli") {
+    val os = System.getProperty("os.name").substringBefore(' ').lowercase()
+    val arch = System.getProperty("os.arch")
+    archiveFileName.set("$cliName-$os-$arch.zip")
+    into(cliName) {
+        into("lib") { from(tasks.jar, configurations.runtimeClasspath) }
+        from(linkRuntime) { into("runtime") }
+        from("src/bundle")
+        eachFile {
+            if (name in setOf(cliName, "java", "keytool", "jspawnhelper")) {
+                permissions { unix("rwxr-xr-x") }
+            }
+        }
+    }
+}
