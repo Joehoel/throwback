@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import fyi.kuijper.throwback.ui.components.LoadingRow
 import kotlinx.coroutines.delay
 
-/** Keep fast starts quiet, but show progress while waiting on OneDrive. */
+/** Keep fast starts quiet, but show progress while waiting for photos. */
 @Composable
 fun LoadingScreen() {
     var waiting by remember { mutableStateOf(false) }

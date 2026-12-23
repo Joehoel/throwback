@@ -25,8 +25,8 @@ fun ConnectFlow(
 ) {
     when (state) {
         is UiState.Loading -> LoadingScreen()
-        is UiState.NeedsConnect -> ConnectScreen(onConnect = vm::connect)
-        is UiState.ShowCode -> CodeScreen(state)
+        is UiState.NeedsConnect -> ConnectScreen(vm.providerName, onConnect = vm::connect)
+        is UiState.ShowCode -> CodeScreen(state, vm.providerName)
         is UiState.PickFolder -> FolderPickerScreen(
             state = state,
             onOpen = { vm.openFolder(it) },
@@ -39,12 +39,15 @@ fun ConnectFlow(
             state = state,
             onNext = vm::nextPhoto,
             onPrev = vm::previousPhoto,
-            onTogglePause = vm::togglePause,
+            onSetPaused = vm::setPaused,
+            onMark = vm::mark,
+            onUndo = vm::undo,
             onOpenSettings = vm::openSettings,
             onExitApp = onExitApp,
         )
         is UiState.Settings -> SettingsScreen(
             state = state,
+            providerName = vm.providerName,
             onSeconds = vm::setSlideSeconds,
             onShuffle = vm::setShuffle,
             onCaption = vm::setCaptionEnabled,

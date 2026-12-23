@@ -1,0 +1,93 @@
+package fyi.kuijper.throwback.mcp
+
+import fyi.kuijper.throwback.library.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.*
+import java.nio.file.StandardOpenOption.*
+
+/** A second client can import or review while the first is running. Re-read inside the file lock. */
+internal class LocalFile(private val file: Path) {
+    inline fun <T> locked(action: () -> T): T {
+        Files.createDirectories(file.parent)
+        FileChannel.open(file.resolveSibling("${file.fileName}.lock"), CREATE, WRITE).use { channel ->
+            channel.lock().use { return action() }
+        }
+    }
+
+    fun read() = if (Files.notExists(file)) null else Files.readString(file)
+
+    fun save(text: String) {
+        val temp = Files.createTempFile(file.parent, "pending-", ".tmp")
+        try {
+            Files.writeString(temp, text)
+            FileChannel.open(temp, WRITE).use { it.force(true) }
+            Files.move(temp, file, ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+    }
+}
+
+@Serializable
+internal data class Review(val mark: Mark, val resolved: Boolean = false)
+internal data class Delivery(val received: Int, val added: Int, val skipped: Int)
+
+/** Retain resolved IDs as receipts so an interrupted acknowledgement cannot reopen a review. */
+internal class Reviews(private val source: LibrarySource, directory: Path) {
+    private val file = LocalFile(directory.resolve("reviews.json"))
+
+    private fun load() = file.read()?.let { Json.decodeFromString<List<Review>>(it) }.orEmpty()
+
+    suspend fun receive(batch: List<Mark>, acknowledge: (List<String>) -> Unit): Delivery {
+        val accepted = batch.filter { accessible(it) != null }
+        if (accepted.isEmpty()) return Delivery(0, 0, batch.size)
+        source.verifyFolder(source.root)
+        val added = file.locked {
+            val existing = load().associateByTo(linkedMapOf()) { it.mark.id }
+            val before = existing.size
+            for (mark in accepted) {
+                val previous = existing.putIfAbsent(mark.id, Review(mark))
+                check(previous == null || previous.mark == mark)
+            }
+            if (existing.size > before) file.save(Json.encodeToString(existing.values.toList()))
+            existing.size - before
+        }
+        acknowledge(accepted.map { it.id })
+        return Delivery(accepted.size, added, batch.size - accepted.size)
+    }
+
+    fun entries(reason: Reason?, resolved: Boolean) = file.locked {
+        load().filter { it.mark.photo.source == source.id && it.resolved == resolved &&
+            (reason == null || it.mark.reason == reason) }
+    }
+
+    suspend fun accessible(mark: Mark): PhotoDetails? {
+        if (mark.photo.source != source.id) return null
+        return try {
+            source.inspect(mark.photo.item).takeIf { it.ref.photo == mark.photo }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Never acknowledge a moved, inaccessible or unverified photo.
+        }
+    }
+
+    suspend fun resolve(mark: Mark, ref: PhotoRef) {
+        require(ref.photo == mark.photo && ref.photo.source == source.id)
+        source.verify(ref)
+        file.locked {
+            val rows = load().toMutableList()
+            val index = rows.indexOfFirst { it.mark == mark }
+            check(index >= 0)
+            if (!rows[index].resolved) {
+                rows[index] = Review(mark, resolved = true)
+                file.save(Json.encodeToString(rows))
+            }
+        }
+    }
+}

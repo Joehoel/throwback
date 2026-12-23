@@ -23,20 +23,20 @@ import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceXl
 
 @Composable
-fun ConnectScreen(onConnect: () -> Unit) {
+fun ConnectScreen(providerName: String, onConnect: () -> Unit) {
     val focus = rememberInitialFocus()
     WelcomeLayout {
         Column(Modifier.widthIn(max = 410.dp)) {
             Wordmark(large = true)
             Spacer(Modifier.height(SpaceM))
             Text(
-                "Je mooiste foto's uit OneDrive,\nop het grote scherm.",
+                "Je mooiste foto's uit $providerName,\nop het grote scherm.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(SpaceXl))
             ActionButton(
-                label = "OneDrive koppelen",
+                label = "$providerName koppelen",
                 icon = Icons.Default.Link,
                 onClick = onConnect,
                 modifier = Modifier.focusRequester(focus),

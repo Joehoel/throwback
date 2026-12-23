@@ -12,6 +12,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
 
 class DesktopLibraryTest {
     private val id = SourceId("onedrive", "owner", "drive")
@@ -140,6 +141,17 @@ class DesktopLibraryTest {
         val put = requests.single { it.method == "PUT" }
         assertTrue(checkNotNull(put.body).isOneShot())
         assertEquals("bytes 0-3/4", put.header("Content-Range"))
+    }
+
+    @Test fun lostUploadReplyNeverReplaysTheWrite() = runBlocking {
+        onRequest = { if (it.method == "PUT") throw IOException("Lost final response") }
+        try {
+            library(write = true).replace(ref, "edit".encodeToByteArray())
+            fail("A lost upload response must be verified before proceeding")
+        } catch (_: IOException) {
+            assertEquals(1, requests.count { it.method == "PUT" })
+            assertEquals(1, requests.count { it.method == "POST" })
+        }
     }
 
     @Test fun conflictOrMoveAfterCreatingSessionNeverReplaysTheWrite() = runBlocking {

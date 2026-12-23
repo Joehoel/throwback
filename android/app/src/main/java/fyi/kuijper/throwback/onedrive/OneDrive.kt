@@ -104,7 +104,10 @@ internal class OneDrive(
         detach()
         sync.awaitStopped()
         context.index.clearLocations()
-        if (owner != null) context.db.forget(owner.prefix)
+        if (owner != null) {
+            context.db.forget(owner.prefix)
+            context.forgetMarks(owner)
+        }
         // Old releases wrote signed URLs to disk.
         withContext(Dispatchers.IO) { SingletonImageLoader.get(context.app).diskCache?.clear() }
     }

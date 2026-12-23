@@ -27,13 +27,14 @@ class SetupScreensTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun welcomeStartsOnTheConnectButton() {
-        show { ConnectScreen {} }
-        ui.onNodeWithText("OneDrive koppelen").assertIsDisplayed().assertIsFocused()
+        show { ConnectScreen("Familiearchief") {} }
+        ui.onNodeWithText("Familiearchief koppelen").assertIsDisplayed().assertIsFocused()
     }
 
     @Test fun codeAndVerificationAddressFitTogether() {
         val code = SignInCode("B7KH4NPLR", "https://example.invalid/devicelogin")
-        show { CodeScreen(UiState.ShowCode(code)) }
+        show { CodeScreen(UiState.ShowCode(code), "Familiearchief") }
+        ui.onNodeWithText("Familiearchief koppelen").assertIsDisplayed()
         ui.onNodeWithText("example.invalid/devicelogin").assertIsDisplayed()
         ui.onNodeWithText("B7K\u2009H4N\u2009PLR").assertIsDisplayed()
         ui.onNodeWithText("Wachten op inloggen…").assertIsDisplayed()
@@ -48,12 +49,12 @@ class SetupScreensTest {
     @Test fun allSettingsAreVisibleWithScreensaverAndLocationDetails() {
         val state = UiState.Settings(
             playback = SettingsSnapshot(slideSeconds = 8, shuffle = true, captionEnabled = true),
-            folderPath = "OneDrive/Foto’s/Familie",
+            folderPath = "Familiearchief/Foto’s/Familie",
             index = SourceStatus(indexed = 12486, located = 4010, geocoded = 3812, lastCheckedAt = System.currentTimeMillis()),
         )
         show {
             SettingsScreen(
-                state, onSeconds = {}, onShuffle = {}, onCaption = {}, onClose = {},
+                state, providerName = "Familiearchief", onSeconds = {}, onShuffle = {}, onCaption = {}, onClose = {},
                 onChangeFolder = {}, onOpenScreensaverSettings = {}, onDisconnect = {},
                 screensaverConfigurable = true,
             )
@@ -61,6 +62,6 @@ class SetupScreensTest {
         ui.onNodeWithText("Fotomap").assertIsFocused()
         ui.onNodeWithText("Bij 3.812 van 4.010 foto’s met gps").assertIsDisplayed()
         ui.onNodeWithText("Screensaver instellen").assertIsDisplayed()
-        ui.onNodeWithText("OneDrive loskoppelen").assertIsDisplayed()
+        ui.onNodeWithText("Familiearchief loskoppelen").assertIsDisplayed()
     }
 }

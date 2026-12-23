@@ -61,6 +61,7 @@ internal class SimulatedTv(
         }
         when (command.action) {
             Action.STATUS -> Unit
+            Action.PENDING_MARKS, Action.ACKNOWLEDGE_MARKS -> error("The TV MCP server cannot transfer private marks")
             Action.PHOTO_INDEX -> {
                 val query = checkNotNull(command.index)
                 val row = IndexedPhoto("a", "scan.jpg", "/Texel", "v1", "2001-02-03", 2001, 1998,

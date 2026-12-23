@@ -10,12 +10,17 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.ViewModelStore
 import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.engine.PhotoProvider
+import fyi.kuijper.throwback.engine.PhotoSource
+import fyi.kuijper.throwback.library.Reason
+import fyi.kuijper.throwback.remote.MARK_BATCH_SIZE
 import fyi.kuijper.throwback.remote.Action
 import fyi.kuijper.throwback.remote.Command
 import fyi.kuijper.throwback.remote.IndexQuery
@@ -28,6 +33,7 @@ import fyi.kuijper.throwback.ui.ConnectFlow
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -172,6 +178,109 @@ class TvLibraryTest {
                 assertEquals(before, downloads)
                 drive.expire()
                 assertEquals("index_unavailable", vm.control(query, false).error)
+            }
+        }
+    }
+
+    @Test fun multipleSelectionsRequireAnExplicitChoiceBeforeShowingOrExportingPhotos() {
+        val application = ui.activity.application
+        ui.runOnIdle {
+            val first = checkNotNull(drive.select("album"))
+            val second = object : PhotoSource by first { override val scopeId = "other" }
+            val fixture = AppContainer(application) {
+                object : PhotoProvider by drive {
+                    override val sources = MutableStateFlow(listOf(first, second))
+                }
+            }
+            vm = MainViewModel(application, fixture).also { hosts.put("activity", it) }
+        }
+        waitFor { vm.state.value is UiState.Error }
+        assertEquals("Kies één fotomap voor de fotoshow.", (vm.state.value as UiState.Error).message)
+        runBlocking {
+            withContext(Dispatchers.Main) {
+                assertEquals("marks_unavailable", vm.control(Command(Action.PENDING_MARKS), false).error)
+            }
+        }
+    }
+
+    @Test fun shortcutsAndDpadMarkTheDisplayedPhotoAndRestorePlayback() {
+        start()
+        awaitPhoto()
+        key(Key.One)
+        waitFor { ui.onAllNodesWithText("Beschrijving gemarkeerd", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(app.slideshow.state.value.paused)
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor { ui.onAllNodesWithText("Markering verwijderd").fetchSemanticsNodes().isNotEmpty() }
+        key(Key.DirectionUp)
+        assertTrue(app.slideshow.state.value.paused)
+        ui.onNodeWithText("1  Beschrijving").assertIsFocused()
+        key(Key.DirectionRight)
+        key(Key.DirectionCenter)
+        waitFor { ui.onAllNodesWithText("Datum gemarkeerd", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(app.slideshow.state.value.paused)
+        key(Key.DirectionCenter)
+        key(Key.DirectionUp)
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        assertTrue(app.slideshow.state.value.paused)
+        runBlocking {
+            MarkOutbox(ui.activity, app.db) { System.currentTimeMillis() + UNDO_MILLIS }.use { outbox ->
+                val mark = outbox.pending(source).single()
+                assertEquals(Reason.DATE, mark.reason)
+                assertEquals("photo", mark.photo.item)
+                assertEquals(source.id, mark.photo.source)
+            }
+        }
+    }
+
+    @Test fun durableMarksRespectTheUndoWindowSelectionAndExactReceipts() {
+        start()
+        awaitPhoto()
+        waitFor { !source.status.value.syncing }
+        val selected = source
+        val photo = checkNotNull(app.slideshow.state.value.frame).photo
+        var now = 100L
+        fun reopen() = MarkOutbox(ui.activity, app.db) { now }
+        runBlocking {
+            val first = reopen().use { outbox ->
+                val mark = outbox.add(selected, photo, Reason.DESCRIPTION)
+                assertTrue(outbox.undo(selected, outbox.add(selected, photo, Reason.DATE)))
+                assertTrue(outbox.pending(selected).isEmpty())
+                outbox.acknowledge(selected, listOf(mark.id))
+                mark
+            }
+            now += UNDO_MILLIS
+            reopen().use { outbox ->
+                assertFalse(outbox.undo(selected, first))
+                assertEquals(listOf(first), outbox.pending(selected))
+                val later = outbox.add(selected, photo, Reason.DESCRIPTION)
+                val otherScope = object : PhotoSource by selected { override val scopeId = "other" }
+                val otherOwner = object : PhotoSource by selected { override val id = selected.id.copy(account = "B") }
+                now += UNDO_MILLIS
+                assertTrue(outbox.pending(otherScope).isEmpty())
+                assertTrue(outbox.pending(otherOwner).isEmpty())
+                outbox.acknowledge(otherScope, listOf(later.id))
+                outbox.acknowledge(otherOwner, listOf(later.id))
+                repeat(2) { outbox.acknowledge(selected, listOf(first.id)) }
+                assertEquals(listOf(later), outbox.pending(selected))
+                app.db.deleteIds(album, listOf(photo.id))
+                assertTrue(outbox.pending(selected).isEmpty())
+                app.db.saveRows(listOf(photo))
+                assertEquals(listOf(later), outbox.pending(selected))
+                repeat(MARK_BATCH_SIZE) { outbox.add(selected, photo, Reason.LOCATION) }
+                now += UNDO_MILLIS
+                val batch = outbox.pending(selected)
+                assertEquals(MARK_BATCH_SIZE, batch.size)
+                assertTrue(outbox.pending(selected).first() !in batch)
+                withContext(Dispatchers.Main) {
+                    val read = Command(Action.PENDING_MARKS)
+                    assertEquals(later, checkNotNull(vm.control(read, false).marks).first())
+                    drive.expire()
+                    assertEquals("marks_unavailable", vm.control(read, false).error)
+                    drive.disconnect()
+                }
+                // Recreate membership to prove that disconnect erased the outbox itself.
+                app.db.saveRows(listOf(photo))
+                assertTrue(outbox.pending(selected).isEmpty())
             }
         }
     }

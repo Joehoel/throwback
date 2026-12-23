@@ -1,0 +1,37 @@
+package fyi.kuijper.throwback.mcp
+
+import fyi.kuijper.throwback.library.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ReviewsTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val source = Fixture()
+    private val caption = Mark("first", PhotoId(source.id, "p"), Reason.DESCRIPTION, 100, null)
+    private fun reviews() = Reviews(source, folder.root.toPath())
+
+    @Test fun lostReplyAndLateDeliveryKeepIndependentReasonsAndNewMarks() = runBlocking {
+        val location = caption.copy(id = "second", reason = Reason.LOCATION)
+        val sunday = listOf(caption, location)
+        val result = runCatching { reviews().receive(sunday) { error("reply lost") } }
+        assertTrue(result.isFailure)
+        reviews().resolve(caption, source.inspect("p").ref)
+        val newer = caption.copy(id = "third", markedAt = 200)
+        reviews().receive(listOf(newer)) {}
+        val replay = reviews().receive(sunday) { assertEquals(listOf("first", "second"), it) }
+        assertEquals(0, replay.added)
+        reviews().resolve(caption, source.inspect("p").ref)
+        assertEquals(listOf(location, newer), reviews().entries(null, false).map { it.mark })
+        assertEquals(listOf(Review(caption, true)), reviews().entries(Reason.DESCRIPTION, true))
+    }
+
+    @Test fun inaccessibleMarksStayOnTv() = runBlocking {
+        source.denied += "p"
+        val other = caption.copy(photo = PhotoId(source.id.copy(account = "other"), "q"))
+        assertEquals(Delivery(0, 0, 2), reviews().receive(listOf(caption, other)) { fail() })
+        assertTrue(reviews().entries(null, false).isEmpty())
+    }
+}

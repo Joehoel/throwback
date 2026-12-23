@@ -29,6 +29,7 @@ class DesktopVaultTest {
         first.rotate("refresh-secret", "stale")
         assertEquals("fresh", first.refreshToken())
         store.configure(source, "other", true, true, "new", password())
+        assertThrows(AEADBadTagException::class.java) { first.checkActive() }
         assertThrows(AEADBadTagException::class.java) { first.rotate("fresh", "old") }
         val second = store.unlock(password())
         assertEquals("other", second.root)

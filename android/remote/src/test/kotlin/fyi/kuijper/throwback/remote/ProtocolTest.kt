@@ -1,5 +1,9 @@
 package fyi.kuijper.throwback.remote
 
+import fyi.kuijper.throwback.library.Mark
+import fyi.kuijper.throwback.library.PhotoId
+import fyi.kuijper.throwback.library.Reason
+import fyi.kuijper.throwback.library.SourceId
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -25,7 +29,7 @@ class ProtocolTest {
             """{"action":"NEXT","path":"anything"}""",
         ).forEach { invalid ->
             assertThrows(IllegalArgumentException::class.java) {
-                Json.decodeFromString<Command>(invalid)
+                fail("Accepted ${Json.decodeFromString<Command>(invalid)}")
             }
         }
     }
@@ -50,5 +54,22 @@ class ProtocolTest {
         assertEquals(status, data.inputStream().readFrame<Reply>().status)
         assertThrows(IllegalArgumentException::class.java) { Reply() }
         assertThrows(IllegalArgumentException::class.java) { Reply(status, "error") }
+    }
+
+    @Test fun markTransferIsBoundedAndNeverMixedWithStatusOrPlayback() {
+        val source = SourceId("test", "account", "library")
+        val marks = List(50) { Mark("m$it", PhotoId(source, "p$it"), Reason.DATE, 1L, null) }
+        assertEquals(marks.take(MARK_BATCH_SIZE), markBatch(marks))
+        val large = marks.map { it.copy(version = "☀\u0001".repeat(420)) }
+        val data = ByteArrayOutputStream().apply { writeFrame(Reply(marks = markBatch(large))) }.toByteArray()
+        val page = checkNotNull(data.inputStream().readFrame<Reply>().marks)
+        assertTrue(page.size in 1 until MARK_BATCH_SIZE)
+        assertEquals(large.take(page.size), page)
+        assertThrows(IllegalArgumentException::class.java) { Reply(error = "invalid", marks = page) }
+        assertThrows(IllegalArgumentException::class.java) { Command(Action.STATUS, markIds = listOf("private")) }
+        assertThrows(IllegalArgumentException::class.java) { Command(Action.ACKNOWLEDGE_MARKS) }
+        for (invalid in listOf(emptyList(), listOf(" "), listOf("a".repeat(65)), marks.map { it.id })) {
+            assertThrows(IllegalArgumentException::class.java) { Command(Action.ACKNOWLEDGE_MARKS, markIds = invalid) }
+        }
     }
 }

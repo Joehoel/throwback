@@ -3,13 +3,18 @@ package fyi.kuijper.throwback
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.Account
 import fyi.kuijper.throwback.engine.ConnectionUi
 import fyi.kuijper.throwback.engine.FolderPicker
 import fyi.kuijper.throwback.engine.FolderSelection
+import fyi.kuijper.throwback.engine.PhotoSource
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.engine.SourceStatus
+import fyi.kuijper.throwback.library.Mark
+import fyi.kuijper.throwback.library.Reason
+import fyi.kuijper.throwback.remote.Action
 import fyi.kuijper.throwback.remote.Command
 import fyi.kuijper.throwback.remote.Reply
 import fyi.kuijper.throwback.remote.Screen
@@ -40,13 +45,16 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     constructor(app: Application) : this(app, (app as ThrowbackApp).container)
 
     private val db = container.db
+    private val marks = container.marks
     private val provider = container.provider
+    val providerName get() = provider.browser.name
     private val source get() = provider.sources.value.singleOrNull()
     private val settings = container.settings
     private val slideshow: SlideshowEngine = container.slideshow
     @OptIn(ExperimentalCoroutinesApi::class)
     private val status = provider.sources.flatMapLatest { sources ->
-        sources.singleOrNull()?.status ?: flowOf(SourceStatus())
+        // The TV offers one active selection. Never silently pick one of several grants.
+        if (sources.size > 1) flowOf(null) else sources.singleOrNull()?.status ?: flowOf(SourceStatus())
     }
     private var choice: CompletableDeferred<FolderSelection?>? = null
 
@@ -81,7 +89,9 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
 
     val state: StateFlow<UiState> =
         combine(navFlow, slideshow.state, status, settings.state, picker.state) { nav, slide, syncS, set, pick ->
-            render(nav, slide, syncS, set, pick)
+            if (syncS == null && nav !is Nav.PickingFolder) {
+                UiState.Error("Kies één fotomap voor de fotoshow.", canChangeFolder = true)
+            } else render(nav, slide, syncS ?: SourceStatus(), set, pick)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
@@ -122,7 +132,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
                 when (account) {
                     Account.Connected -> when {
                         source != null -> startShow()
-                        connectJob?.isActive != true -> connect()
+                        provider.sources.value.isEmpty() && connectJob?.isActive != true -> connect()
                     }
                     Account.Expired, Account.Disconnected -> {
                         cancelPending()
@@ -229,7 +239,13 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
 
     fun nextPhoto() = slideshow.next()
     fun previousPhoto() = slideshow.previous()
-    fun togglePause() = slideshow.togglePause()
+    fun setPaused(paused: Boolean) = slideshow.setPaused(paused)
+
+    suspend fun mark(photo: PhotoRow, reason: Reason): Mark? = withSelection { selected ->
+        marks.add(selected, photo, reason)
+    }
+
+    suspend fun undo(mark: Mark): Boolean = withSelection { selected -> marks.undo(selected, mark) } == true
 
     fun openSettings() {
         slideshow.stop() // pause the loop so it doesn't keep advancing while in settings
@@ -264,23 +280,38 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         startShow()
     }
 
-    /** Same operations as the remote control. Never offer login, folder selection or disconnect. */
+    /** Re-check the active selection after IO. A stale caller may never receive private data. */
+    private suspend fun <T> withSelection(block: suspend (PhotoSource) -> T): T? {
+        val selected = source ?: return null
+        fun available() = provider.account.value == Account.Connected &&
+            source === selected && !selected.status.value.rootMissing
+        if (!available()) return null
+        return try {
+            block(selected).takeIf { available() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Never offer login, folder selection or disconnect over the local connection. */
     internal suspend fun control(command: Command, showHint: Boolean): Reply {
         command.index?.let { request ->
-            fun unavailable() = Reply(error = "index_unavailable")
-            val selected = source ?: return unavailable()
-            fun available() = provider.account.value == Account.Connected &&
-                source === selected && !selected.status.value.rootMissing
-            if (!available()) return unavailable()
-            val visible = slideshow.state.value.frame?.photo?.takeIf { it.rootId == selected.scopeId }
-            val page = try {
-                db.indexPage(selected.scopeId, request, visible?.id, selected.status.value.syncing)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return unavailable()
-            }
-            return if (available()) Reply(index = page) else unavailable()
+            return withSelection { selected ->
+                val visible = slideshow.state.value.frame?.photo?.takeIf { it.rootId == selected.scopeId }
+                Reply(index = db.indexPage(selected.scopeId, request, visible?.id, selected.status.value.syncing))
+            } ?: Reply(error = "index_unavailable")
+        }
+        if (command.action == Action.PENDING_MARKS || command.action == Action.ACKNOWLEDGE_MARKS) {
+            return withSelection { selected ->
+                val ids = command.markIds
+                if (ids == null) Reply(marks = marks.pending(selected))
+                else {
+                    marks.acknowledge(selected, ids)
+                    Reply(marks = emptyList())
+                }
+            } ?: Reply(error = "marks_unavailable")
         }
         val screen = when (state.value) {
             is UiState.Show -> if (showHint) Screen.SETUP else Screen.SHOW
