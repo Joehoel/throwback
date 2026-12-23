@@ -11,6 +11,9 @@
 /build
 /remote/build
 /tv/build
+/core/build
+/mcp/build
+/onedrive/build
 /captures
 .externalNativeBuild
 .cxx

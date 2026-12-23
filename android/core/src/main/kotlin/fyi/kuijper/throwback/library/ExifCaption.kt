@@ -1,11 +1,11 @@
-package fyi.kuijper.throwback.onedrive
+package fyi.kuijper.throwback.library
 
 import com.drew.imaging.ImageMetadataReader
 import com.drew.metadata.exif.ExifIFD0Directory
 import com.drew.metadata.exif.ExifSubIFDDirectory
+import com.drew.metadata.exif.GpsDirectory
 import com.drew.metadata.iptc.IptcDirectory
 import com.drew.metadata.xmp.XmpDirectory
-import fyi.kuijper.throwback.db.EmbeddedMetadata
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
@@ -14,12 +14,14 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
-/**
- * Read embedded dates and captions from the file header supplied by [readMetadataHeader].
- * Windows stores the same fields in several schemas. OneDrive may omit the caption from
- * driveItem.description, so keep the winning tag alongside each value for diagnostics.
- */
-internal object ExifCaption {
+/** Absence is only conclusive when the whole header was read without errors. */
+data class EmbeddedMetadata(
+    val original: String?, val caption: String?, val complete: Boolean,
+    val dateSource: String? = null, val captionSource: String? = null,
+    val orientation: Int? = null, val located: Boolean? = null,
+)
+
+object ExifCaption {
     private data class Field(val source: String, val value: String)
 
     private val cameraTime = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
@@ -58,7 +60,14 @@ internal object ExifCaption {
             ?: caption("IPTC.Caption", iptc?.getString(IptcDirectory.TAG_CAPTION))
             ?: caption("EXIF.ImageDescription", windows?.getDescription(ExifIFD0Directory.TAG_IMAGE_DESCRIPTION))
         val complete = JpegSegments.headerEnd(bytes)?.let { it <= bytes.size } == true && !metadata.hasErrors()
-        return EmbeddedMetadata(date?.value, caption?.value, complete, date?.source, caption?.source)
+        val orientation = windows?.getInteger(ExifIFD0Directory.TAG_ORIENTATION)?.takeIf { it in 1..8 }
+        val gps = metadata.getFirstDirectoryOfType(GpsDirectory::class.java)
+        val located = when {
+            gps?.geoLocation != null -> true
+            complete && (gps == null || (1..4).none { gps.containsTag(it) }) -> false
+            else -> null
+        }
+        return EmbeddedMetadata(date?.value, caption?.value, complete, date?.source, caption?.source, orientation, located)
     }
 
     private fun cameraDate(source: String, raw: String?) = dateTime(source, raw, cameraTime)

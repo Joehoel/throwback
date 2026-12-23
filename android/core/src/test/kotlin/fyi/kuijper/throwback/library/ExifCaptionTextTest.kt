@@ -1,4 +1,4 @@
-package fyi.kuijper.throwback.onedrive
+package fyi.kuijper.throwback.library
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

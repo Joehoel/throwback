@@ -32,11 +32,7 @@ data class PhotoRow(
     val descriptionSource: String? = null,
 )
 
-/** A null date is meaningful only after reading a complete, supported header. */
-data class EmbeddedMetadata(
-    val original: String?, val caption: String?, val complete: Boolean,
-    val dateSource: String? = null, val captionSource: String? = null,
-)
+typealias EmbeddedMetadata = fyi.kuijper.throwback.library.EmbeddedMetadata
 
 fun PhotoRow.withMetadata(metadata: EmbeddedMetadata): PhotoRow {
     val date = metadata.original ?: taken

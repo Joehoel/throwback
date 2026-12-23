@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.library.ExifCaption
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.ImageSize
 import fyi.kuijper.throwback.engine.PhotoUnavailable

@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.library.JpegSegments
 import fyi.kuijper.throwback.engine.PhotoUnavailable
 import kotlinx.coroutines.CancellationException
 

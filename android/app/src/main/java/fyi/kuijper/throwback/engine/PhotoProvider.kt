@@ -51,10 +51,7 @@ enum class Failure { SignIn, CodeExpired, Declined, Login, Forbidden, Missing, B
 open class SourceFailure(val reason: Failure) : Exception(reason.name)
 open class PhotoUnavailable : Exception()
 
-/** Scope identifies a catalog membership. The same item can belong to several scopes. */
-data class SourceId(val provider: String, val account: String, val library: String) {
-    internal val prefix = listOf(provider, account, library).joinToString("") { "${it.length}:$it" }
-}
+typealias SourceId = fyi.kuijper.throwback.library.SourceId
 
 interface PhotoSource {
     val id: SourceId
