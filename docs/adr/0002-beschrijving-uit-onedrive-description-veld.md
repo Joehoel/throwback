@@ -10,7 +10,7 @@ Belangrijke beperking: `driveItem.description` is alleen read-write op **OneDriv
 Bij fotobeheer is XMP `dc:description` leidend. De Fotoshow geeft voorrang aan een ingevulde
 `driveItem.description` en leest anders de Beschrijving uit het bestand.
 
-**Geverifieerd (2026-05-29).** Spike `scripts/verify_description.py`: een in de OneDrive-UI getypte beschrijving ("Hallo Wereld") kwam exact terug in `driveItem.description` via Graph. De plumbing (registratie, device-login, Graph, beschrijving lezen) werkt end-to-end.
+**Geverifieerd (2026-05-29).** In de [oorspronkelijke proef](https://github.com/Joehoel/throwback/blob/4d35c001ae78291e1e753e1d0964bf1ecd300204/scripts/verify_description.py) kwam een in OneDrive getypte beschrijving ("Hallo Wereld") exact terug in `driveItem.description` via Graph.
 
 ## Consequences
 

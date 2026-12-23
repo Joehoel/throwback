@@ -66,7 +66,7 @@ Bevestigd dat het `description`-veld via Graph terugkomt voordat we erop bouwen.
 - ✅ Device-code login tegen een persoonlijk account.
 - ✅ Testfoto via Graph: beschrijving "Hallo Wereld" kwam exact terug in `description`.
 
-**Resultaat:** geslaagd. De plumbing werkt end-to-end (zie `scripts/verify_description.py`). Bijvangst: de bibliotheek bevat gemengde formaten (HEIC, JPG, PNG, …) — we tonen Graph-thumbnails (altijd JPEG), zodat álle formaten uniform werken zonder decoder op het kastje.
+De [proef met een testfoto](https://github.com/Joehoel/throwback/blob/4d35c001ae78291e1e753e1d0964bf1ecd300204/scripts/verify_description.py) slaagde. De bibliotheek bevat gemengde formaten (HEIC, JPG, PNG, …). We tonen Graph-thumbnails in JPEG zodat het kastje geen aparte decoder per formaat nodig heeft.
 
 ### Fase 1 — Koppelen & map kiezen ✅ AFGEROND (2026-05-29)
 

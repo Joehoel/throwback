@@ -10,7 +10,7 @@ guarantees the JPEG metadata transaction may claim.
 
 ## Method
 
-`scripts/verify_graph_upload_concurrency.py` created a temporary folder at the drive root and one
+The [original probe](https://github.com/Joehoel/throwback/blob/4d35c001ae78291e1e753e1d0964bf1ecd300204/scripts/verify_graph_upload_concurrency.py) created a temporary folder at the drive root and one
 synthetic valid JPEG. It never selected or changed a Photo from the Library. The JPEG was 1,101,732
 bytes and upload sessions used a first fragment of 327,680 bytes, the required 320-KiB multiple.
 
@@ -26,11 +26,8 @@ The probe exercised both the item's `eTag` and `cTag`:
 The complete temporary folder was deleted at the end (`204 No Content`). Output contains no token,
 upload URL, account data, photo content, or raw drive/item identifiers.
 
-Use a disposable test account. The probe checks its drive ID before creating any files.
-
-```sh
-uv run scripts/verify_graph_upload_concurrency.py --live-write --test-drive-id "$TEST_DRIVE_ID"
-```
+The archived [login helper](https://github.com/Joehoel/throwback/blob/4d35c001ae78291e1e753e1d0964bf1ecd300204/scripts/live_graph.py) checked the expected disposable
+drive ID before the first write. Any future repeat requires explicit consent and a disposable account.
 
 ## Results
 

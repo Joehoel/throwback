@@ -1,19 +1,12 @@
 """Offline checks for project docs, backup exclusions, credentials and release selection."""
 
 import ast
-import contextlib
-import io
 import re
-import runpy
 import subprocess
-import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from unittest.mock import patch, MagicMock
-
-import live_graph
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -47,22 +40,6 @@ class RepositoryTests(unittest.TestCase):
             ast.parse(path.read_text(), filename=str(path))
         for path in SCRIPTS.glob("*.sh"):
             subprocess.run(["bash", "-n", str(path)], check=True)
-
-    def test_live_probes_reject_missing_consent_before_login(self):
-        for name in ("check_delta", "probe_delta_description", "verify_description", "verify_graph_upload_concurrency"):
-            with self.subTest(script=name), patch.object(live_graph, "login") as login, \
-                    patch.dict(sys.modules, {"PIL": MagicMock(), "requests": MagicMock()}), \
-                    patch.object(sys, "argv", [name]), contextlib.redirect_stderr(io.StringIO()):
-                with self.assertRaises(SystemExit) as failure:
-                    runpy.run_path(str(SCRIPTS / f"{name}.py"), run_name="__main__")
-                self.assertEqual(2, failure.exception.code)
-                login.assert_not_called()
-
-    def test_mismatched_drive_cannot_start_the_upload_probe(self):
-        with patch.object(live_graph, "login", return_value="token"), \
-                patch.object(live_graph, "read_json", return_value={"id": "personal"}):
-            with self.assertRaises(SystemExit):
-                live_graph.test_drive_token("client", "disposable")
 
     def test_release_requires_exact_main_commit(self):
         with tempfile.TemporaryDirectory() as repo:
