@@ -9,4 +9,4 @@ else
     python3 -B scripts/check_repo.py
 fi
 cd android
-./gradlew test lintDebug assembleDebug assembleDebugAndroidTest
+./gradlew test lintDebug assembleDebug assembleDebugAndroidTest :tv:testApks :tv:bundleCli

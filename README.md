@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://github.com/Joehoel/throwback/releases/latest"><strong>Download APK</strong></a> ·
   <a href="#remote-controls">Controls</a> ·
+  <a href="android/tv/src/bundle/README.md">CLI and MCP</a> ·
   <a href="#build-from-source">Build guide</a>
 </p>
 
@@ -41,24 +42,45 @@ in and selecting a folder once. Throwback rebuilds the index and protects
 the new token with Android Keystore. Neither is included in Android backups.
 
 <details>
-<summary>Install from your computer using ADB</summary>
+<summary>Install or update from your computer</summary>
 
-Connect your TV to your computer using ADB. With `uv` and the GitHub CLI (`gh`)
-installed, run this command from the repository root.
+[Connect your TV](android/tv/src/bundle/README.md#connect-a-tv) once with the
+Throwback CLI. Replace `lounge` with the name you saved. Preview the latest
+release, then confirm installation on your computer.
 
 ```sh
-uv run scripts/install_to_tv.py --install --no-scan
+throwback install --device lounge --check-only
+throwback install --device lounge
 ```
 
-The [install script](scripts/install_to_tv.py) downloads the latest APK and
-installs it on the connected device. If several devices are connected, you
-can choose which ones to use.
+The CLI checks the package, signing certificate and version code before
+installing. If a debug build is already installed, you need an update signed
+with its original key. Keep the existing app on the TV to preserve its data.
 
 </details>
 
 > [!TIP]
 > Missing the original date on a scanned photo? Put it in a folder like
 > `Photos/1998/Texel/`. Throwback picks up **1998** from the folder name.
+
+### Control Throwback from an agent
+
+The [Throwback CLI](android/tv/src/bundle/README.md) installs
+official releases and controls the foreground slideshow. Pair your TV once
+from a terminal. Your agent can then run `throwback mcp` as a local stdio
+server or use the CLI directly.
+
+```sh
+throwback status --device lounge --json
+throwback settings --device lounge --interval 15
+throwback pause --device lounge
+```
+
+Playback requires a TV build with the control socket. The desktop tool and
+the app are built together in this repository. For a development build, use
+the debug APK from the build guide below.
+
+To try an agent against simulated TVs, follow the [MCP evaluation guide](docs/mcp-testing.md).
 
 ## Remote controls
 
@@ -102,6 +124,10 @@ It does not sign a release, contact OneDrive or install anything on your TV.
 The app APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
 For remote-control and Room tests, follow the [isolated TV test guide](docs/tv-testing.md).
 For signed APKs, follow the [release guide](docs/release.md).
+
+The checks also build the desktop bundle with its own Java 21 runtime.
+Unpack the ZIP from `android/tv/build/distributions/`. To build just the
+desktop tool, run `./gradlew :tv:bundleCli` from `android`.
 
 ## Further reading
 

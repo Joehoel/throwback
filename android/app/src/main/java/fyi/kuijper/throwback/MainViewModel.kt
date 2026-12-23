@@ -8,6 +8,11 @@ import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.engine.SyncEngine
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
 import fyi.kuijper.throwback.onedrive.Session
+import fyi.kuijper.throwback.remote.Command
+import fyi.kuijper.throwback.remote.Reply
+import fyi.kuijper.throwback.remote.Screen
+import fyi.kuijper.throwback.remote.TvSettings
+import fyi.kuijper.throwback.remote.TvStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -221,11 +226,40 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
 
     // Writing to [settings] updates settings.state → the combined UiState follows automatically.
     fun setSlideSeconds(seconds: Int) { settings.slideSeconds = seconds }
-    fun setShuffle(shuffle: Boolean) { settings.shuffle = shuffle }
+    fun setShuffle(shuffle: Boolean) {
+        settings.shuffle = shuffle
+        slideshow.setShuffle(shuffle)
+    }
     fun setCaptionEnabled(enabled: Boolean) { settings.captionEnabled = enabled }
     fun setSurfaceRenderer(enabled: Boolean) { settings.surfaceRenderer = enabled }
 
     fun closeSettings() = startShow()
+
+    /** Same operations as the remote control. Never offer login, folder selection or disconnect. */
+    internal fun control(command: Command, showHint: Boolean): Reply {
+        val screen = when (state.value) {
+            is UiState.Show -> if (showHint) Screen.SETUP else Screen.SHOW
+            UiState.Loading -> Screen.LOADING
+            is UiState.Settings -> Screen.SETTINGS
+            is UiState.Error -> Screen.ERROR
+            else -> Screen.SETUP
+        }
+        val applied = command.applyTo(slideshow, screen) { change ->
+            change.interval?.let(::setSlideSeconds)
+            change.shuffle?.let(::setShuffle)
+            change.captions?.let(::setCaptionEnabled)
+        }
+        if (!applied) return Reply(error = "show_not_ready")
+        val syncState = sync.state.value
+        return Reply(status = TvStatus(
+            version = BuildConfig.VERSION_NAME,
+            screen = screen,
+            paused = slideshow.state.value.paused.takeIf { screen == Screen.SHOW },
+            syncing = syncState.syncing,
+            indexed = syncState.indexed,
+            settings = TvSettings(settings.slideSeconds, settings.shuffle, settings.captionEnabled),
+        ))
+    }
 
     private fun handleError(e: Throwable) {
         if (e is OneDriveAuth.ReauthRequired) container.expire()

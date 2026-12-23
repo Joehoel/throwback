@@ -108,7 +108,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertNotIn("gradlew", sign)
         self.assertNotIn("secrets.", verify + publish)
         self.assertNotIn("contents: write", verify + sign)
-        self.assertIn("needs: [verify, sign]", publish)
+        _, cli = verify.split("\n  cli:\n")
+        self.assertIn("needs: verify", cli)
+        self.assertNotIn("environment: release", cli)
+        self.assertIn("needs: [verify, sign, cli]", publish)
+        self.assertIn("desktop/throwback-*.zip", publish)
         self.assertIn("--verify-tag", publish)
         for action in re.findall(r"uses: (\S+)", workflow):
             self.assertRegex(action, r"@[a-f0-9]{40}$")

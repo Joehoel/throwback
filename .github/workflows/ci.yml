@@ -39,6 +39,11 @@ jobs:
       - name: Check documentation, release guards, utilities and Android
         run: ./scripts/check.sh
 
+      - name: Smoke test the standalone CLI
+        run: |
+          unzip -q android/tv/build/distributions/throwback-*.zip -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/throwback/bin/throwback" devices --json | jq -e '.devices == []'
+
       - name: Upload reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -46,5 +51,7 @@ jobs:
           name: reports
           path: |
             android/app/build/reports/tests/
+            android/remote/build/reports/tests/
+            android/tv/build/reports/tests/
             android/app/build/reports/lint-results-*.html
           if-no-files-found: ignore

@@ -2,6 +2,7 @@ package fyi.kuijper.throwback
 
 import android.content.Context
 import androidx.core.content.edit
+import fyi.kuijper.throwback.remote.SLIDE_SECONDS
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +27,7 @@ class Settings(context: Context) {
     val state: StateFlow<SettingsSnapshot> = _state.asStateFlow()
 
     private fun read() = SettingsSnapshot(
-        slideSeconds = prefs.getInt("slide_seconds", 8).coerceIn(3, 30),
+        slideSeconds = prefs.getInt("slide_seconds", 8).coerceIn(SLIDE_SECONDS),
         shuffle = prefs.getBoolean("shuffle", true),
         captionEnabled = prefs.getBoolean("caption_enabled", true),
         surfaceRenderer = prefs.getBoolean("surface_renderer", false),
@@ -36,7 +37,7 @@ class Settings(context: Context) {
     var slideSeconds: Int
         get() = _state.value.slideSeconds
         set(value) {
-            val clamped = value.coerceIn(3, 30)
+            val clamped = value.coerceIn(SLIDE_SECONDS)
             prefs.edit { putInt("slide_seconds", clamped) }
             _state.value = _state.value.copy(slideSeconds = clamped)
         }

@@ -57,6 +57,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true // Report this APK’s version in the control socket response.
     }
 }
 
@@ -73,6 +74,7 @@ room {
 }
 
 dependencies {
+    implementation(project(":remote"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(platform(libs.androidx.compose.bom))

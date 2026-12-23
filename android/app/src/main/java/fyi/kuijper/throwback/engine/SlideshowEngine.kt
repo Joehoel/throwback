@@ -22,6 +22,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+interface Playback {
+    val hasPhotos: Boolean
+    fun next()
+    fun previous()
+    fun setPaused(paused: Boolean)
+}
+
 /** Shared by Activity and DreamService. All cursor changes and frame publication run on main. */
 class SlideshowEngine(
     private val db: PhotoDao,
@@ -30,7 +37,7 @@ class SlideshowEngine(
     loadImage: suspend (LibraryRoot, String) -> SlideImage,
     private val onReauth: () -> Unit = {},
     private val settings: () -> SettingsSnapshot,
-) {
+) : Playback {
     data class Frame(val photo: PhotoRow, val image: SlideImage)
     data class State(
         val frame: Frame? = null,
@@ -47,18 +54,22 @@ class SlideshowEngine(
     private var root: LibraryRoot? = null
     private var loop: Job? = null
 
-    val hasPhotos get() = state.value.hasPhotos
+    override val hasPhotos get() = state.value.hasPhotos
 
     /** Install even an empty order before starting the scan, so no streamed batch can be missed. */
     suspend fun open(folder: LibraryRoot, shuffle: Boolean) {
         if (root != folder) {
             reset()
+            val beforeLoad = settings().shuffle
             val initial = withContext(Dispatchers.Default) { PhotoOrder(db.playlist(folder.folderId), shuffle) }
+            // A live settings change during the load takes precedence over the requested opening order.
+            val afterLoad = settings().shuffle
+            if (afterLoad != beforeLoad) initial.shuffle = afterLoad
             root = folder
             order = initial
             _state.value = state.value.copy(hasPhotos = initial.hasPhotos)
         } else {
-            order?.shuffle = shuffle
+            setShuffle(shuffle)
         }
         runLoop()
     }
@@ -98,18 +109,24 @@ class SlideshowEngine(
         _state.value = State()
     }
 
-    fun next() {
+    override fun next() {
         order?.playlist?.next()
         runLoop(userInitiated = true)
     }
 
-    fun previous() {
+    override fun previous() {
         order?.playlist?.previous()
         runLoop(userInitiated = true)
     }
 
-    fun togglePause() {
-        _state.value = state.value.copy(paused = !state.value.paused)
+    fun togglePause() = setPaused(!state.value.paused)
+
+    override fun setPaused(paused: Boolean) {
+        _state.value = state.value.copy(paused = paused)
+    }
+
+    fun setShuffle(shuffle: Boolean) {
+        order?.shuffle = shuffle
     }
 
     private fun runLoop(userInitiated: Boolean = false) {
