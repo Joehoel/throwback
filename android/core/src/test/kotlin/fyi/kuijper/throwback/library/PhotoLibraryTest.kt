@@ -10,6 +10,11 @@ class PhotoLibraryTest {
         override val root = "root"
         override val images = false
         var inspected = 0
+        var reads = 0
+        var moved: String? = null
+        var beforeRead: (String) -> Unit = {}
+        var size = 2L
+        var description: String? = null
         var revoked = false
         var revokeWhileReading = false
         override suspend fun list(folder: String, cursor: String?) = when {
@@ -19,13 +24,15 @@ class PhotoLibraryTest {
         }
         override suspend fun inspect(item: String): PhotoDetails {
             inspected++
-            return PhotoDetails(PhotoRef(PhotoId(id, item), "1"), "scan.jpg", null, 2, true)
+            return PhotoDetails(PhotoRef(PhotoId(id, item), "1"), "scan.jpg", description, size, true)
         }
         override suspend fun read(ref: PhotoRef, limit: Int): ByteArray {
+            reads++
+            beforeRead(ref.photo.item)
             if (revokeWhileReading) revoked = true
             return byteArrayOf(0xff.toByte(), 0xd8.toByte())
         }
-        override suspend fun verify(ref: PhotoRef) = check(!revoked)
+        override suspend fun verify(ref: PhotoRef) = check(!revoked && ref.photo.item != moved)
         override suspend fun verifyFolder(folder: String) = check(!revoked)
     }
     private val library = PhotoLibrary(source)
@@ -53,6 +60,26 @@ class PhotoLibraryTest {
 
     @Test fun revocationWhileReadingStopsDelivery() = runTest {
         source.revokeWhileReading = true
-        assertTrue(runCatching { library.get("photo") }.isFailure)
+        assertTrue(runCatching { library.get(PhotoRef(PhotoId(source.id, "photo"), "1")) }.isFailure)
+    }
+
+    @Test fun rejectReplacedPhotosBeforeReadingAndRecheckEarlierHitsBeforeReturning() = runTest {
+        val stale = PhotoRef(PhotoId(source.id, "photo"), "old")
+        assertTrue(runCatching { library.get(stale) }.isFailure)
+        assertEquals(0, source.reads)
+        source.beforeRead = { if (it == "1") source.moved = "0" }
+        val next = checkNotNull(library.photos(library.start("beach"), 2).more)
+        assertTrue(runCatching { library.photos(next, 2) }.isFailure)
+    }
+
+    @Test fun emptyFileIsUnknownAndProviderDescriptionEliminatesReads() = runTest {
+        val next = checkNotNull(library.photos(library.start("beach"), 2).more)
+        source.size = 0
+        val page = library.photos(next, 2)
+        assertTrue(page.items.all { it.presence(Reason.DESCRIPTION) == Presence.UNKNOWN })
+        source.size = 10
+        source.description = "present"
+        assertTrue(library.photos(checkNotNull(page.more), 2, Reason.DESCRIPTION).items.isEmpty())
+        assertEquals(0, source.reads)
     }
 }

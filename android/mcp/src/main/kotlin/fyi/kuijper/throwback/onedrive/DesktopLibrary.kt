@@ -87,10 +87,10 @@ internal class DesktopLibrary(
     }
 
     private suspend fun authorized(item: String, download: Boolean = false): JSONObject {
-        require(itemId.matches(item))
+        if (!itemId.matches(item)) throw OutsideLibrary()
         checkRoot()
         val fields = if (download) "$ITEM_FIELDS,size,@microsoft.graph.downloadUrl" else "$ITEM_FIELDS,size"
-        val current = checkNotNull(membership.authorized(item, fields))
+        val current = membership.authorized(item, fields) ?: throw OutsideLibrary()
         active()
         return current
     }

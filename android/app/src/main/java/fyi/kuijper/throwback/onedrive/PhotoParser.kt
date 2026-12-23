@@ -1,6 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.library.folderYear
 import org.apache.commons.text.StringEscapeUtils
 import org.json.JSONObject
 
@@ -9,8 +10,6 @@ import org.json.JSONObject
  * come from the folder path. No network/IO, so it stays fast to unit-test.
  */
 internal object PhotoParser {
-    private val yearRegex = Regex("(?:19|20)\\d{2}")
-
     fun toPhotoRow(folderPath: String, item: JSONObject): PhotoRow? =
         build(item, folderPath, eventFromPath(folderPath), yearFromPath(folderPath))
 
@@ -49,7 +48,5 @@ internal object PhotoParser {
 
     /** Fallback only after the original has confirmed that no usable capture date exists. */
     fun yearFromPath(path: String): Int? =
-        path.substringAfter("root:", path).split('/').firstNotNullOfOrNull { seg ->
-            yearRegex.matchEntire(seg.trim())?.value?.toIntOrNull()
-        }
+        path.substringAfter("root:", path).split('/').firstNotNullOfOrNull(::folderYear)
 }

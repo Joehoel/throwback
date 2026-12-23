@@ -34,4 +34,9 @@ class ReviewsTest {
         assertEquals(Delivery(0, 0, 2), reviews().receive(listOf(caption, other)) { fail() })
         assertTrue(reviews().entries(null, false).isEmpty())
     }
+
+    @Test fun failedLookupDoesNotPretendTheInboxIsEmpty() = runBlocking {
+        source.denied += "album"
+        assertTrue(runCatching { reviews().receive(listOf(caption)) { fail() } }.isFailure)
+    }
 }

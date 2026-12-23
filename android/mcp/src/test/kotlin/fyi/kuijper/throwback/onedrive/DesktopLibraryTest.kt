@@ -79,6 +79,7 @@ class DesktopLibraryTest {
         } catch (_: IllegalStateException) {
         } catch (_: IllegalArgumentException) {
         } catch (_: GraphFailure) {
+        } catch (_: OutsideLibrary) {
         }
     }
 

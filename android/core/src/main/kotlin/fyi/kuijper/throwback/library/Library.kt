@@ -19,7 +19,7 @@ data class Mark(val id: String, val photo: PhotoId, val reason: Reason, val mark
 
 /** Only usable through the authenticated source that issued it. Never accepted as MCP input. */
 data class PhotoRef(val photo: PhotoId, val version: String)
-data class Entry(val id: String, val name: String, val folder: Boolean)
+data class Entry(val id: String, val name: String, val folder: Boolean, val year: Int? = null)
 data class Page(val entries: List<Entry>, val next: String?)
 data class PhotoDetails(
     val ref: PhotoRef, val name: String, val description: String?, val size: Long, val jpeg: Boolean,

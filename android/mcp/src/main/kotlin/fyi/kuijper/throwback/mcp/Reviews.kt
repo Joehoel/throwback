@@ -1,7 +1,7 @@
 package fyi.kuijper.throwback.mcp
 
 import fyi.kuijper.throwback.library.*
-import kotlinx.coroutines.CancellationException
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.channels.FileChannel
@@ -61,8 +61,10 @@ internal class Reviews(private val source: LibrarySource, directory: Path) {
         return Delivery(accepted.size, added, batch.size - accepted.size)
     }
 
-    fun entries(reason: Reason?, resolved: Boolean) = file.locked {
-        load().filter { it.mark.photo.source == source.id && it.resolved == resolved &&
+    fun entries(reason: Reason?, resolved: Boolean, after: String? = null) = file.locked {
+        val rows = load()
+        val start = if (after == null) 0 else rows.indexOfFirst { it.mark.id == after }.also { check(it >= 0) } + 1
+        rows.subList(start, rows.size).filter { it.mark.photo.source == source.id && it.resolved == resolved &&
             (reason == null || it.mark.reason == reason) }
     }
 
@@ -70,9 +72,7 @@ internal class Reviews(private val source: LibrarySource, directory: Path) {
         if (mark.photo.source != source.id) return null
         return try {
             source.inspect(mark.photo.item).takeIf { it.ref.photo == mark.photo }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        } catch (_: PhotoUnavailable) {
             null // Never acknowledge a moved, inaccessible or unverified photo.
         }
     }
