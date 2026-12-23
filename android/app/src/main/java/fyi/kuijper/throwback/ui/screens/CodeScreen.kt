@@ -18,7 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -30,9 +32,7 @@ import fyi.kuijper.throwback.ui.components.rememberQrBitmap
 import fyi.kuijper.throwback.ui.theme.SafeH
 import fyi.kuijper.throwback.ui.theme.SafeV
 import fyi.kuijper.throwback.ui.theme.SpaceL
-import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceS
-import fyi.kuijper.throwback.ui.theme.SpaceXl
 
 @Composable
 fun CodeScreen(state: UiState.ShowCode) {
@@ -45,7 +45,7 @@ fun CodeScreen(state: UiState.ShowCode) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SpaceXl),
+            horizontalArrangement = Arrangement.spacedBy(54.dp),
         ) {
             // White frame keeps the QR code scannable against the dark background.
             if (qr != null) {
@@ -64,20 +64,15 @@ fun CodeScreen(state: UiState.ShowCode) {
                 Spacer(Modifier.height(SpaceL))
                 ScreenHeader(
                     title = "Koppel je OneDrive",
-                    subtitle = if (qr != null) "Scan de QR-code met je telefoon" else null,
+                    subtitle = if (qr != null) "Scan de QR-code of ga op je telefoon naar" else "Ga op je telefoon naar",
                 )
                 Spacer(Modifier.height(SpaceS))
                 Text(
-                    if (qr != null) "of ga naar" else "Ga op je telefoon naar",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    state.code.verificationUri,
+                    state.code.verificationUri.removePrefix("https://"),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(Modifier.height(SpaceM))
+                Spacer(Modifier.height(SpaceL))
                 Text(
                     "Voer deze code in",
                     style = MaterialTheme.typography.bodyLarge,
@@ -85,13 +80,15 @@ fun CodeScreen(state: UiState.ShowCode) {
                 )
                 Spacer(Modifier.height(SpaceS))
                 Text(
-                    state.code.userCode,
-                    style = MaterialTheme.typography.displayLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    displayCode(state.code.userCode),
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = FontFamily.Monospace, fontSize = 52.sp, letterSpacing = 1.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = SpaceL, vertical = SpaceM),
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = SpaceL, vertical = 10.dp),
                 )
                 Spacer(Modifier.height(SpaceL))
                 LoadingRow("Wachten op inloggen…")
@@ -99,3 +96,7 @@ fun CodeScreen(state: UiState.ShowCode) {
         }
     }
 }
+
+// Only group an uninterrupted code. Separators supplied by the provider are significant.
+internal fun displayCode(code: String): String =
+    if (code.all { it.isLetterOrDigit() }) code.chunked(3).joinToString("\u2009") else code

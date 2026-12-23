@@ -1,55 +1,69 @@
 package fyi.kuijper.throwback.ui.screens
 
-import fyi.kuijper.throwback.UiState
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import fyi.kuijper.throwback.Errors
+import fyi.kuijper.throwback.engine.Failure
+import fyi.kuijper.throwback.engine.SourceFailure
+import fyi.kuijper.throwback.engine.SourceStatus
+import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
-/** Pure status-line logic for the two index rows (indexing + geocoding) under the Settings title. */
 class IndexStatusTextTest {
+    private val idle = SourceStatus()
+    private val last = Instant.parse("2026-03-22T23:10:00Z").toEpochMilli()
 
-    private fun settings(
-        indexed: Int = 0,
-        processed: Int = 0,
-        total: Int = 0,
-        located: Int = 0,
-        geocoded: Int = 0,
-        indexing: Boolean = false,
-        syncError: String? = null,
-    ) = UiState.Settings(
-        slideSeconds = 8, shuffle = true, captionEnabled = true,
-        indexed = indexed, processed = processed, total = total, located = located, geocoded = geocoded,
-        indexing = indexing, syncError = syncError,
-    )
-
-    @Test fun `nothing indexed and idle shows nothing`() {
-        assertNull(indexStatusText(settings()))
+    @Test fun noInventedSuccessfulCheckOrGpsCount() {
+        val text = indexStatusText(idle)
+        assertNull(text.status.detail)
+        assertNull(text.places)
+        assertEquals("Foto-index", text.status.title)
     }
 
-    @Test fun `idle with photos shows the indexed count`() {
-        assertEquals("1.234 foto's geïndexeerd", indexStatusText(settings(indexed = 1234)))
+    @Test fun successfulCheckShowsLocalCountAndGpsCoverage() {
+        val text = indexStatusText(idle.copy(indexed = 1234, located = 480, geocoded = 312, lastCheckedAt = last))
+        assertEquals("Index bijgewerkt", text.status.title)
+        assertEquals("1.234 foto’s", text.count?.title)
+        assertEquals("Bij 312 van 480 foto’s met gps", text.places?.detail)
     }
 
-    @Test fun `indexing shows this run's progress over the total`() {
-        assertEquals(
-            "Indexeren… 120 / 480 foto's",
-            indexStatusText(settings(indexed = 480, processed = 120, total = 480, indexing = true)),
-        )
+    @Test fun progressIsNeverDividedByAPreviousScanSize() {
+        val scan = idle.copy(syncing = true, scanningFolder = "Vakantie/Texel", indexed = 480, processed = 120)
+        val text = indexStatusText(scan)
+        assertEquals("120 foto’s verwerkt", text.count?.title)
+        assertEquals("Vakantie › Texel", text.status.detail)
+        assertEquals("1 foto verwerkt", indexStatusText(scan.copy(processed = 1)).count?.title)
+        assertEquals("Index bijwerken…", indexStatusText(idle.copy(syncing = true)).status.title)
     }
 
-    @Test fun `indexing before the first batch shows updating`() {
-        assertEquals("Bibliotheek bijwerken…", indexStatusText(settings(indexing = true)))
+    @Test fun failedUpdateKeepsLastSuccessAndIndexedCount() {
+        val offline = IOException("private response")
+        val text = indexStatusText(idle.copy(indexed = 480, processed = 25, failure = offline, lastCheckedAt = last))
+        assertEquals(StatusLine("Bijwerken mislukt", Errors.message(offline)), text.status)
+        assertEquals("480 foto’s", text.count?.title)
+        assertTrue(text.count?.detail.orEmpty().contains(checkedAt(last)))
     }
 
-    @Test fun `idle with sync error reports the failure`() {
-        assertEquals("480 foto's · laatste verversing mislukt", indexStatusText(settings(indexed = 480, syncError = "boom")))
+    @Test fun missingFolderDoesNotImplyAnEmptyIndex() {
+        val missing = SourceFailure(Failure.Missing)
+        val text = indexStatusText(idle.copy(rootMissing = true, failure = missing, lastCheckedAt = last))
+        assertNull(text.count)
+        assertTrue(text.status.detail.orEmpty().contains(Errors.message(missing)))
+        assertTrue(text.status.detail.orEmpty().contains(checkedAt(last)))
     }
 
-    @Test fun `no geolocated photos hides the geocode row`() {
-        assertNull(geocodeStatusText(settings(indexed = 480, located = 0)))
+    @Test fun checkTimeUsesTheTvTimeZoneAndLocalDay() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        val today = LocalDate.of(2026, 3, 23)
+        assertEquals("Vandaag om 00:10", checkedAt(last, zone, today))
+        assertEquals("Gisteren om 00:10", checkedAt(last, zone, today.plusDays(1)))
+        assertTrue(checkedAt(last, zone, today.plusDays(2)).endsWith("2026 om 00:10"))
     }
 
-    @Test fun `geocode row shows progress over the located photos`() {
-        assertEquals("312 van 480 met locatie", geocodeStatusText(settings(located = 480, geocoded = 312)))
+    @Test fun loginGroupingPreservesProviderSeparatorsAndEveryCharacter() {
+        assertEquals("B7K\u2009H4N\u2009PLR", displayCode("B7KH4NPLR"))
+        assertEquals("ABCD-EFGH", displayCode("ABCD-EFGH"))
     }
 }

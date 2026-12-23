@@ -53,8 +53,10 @@ class TvLibraryTest {
     private var moved = false
     private var denied = false
     private var block: CompletableDeferred<Unit>? = null
+    private var newAlbum: CompletableDeferred<Unit>? = null
     private var remainingPhotos: CompletableDeferred<Unit>? = null
     private var offline = false
+    private var folderName = "Testmap"
     private var decodeFailures = 0
     private var downloads = 0
     private var thumbnailRequests = 0
@@ -68,6 +70,14 @@ class TvLibraryTest {
                 path.endsWith("root/children") -> {
                     if (denied) throw OneDriveAuth.ReauthRequired()
                     JSONObject("""{"value":[{"id":"album","name":"Testmap","folder":{}}]}""")
+                }
+                path.endsWith("other/children") -> {
+                    newAlbum!!.await()
+                    JSONObject("""{"value":[]}""")
+                }
+                path.endsWith("items/album") -> {
+                    if (offline) throw java.io.IOException()
+                    JSONObject("""{"id":"album","name":"$folderName","folder":{},"parentReference":{"driveId":"drive","path":"/drive/root:/Foto’s"}}""")
                 }
                 path.endsWith("album/children") && "photo" !in pathOrUrl -> JSONObject("""{"value":[]}""")
                 path.endsWith("album/children") -> {
@@ -101,7 +111,12 @@ class TvLibraryTest {
             }
         }
         override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) =
-            if ("/special/" in pathOrUrl) null else getJson(pathOrUrl)
+            when {
+                newAlbum != null && "/special/cameraroll" in pathOrUrl ->
+                    JSONObject("""{"id":"other","name":"Camera","folder":{"childCount":3}}""")
+                "/special/" in pathOrUrl -> null
+                else -> getJson(pathOrUrl)
+            }
         override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xda.toByte())
     }
 
@@ -223,6 +238,94 @@ class TvLibraryTest {
         ui.onNodeWithText("Instellingen").assertIsDisplayed()
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         awaitPhoto()
+    }
+
+    private fun openSettings() {
+        key(Key.DirectionDown)
+        ui.onNodeWithText("Andere map").assertDoesNotExist()
+        key(Key.DirectionRight)
+        ui.onNodeWithText("Instellingen").assertIsFocused()
+        key(Key.DirectionCenter)
+        waitFor { vm.state.value is UiState.Settings }
+        ui.onNodeWithText("Fotomap").assertIsFocused()
+    }
+
+    @Test fun dpadSettingsCancelFolderAndDisconnectReturnToTheRightScreen() {
+        start()
+        awaitPhoto()
+        openSettings()
+        waitFor { (vm.state.value as? UiState.Settings)?.folderPath == "OneDrive/Foto’s/Testmap" }
+        ui.onNodeWithText("OneDrive › Foto’s › Testmap").assertIsDisplayed()
+        ui.onNodeWithText("OneDrive loskoppelen").assertIsDisplayed()
+        ui.onNodeWithText("Screensaver instellen").assertDoesNotExist()
+        key(Key.DirectionCenter)
+        waitFor { (vm.state.value as? UiState.PickFolder)?.loading == false }
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor { vm.state.value is UiState.Settings }
+        ui.onNodeWithText("Fotomap").assertIsFocused()
+        key(Key.DirectionDown)
+        key(Key.DirectionLeft)
+        ui.onNodeWithText("29 sec.").assertIsDisplayed()
+        key(Key.DirectionRight)
+        ui.onNodeWithText("30 sec.").assertIsDisplayed()
+        key(Key.DirectionDown)
+        val shuffle = app.settings.shuffle
+        key(Key.DirectionCenter)
+        assertEquals(!shuffle, app.settings.shuffle)
+        key(Key.DirectionDown)
+        key(Key.DirectionCenter)
+        assertFalse(app.settings.captionEnabled)
+        key(Key.DirectionCenter)
+        key(Key.DirectionDown)
+        key(Key.DirectionCenter)
+        ui.onNodeWithText("Annuleren").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        ui.onNodeWithText("OneDrive loskoppelen").assertIsFocused()
+        assertTrue(drive.store.isConnected)
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        awaitPhoto()
+    }
+
+    @Test fun cancellingPreparationRestoresThePreviousFolderAndCountsInSettings() {
+        start()
+        awaitPhoto()
+        newAlbum = CompletableDeferred()
+        openSettings()
+        key(Key.DirectionCenter)
+        waitFor { (vm.state.value as? UiState.PickFolder)?.suggestions?.isNotEmpty() == true }
+        ui.onNodeWithText("Camera-album").assertIsFocused()
+        key(Key.DirectionCenter)
+        waitFor { (vm.state.value as? UiState.PickFolder)?.preparing == true }
+        ui.onNodeWithText("Map voorbereiden…").assertIsFocused()
+        assertEquals("OneDrive/Camera-album", source.folderPath)
+        offline = true
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor { (vm.state.value as? UiState.PickFolder)?.preparing == false }
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor { (vm.state.value as? UiState.Settings)?.index?.indexed == 1 }
+        ui.onNodeWithText("OneDrive › Foto’s › Testmap").assertIsDisplayed()
+        ui.onNodeWithText("Fotomap").assertIsFocused()
+        assertEquals("album", source.selectionId)
+
+        offline = false
+        folderName = "Hernoemd"
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        awaitPhoto()
+        openSettings()
+        ui.onNodeWithText("OneDrive › Foto’s › Hernoemd").assertIsDisplayed()
+    }
+
+    @Test fun settingsKeepFocusWhileIndexProgressChanges() {
+        remainingPhotos = CompletableDeferred()
+        start()
+        awaitPhoto()
+        openSettings()
+        ui.onNodeWithText("6 foto’s verwerkt").assertIsDisplayed()
+        key(Key.DirectionDown)
+        remainingPhotos!!.complete(Unit)
+        waitFor { (vm.state.value as? UiState.Settings)?.index?.lastCheckedAt != null }
+        ui.onNodeWithText("Index bijgewerkt").assertIsDisplayed()
+        ui.onNodeWithText("48 foto’s").assertIsDisplayed()
+        ui.onNodeWithText("Tijd per foto").assertIsFocused()
     }
 
     @Test fun firstFrameArrivesBeforeTheRestOfALargeAlbum() {

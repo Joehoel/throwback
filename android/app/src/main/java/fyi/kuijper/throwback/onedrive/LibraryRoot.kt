@@ -40,6 +40,16 @@ internal class GraphAccess(private val http: GraphHttp, private val root: Librar
         return item.takeIf { inside(it) }
     }
 
+    suspend fun rootPath(): String? {
+        val item = current(root.folderId, "id,name,folder,parentReference,remoteItem,deleted") ?: return null
+        val parent = item.optJSONObject("parentReference") ?: return null
+        if (!GraphSchema.isFolder(item) || parent.optString("driveId") != root.driveId) return null
+        val name = item.optStringOrNull("name") ?: return null
+        val path = parent.optStringOrNull("path") ?: return null
+        if ("root:" !in path) return null
+        return (path.substringAfter("root:").trim('/') + "/" + name).trimStart('/')
+    }
+
     suspend fun folder(id: String): Boolean {
         val item = current(id) ?: return false
         return GraphSchema.isFolder(item) && inside(item)

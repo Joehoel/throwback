@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.db.IndexStats
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.engine.IndexUpdater
 import fyi.kuijper.throwback.engine.SourceStatus
@@ -60,18 +61,14 @@ internal class SyncEngine(
         val id = root.scopeId
         _state.value = _state.value.copy(syncing = true, processed = 0, failure = null)
         return try {
-            publishCounts(id, syncing = true)
-            val existing = state.value.indexed
+            val counts = db.stats(id)
+            _state.value = counts.status(syncing = true, lastCheckedAt = db.lastCheckedAt(id))
             val link = db.deltaLinkFor(id)?.takeIf { it.isNotBlank() }
-            val result = if (link == null || existing == 0) Update.Rescan else applyDelta(root, link)
-            if (result == Update.Unchanged && state.value.geocoded >= state.value.located) {
-                _state.value = state.value.copy(syncing = false)
-                return true
-            }
+            val result = if (link == null || counts.indexed == 0) Update.Rescan else applyDelta(root, link)
             if (result == Update.Rescan) {
                 // Invalidate before any partial writes. A restart must repeat an interrupted crawl.
                 db.setDeltaLink(id, null)
-                if (existing > 0) recheckFrame()
+                if (counts.indexed > 0) recheckFrame()
                 if (!rebuild(root)) {
                     // A concurrent folder move can omit all descendants from delta. Retry immediately
                     // once, then let the scheduler back off if the tree is still changing.
@@ -79,8 +76,13 @@ internal class SyncEngine(
                     check(rebuild(root))
                 }
             }
-            index.geocodePending(id)
-            publishCounts(id, syncing = false)
+            val after = if (result == Update.Unchanged && counts.geocoded >= counts.located) counts else {
+                index.geocodePending(id)
+                db.stats(id)
+            }
+            val checkedAt = System.currentTimeMillis()
+            db.recordCheck(id, checkedAt)
+            _state.value = after.status(syncing = false, lastCheckedAt = checkedAt)
             true
         } catch (e: CancellationException) {
             throw e
@@ -94,21 +96,17 @@ internal class SyncEngine(
             if (e is GraphFailure && (e.code == 404 || e.code == 403)) {
                 // A missing child was already handled by the crawler. Stop playback when the tree is unavailable.
                 onMissingRoot()
-                _state.value = SourceStatus(failure = e, rootMissing = true)
+                _state.value = SourceStatus(failure = e, rootMissing = true, lastCheckedAt = state.value.lastCheckedAt)
             } else {
-                _state.value = _state.value.copy(syncing = false, failure = e)
+                _state.value = _state.value.copy(syncing = false, failure = e, scanningFolder = null)
             }
             false
         }
     }
 
-    private suspend fun publishCounts(folderId: String, syncing: Boolean) {
-        val counts = db.stats(folderId)
-        _state.value = SourceStatus(
-            syncing = syncing, indexed = counts.indexed, total = counts.indexed,
-            located = counts.located, geocoded = counts.geocoded,
-        )
-    }
+    private fun IndexStats.status(syncing: Boolean, lastCheckedAt: Long?) = SourceStatus(
+        syncing = syncing, indexed = indexed, located = located, geocoded = geocoded, lastCheckedAt = lastCheckedAt,
+    )
 
     private suspend fun rebuild(root: LibraryRoot): Boolean {
         val folderId = root.scopeId
@@ -123,7 +121,7 @@ internal class SyncEngine(
             null
         }
         val stale = db.ids(folderId).toMutableSet()
-        val previousSize = stale.size
+        _state.value = state.value.copy(processed = 0)
         coroutineScope {
             val geocoding = launch {
                 while (isActive) {
@@ -134,20 +132,19 @@ internal class SyncEngine(
                 }
             }
             try {
-                var processed = 0
-                sync.crawl(root) { rows ->
+                sync.crawl(root, onFolder = { folder ->
+                    _state.value = state.value.copy(scanningFolder = folder)
+                }) { rows ->
                     index.store(folderId, rows)
                     for (row in rows) stale.remove(row.id)
-                    processed += rows.size
-                    _state.value = state.value.copy(
-                        processed = processed, indexed = processed + stale.size,
-                        total = if (previousSize == 0) 0 else maxOf(previousSize, processed),
-                    )
+                    val processed = state.value.processed + rows.size
+                    _state.value = state.value.copy(processed = processed, indexed = processed + stale.size)
                 }
             } finally {
                 geocoding.cancelAndJoin()
             }
         }
+        _state.value = state.value.copy(scanningFolder = null)
         // Never prune or advance a cursor after a partial listing.
         seedFailure?.let { throw it }
         if (seed != null) return applyDelta(root, seed, stale) != Update.Rescan

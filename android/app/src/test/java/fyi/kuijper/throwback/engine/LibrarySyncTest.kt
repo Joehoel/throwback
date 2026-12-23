@@ -210,6 +210,7 @@ class LibrarySyncTest {
         assertFalse(engine.state.value.syncing)
         assertNotNull(engine.state.value.failure)
         assertTrue(engine.state.value.rootMissing)
+        assertEquals(db.lastCheckedAt("root"), engine.state.value.lastCheckedAt)
     }
 
     @Test fun folderMoveDuringCrawlTriggersFreshScopedReconciliation() = runBlocking {

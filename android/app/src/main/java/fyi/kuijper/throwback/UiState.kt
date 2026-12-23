@@ -3,6 +3,7 @@ package fyi.kuijper.throwback
 import fyi.kuijper.throwback.engine.Folder
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
+import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.player.SlideClock
 
 /** One folder in the picker's navigation path (root = id null). */
@@ -37,16 +38,9 @@ sealed interface UiState {
         val hint: String?,
     ) : UiState
     data class Settings(
-        val slideSeconds: Int,
-        val shuffle: Boolean,
-        val captionEnabled: Boolean,
-        val indexed: Int = 0,        // photos in the index (the count shown when idle)
-        val processed: Int = 0,      // photos handled this run — the indexing progress numerator
-        val total: Int = 0,          // photos in the folder — the progress denominator
-        val located: Int = 0,        // photos with GPS (the geocoding denominator)
-        val geocoded: Int = 0,       // photos given a place label
-        val indexing: Boolean = false,
-        val syncError: String? = null,
+        val playback: SettingsSnapshot,
+        val index: SourceStatus,
+        val folderPath: String?,
     ) : UiState
     data class Error(val message: String, val canChangeFolder: Boolean) : UiState
 }
@@ -61,9 +55,9 @@ sealed interface Nav {
     data object Booting : Nav
     data object Connect : Nav
     data class ShowingCode(val code: SignInCode) : Nav
-    /** Marker; the browse state (path/folders/suggestions/preparing) lives in [engine.FolderPicker]. */
-    data object PickingFolder : Nav
+    /** Retain the original selection until the first photo arrives or the picker is dismissed. */
+    data class PickingFolder(val previousFolder: String?, val fromSettings: Boolean) : Nav
     data object Showing : Nav
-    data object SettingsOpen : Nav
+    data class SettingsOpen(val folderPath: String?) : Nav
     data class Failed(val message: String) : Nav
 }

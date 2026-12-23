@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -86,7 +87,7 @@ fun FolderPickerScreen(
         Column {
             Wordmark()
             Spacer(Modifier.height(40.dp))
-            ScreenHeader(title = "Kies de fotomap")
+            ScreenHeader(title = if (state.preparing) "Je fotomap" else "Kies de fotomap")
             Spacer(Modifier.height(SpaceM))
             Text(
                 state.path.joinToString("  ›  ") { it.name },
@@ -94,6 +95,16 @@ fun FolderPickerScreen(
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(SpaceL))
+            Text(
+                if (state.preparing) {
+                    "We zoeken de eerste foto’s. De rest van de map wordt op de achtergrond geïndexeerd."
+                } else {
+                    "Ook de foto’s in submappen komen in de fotoshow."
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }) {
@@ -180,14 +191,14 @@ private fun FolderAndSuggestionList(
     upTarget: FocusRequester?,
 ) {
     // Leave room around the rows for the TV focus scale.
-    val rowWidth = Modifier.fillMaxWidth(.84f)
+    val rowWidth = Modifier.fillMaxWidth(.84f).focusProperties { canFocus = !state.preparing }
     // The top row sends "up" explicitly to the Choose button; otherwise the focus search geometrically
     // picks the nearest (right) button instead of the intended left one.
     val firstRowMod = rowWidth.focusRequester(firstFocus).let {
         if (upTarget != null) it.focusProperties { up = upTarget } else it
     }
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().focusRestorer(firstFocus),
+        modifier = Modifier.fillMaxWidth().focusRestorer(firstFocus).alpha(if (state.preparing) .6f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(SpaceS),
         contentPadding = PaddingValues(vertical = SpaceS),

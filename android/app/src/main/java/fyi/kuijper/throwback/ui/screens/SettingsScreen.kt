@@ -3,45 +3,75 @@
 package fyi.kuijper.throwback.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import androidx.compose.ui.window.Dialog
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Switch
+import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.UiState
+import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.ui.components.ActionButton
 import fyi.kuijper.throwback.ui.components.MenuLayout
-import fyi.kuijper.throwback.ui.components.ScreenHeader
-import fyi.kuijper.throwback.ui.components.SwitchRow
-import fyi.kuijper.throwback.ui.components.WideRow
 import fyi.kuijper.throwback.ui.components.Wordmark
-import fyi.kuijper.throwback.ui.components.actionColors
 import fyi.kuijper.throwback.ui.components.rememberInitialFocus
 import fyi.kuijper.throwback.ui.theme.SpaceL
 import fyi.kuijper.throwback.ui.theme.SpaceM
-import fyi.kuijper.throwback.ui.theme.SpaceXl
+import fyi.kuijper.throwback.ui.theme.SpaceS
 
 @Composable
 fun SettingsScreen(
@@ -50,122 +80,188 @@ fun SettingsScreen(
     onShuffle: (Boolean) -> Unit,
     onCaption: (Boolean) -> Unit,
     onClose: () -> Unit,
+    onChangeFolder: () -> Unit,
     onOpenScreensaverSettings: () -> Unit,
     onDisconnect: () -> Unit,
     screensaverConfigurable: Boolean,
 ) {
     val focus = rememberInitialFocus()
-    // Back returns to the photo show, not out of the app.
+    var confirmDisconnect by remember { mutableStateOf(false) }
     BackHandler { onClose() }
-    MenuLayout(heading = {
-        Column {
-            Wordmark()
-            Spacer(Modifier.height(SpaceXl))
-            ScreenHeader(title = "Instellingen")
-            Spacer(Modifier.height(SpaceM))
-            IndexStatus(state)
-        }
-    }) {
+    val playback = state.playback
+    MenuLayout(heading = { IndexStatus(state.index) }) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 49.dp, vertical = SpaceM),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(Modifier.fillMaxWidth(.84f)) {
-                Spacer(Modifier.height(SpaceM))
-                SecondsRow(
-                    seconds = state.slideSeconds,
-                    onChange = onSeconds,
-                    modifier = Modifier.focusRequester(focus),
+            SettingRow(
+                "Fotomap", Icons.Default.FolderOpen, onChangeFolder, Modifier.focusRequester(focus),
+                subtitle = state.folderPath?.let(::breadcrumb) ?: "OneDrive",
+            ) {
+                Text("Wijzigen", style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.Default.ChevronRight, null)
+            }
+            Spacer(Modifier.height(SpaceL))
+            Text(
+                "Fotoshow", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 20.dp, bottom = SpaceS),
+            )
+            ChoiceRow("Tijd per foto", Icons.Default.Schedule, "${playback.slideSeconds} sec.") { direction ->
+                onSeconds(playback.slideSeconds + direction)
+            }
+            ChoiceRow("Volgorde", Icons.Default.Shuffle, if (playback.shuffle) "Willekeurig" else "Chronologisch") {
+                onShuffle(!playback.shuffle)
+            }
+            SettingRow("Bijschrift tonen", Icons.Default.Subtitles, { onCaption(!playback.captionEnabled) }) {
+                Switch(
+                    checked = playback.captionEnabled,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = MaterialTheme.colorScheme.primary,
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedBorderColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                 )
-                Spacer(Modifier.height(SpaceM))
-                SwitchRow(
-                    title = "Volgorde",
-                    subtitle = if (state.shuffle) "Willekeurig" else "Chronologisch",
-                    checked = state.shuffle,
-                    onToggle = { onShuffle(!state.shuffle) },
-                )
-                Spacer(Modifier.height(SpaceM))
-                SwitchRow(
-                    title = "Bijschrift",
-                    subtitle = if (state.captionEnabled) "Datum en gebeurtenis tonen" else "Verborgen",
-                    checked = state.captionEnabled,
-                    onToggle = { onCaption(!state.captionEnabled) },
-                )
-                // Only shown when the device exposes a screensaver setting (not every emulator/TV does).
-                if (screensaverConfigurable) {
-                    Spacer(Modifier.height(SpaceM))
-                    WideRow(
-                        title = "Screensaver instellen",
-                        icon = Icons.Default.Tv,
-                        subtitle = "Open de TV-instellingen en kies Throwback bij Screensaver",
-                        onClick = onOpenScreensaverSettings,
-                    )
+            }
+            Box(
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp).height(1.dp).fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+            if (screensaverConfigurable) {
+                SettingRow("Screensaver instellen", Icons.Default.Tv, onOpenScreensaverSettings) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(20.dp))
                 }
-                Spacer(Modifier.height(SpaceM))
-                WideRow(
-                    title = "Loskoppelen",
-                    icon = Icons.Default.LinkOff,
-                    subtitle = "OneDrive-koppeling wissen en opnieuw beginnen",
-                    onClick = onDisconnect,
-                )
-                Spacer(Modifier.height(SpaceXl))
-                ActionButton("Terug", Icons.AutoMirrored.Filled.ArrowBack, onClose)
-                Spacer(Modifier.height(SpaceL))
+            }
+            SettingRow("OneDrive loskoppelen", Icons.Default.LinkOff, { confirmDisconnect = true }) {
+                Icon(Icons.Default.ChevronRight, null)
             }
         }
     }
+    if (confirmDisconnect) {
+        DisconnectDialog(onCancel = { confirmDisconnect = false }, onDisconnect = onDisconnect)
+    }
 }
 
 @Composable
-private fun IndexStatus(state: UiState.Settings) {
-    val index = indexStatusText(state)
-    val geocode = geocodeStatusText(state)
+private fun IndexStatus(state: SourceStatus) {
+    val text = indexStatusText(state)
+    val color = MaterialTheme.colorScheme
     Column {
-        listOfNotNull(index, geocode, state.syncError).forEach { line ->
-            Text(
-                line,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Wordmark()
+        Spacer(Modifier.height(32.dp))
+        Text("Instellingen", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(32.dp))
+        val icon = when {
+            state.failure != null -> Icons.Default.ErrorOutline
+            state.syncing -> Icons.Default.Sync
+            state.lastCheckedAt == null -> Icons.Default.Info
+            else -> Icons.Default.CheckCircleOutline
+        }
+        InfoLine(icon, text.status, if (state.failure != null) color.error else color.primary)
+        text.count?.let { InfoLine(Icons.Default.PhotoLibrary, it, color.primary) }
+        text.places?.let { InfoLine(Icons.Default.LocationOn, it, color.primary) }
+    }
+}
+
+@Composable
+private fun InfoLine(icon: ImageVector, line: StatusLine, tint: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.padding(top = 3.dp).size(22.dp), tint = tint)
+        Column {
+            Text(line.title, style = MaterialTheme.typography.titleMedium)
+            if (line.detail != null) {
+                Text(
+                    line.detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
 
 @Composable
-private fun SecondsRow(
-    seconds: Int,
-    onChange: (Int) -> Unit,
-    modifier: Modifier,
+private fun ChoiceRow(title: String, icon: ImageVector, value: String, onChange: (Int) -> Unit) {
+    val adjust = Modifier.onPreviewKeyEvent { event ->
+        val direction = when (event.key) {
+            Key.DirectionLeft -> -1
+            Key.DirectionRight -> 1
+            else -> return@onPreviewKeyEvent false
+        }
+        if (event.type == KeyEventType.KeyDown) onChange(direction)
+        true
+    }
+    SettingRow(title, icon, { onChange(1) }, adjust) {
+        Icon(Icons.Default.ChevronLeft, null)
+        Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = SpaceS))
+        Icon(Icons.Default.ChevronRight, null)
+    }
+}
+
+@Composable
+private fun SettingRow(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailing: @Composable () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.025f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (subtitle != null) colors.surfaceVariant else Color.Transparent,
+            contentColor = colors.onSurface,
+            focusedContainerColor = colors.primary,
+            focusedContentColor = colors.onPrimary,
+        ),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("Seconden per foto", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Hoe lang elke foto in beeld blijft",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Button(
-            onClick = { onChange(seconds - 1) },
-            modifier = modifier,
-            colors = actionColors(),
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (subtitle != null) 84.dp else 58.dp)
+                .padding(horizontal = 20.dp, vertical = SpaceS),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Remove, contentDescription = "Korter", modifier = Modifier.size(24.dp))
+            Icon(icon, null, Modifier.size(if (subtitle != null) 28.dp else 24.dp))
+            Spacer(Modifier.width(SpaceM))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = LocalContentColor.current.copy(alpha = .87f),
+                        maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis,
+                    )
+                }
+            }
+            trailing()
         }
-        Text(
-            "$seconds s",
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(96.dp),
-        )
-        Button(onClick = { onChange(seconds + 1) }, colors = actionColors()) {
-            Icon(Icons.Default.Add, contentDescription = "Langer", modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun DisconnectDialog(onCancel: () -> Unit, onDisconnect: () -> Unit) {
+    Dialog(onDismissRequest = onCancel) {
+        val focus = rememberInitialFocus()
+        Column(
+            Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp)).padding(SpaceL),
+            verticalArrangement = Arrangement.spacedBy(SpaceM),
+        ) {
+            Text("OneDrive loskoppelen?", style = MaterialTheme.typography.titleLarge)
+            Text("De fotoshow stopt. Je foto’s blijven in OneDrive staan.", style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(SpaceL)) {
+                ActionButton("Annuleren", Icons.Default.Close, onCancel, Modifier.focusRequester(focus))
+                ActionButton("Loskoppelen", Icons.Default.LinkOff, onDisconnect)
+            }
         }
     }
 }

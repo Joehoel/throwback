@@ -45,8 +45,10 @@ class GraphCrawlerTest {
         val crawler = crawler(tree)
 
         val rows = ArrayList<PhotoRow>()
-        crawler.crawl(root) { rows.addAll(it) }
+        val folders = mutableListOf<String>()
+        crawler.crawl(root, onFolder = { folders += it }) { rows.addAll(it) }
 
+        assertEquals(listOf("", "2019", "2019/Bruiloft"), folders)
         assertEquals(1, rows.size)
         assertEquals("p1", rows[0].id)
         assertEquals("Bruiloft", rows[0].event)

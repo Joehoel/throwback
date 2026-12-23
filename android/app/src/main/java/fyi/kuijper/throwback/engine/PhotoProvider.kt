@@ -12,7 +12,7 @@ interface PhotoProvider {
     val sources: StateFlow<List<PhotoSource>>
     val browser: FolderBrowser
     suspend fun connect(ui: ConnectionUi): PhotoSource?
-    fun select(folderId: String?): PhotoSource?
+    fun select(folderId: String?, path: String? = null): PhotoSource?
     suspend fun disconnect()
 }
 
@@ -20,9 +20,11 @@ enum class Account { Connected, Expired, Disconnected }
 data class SignInCode(val userCode: String, val verificationUri: String)
 data class Folder(val id: String, val name: String, val childCount: Int)
 
+data class FolderSelection(val id: String, val path: String)
+
 interface ConnectionUi {
     fun showCode(code: SignInCode)
-    suspend fun chooseFolder(): String?
+    suspend fun chooseFolder(): FolderSelection?
 }
 
 interface FolderBrowser {
@@ -35,7 +37,10 @@ data class SourceStatus(
     val syncing: Boolean = false,
     val indexed: Int = 0,
     val processed: Int = 0,
-    val total: Int = 0,
+    /** Wall-clock milliseconds of the last successful check of this selection. */
+    val lastCheckedAt: Long? = null,
+    /** Relative path during a full scan. Empty at the root, null outside the crawl. */
+    val scanningFolder: String? = null,
     val located: Int = 0,
     val geocoded: Int = 0,
     val failure: Exception? = null,
@@ -54,6 +59,8 @@ data class SourceId(val provider: String, val account: String, val library: Stri
 interface PhotoSource {
     val id: SourceId
     val selectionId: String
+    val folderPath: String? get() = null
+    suspend fun refreshFolderPath() {}
     val scopeId: String
     val photos: Photos get() = Photos.from(this)
     val status: StateFlow<SourceStatus>

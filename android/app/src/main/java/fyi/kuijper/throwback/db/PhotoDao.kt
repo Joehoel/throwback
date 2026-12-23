@@ -125,6 +125,9 @@ interface PhotoDao {
     suspend fun deltaLinkFor(rootId: String): String? = getMeta("delta_link:$rootId")
     suspend fun setDeltaLink(rootId: String, value: String?) = setMeta("delta_link:$rootId", value)
 
+    suspend fun lastCheckedAt(rootId: String): Long? = getMeta("last_checked:$rootId")?.toLongOrNull()
+    suspend fun recordCheck(rootId: String, time: Long) = setMeta("last_checked:$rootId", time.toString())
+
     @Query("DELETE FROM photo WHERE substr(rootId, 1, length(:prefix)) = :prefix")
     suspend fun removePhotos(prefix: String)
 
@@ -135,6 +138,7 @@ interface PhotoDao {
     suspend fun forget(prefix: String) {
         removePhotos(prefix)
         removeMeta("delta_link:$prefix")
+        removeMeta("last_checked:$prefix")
     }
 
     @Transaction
