@@ -12,7 +12,7 @@ import org.junit.Test
 class GraphHttpTest {
     private val requests = mutableListOf<Request>()
 
-    private fun graph(vararg codes: Int, body: String = "{}"): GraphHttp {
+    private fun graph(vararg codes: Int, body: String = "{}", location: String? = null): GraphHttp {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val status = codes[requests.size]
@@ -23,6 +23,7 @@ class GraphHttpTest {
                 .code(status)
                 .header("Retry-After", "0")
                 .header("Content-Range", "bytes 0-7/8")
+                .apply { if (location != null && status == 302) header("Location", location) }
                 .message("test")
                 .body(body.toResponseBody())
                 .build()
@@ -59,9 +60,32 @@ class GraphHttpTest {
 
     @Test fun `range limit also applies to a server returning a full response`() = runBlocking {
         val http = graph(200, 206, body = "abcdefgh")
-        assertArrayEquals("abc".toByteArray(), http.getBytes("/content", 3))
+        val url = "https://cdn.invalid/file"
+        assertArrayEquals("abc".toByteArray(), http.getBytes(url, 3))
         assertEquals("bytes=0-2", requests.single().header("Range"))
-        assertArrayEquals("abcdefgh".toByteArray(), http.getBytes("/content", 10))
+        assertArrayEquals("abcdefgh".toByteArray(), http.getBytes(url, 10))
+    }
+
+    @Test fun graphContentRedirectSeparatesCredentialsFromTheRangeRequest() = runBlocking {
+        val http = graph(302, 206, 302, 401, body = "abcdefgh", location = "https://cdn.invalid/file")
+        val path = "/me/drive/items/p/content"
+        assertArrayEquals("abc".toByteArray(), http.getBytes(path, 3))
+        assertEquals("Bearer test-token", requests[0].header("Authorization"))
+        assertNull(requests[0].header("Range"))
+        assertEquals("cdn.invalid", requests[1].url.host)
+        assertNull(requests[1].header("Authorization"))
+        assertEquals("bytes=0-2", requests[1].header("Range"))
+        assertNull(http.getBytes(path, 3))
+    }
+
+    @Test fun contentLookupRejectsMissingAndUnsafeRedirectsBeforeFetchingBytes() = runBlocking {
+        for (location in listOf(null, "/me/drive", "http://cdn.invalid/file", "https://user@cdn.invalid/file")) {
+            requests.clear()
+            val http = graph(302, location = location)
+            val failure = runCatching { http.getBytes("/content", 3) }.exceptionOrNull()
+            assertEquals(502, (failure as GraphFailure).code)
+            assertEquals(1, requests.size)
+        }
     }
 
     @Test fun `foreign continuation URL is rejected before attaching the bearer`() = runBlocking {

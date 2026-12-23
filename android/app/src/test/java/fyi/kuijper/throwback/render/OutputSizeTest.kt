@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OutputSizeTest {
-    @Test fun activeModeIsBoundedAndMissingModeUsesLayout() {
+    @Test fun photoLayerNeverExceedsTheViewOrTheMemoryLimit() {
         assertEquals(1920 to 1080, bufferSize(1920, 1080, false))
         assertEquals(1280 to 720, bufferSize(1280, 720, true))
         assertEquals(3840 to 2160, bufferSize(3840, 2160, false))

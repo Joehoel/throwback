@@ -19,8 +19,9 @@ internal class GraphMedia(private val http: GraphHttp, root: LibraryRoot) {
         val bytes = readMetadataHeader { size ->
             val item = access.authorized(photo.id, "$ITEM_FIELDS,@microsoft.graph.downloadUrl") ?: throw OutsideLibrary()
             if (photo.version != null && GraphSchema.version(item) != photo.version) throw OutsideLibrary()
+            // Some personal drives omit the annotation even when explicitly selected.
             val url = item.optStringOrNull("@microsoft.graph.downloadUrl")
-                ?.takeIf { it.startsWith("https://") } ?: return@readMetadataHeader null
+                ?.takeIf { it.startsWith("https://") } ?: "/me/drive/items/${photo.id}/content"
             http.getBytes(url, size) { verify(photo) }
         } ?: return@withContext null
         val parsed = ExifCaption.read(bytes) ?: return@withContext null

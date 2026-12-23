@@ -38,8 +38,9 @@ meldde 1080p. [KPN rolt Android-versies gefaseerd uit](https://community.kpn.com
 De app blijft vanaf Android 8 werken met een [hardwarecanvas vanaf API 26](https://developer.android.com/reference/android/view/SurfaceHolder#lockHardwareCanvas())
 en vooraf berekende vervaging, ook op Android 11.
 
-- Volg bij het openen de actieve Android-modus tot 3840 × 2160. Gebruik bij een
-  onbekende modus de afmetingen van de weergave. Laat de HDMI-instelling ongemoeid.
+- Laat de fotobuffer de afmetingen van het appvenster volgen tot 3840 × 2160.
+  Een groter HDMI-signaal is geen reden om de buffer te vergroten. Gebruik de
+  actieve schermmodus voor de verversingsfrequentie. Laat de HDMI-instelling ongemoeid.
 - Een 32-bits beeldbuffer kost 31,6 MiB bij UHD en 7,9 MiB bij Full HD. Beperk de
   fotolaag op [toestellen met weinig geheugen](https://developer.android.com/training/tv/playback/memory)
   tot Full HD. Verlaag een grotere buffer ook wanneer tekenen niet lukt of als
@@ -76,6 +77,19 @@ Daarom zijn de verschillen indicatief.
 
 Op een aparte Android TV-emulator (API 36, 3840 × 2160, 60 Hz) slaagden alle
 21 Android-tests. Aan het einde van de bewegingsproef waren de actieve
-schermmodus, de app en de fotobuffer alle drie 3840 × 2160. De combinatie van
-een 1080p-interface met een 4K-uitgang, de vloeiendheid en de grens voor
-terugschakelen moeten nog op een fysieke KPN-box worden beoordeeld.
+schermmodus, de app en de fotobuffer alle drie 3840 × 2160.
+
+## Terug uit Instellingen op de KPN TV+ Box
+
+De geteste DIW7022 met Android 14 gaf 3840 × 2160 bij 50 Hz door via HDMI.
+Android bood de app 1920 × 1080 aan. Bij terugkeer uit Instellingen vroeg de
+app opnieuw een 4K-buffer aan. Een effen blauw testbeeld vulde op de tv maar
+een kwart van het scherm, terwijl `PixelCopy` in alle vier de hoeken van de
+buffer blauw mat. Na terugschakelen naar Full HD vulde de foto het scherm.
+
+Met de buffer op de maat van het appvenster vulde hetzelfde testbeeld bij
+beide herhalingen direct het hele scherm. Bij de gewone Fotoshow bevestigde
+SurfaceFlinger dat de 1920 × 1080-buffer het volledige uitvoervlak van
+3840 × 2160 besloeg. De 4K-emulator met een even groot appvenster behield
+zijn 4K-buffer. De vloeiendheid en de grens voor terugschakelen in een echt
+4K-venster blijven afzonderlijke meetpunten.
