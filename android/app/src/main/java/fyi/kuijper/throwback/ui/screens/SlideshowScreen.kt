@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -82,7 +81,6 @@ fun SlideshowScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
             .focusRequester(showFocus)
             .focusable()
             // Down opens the control bar; Down again closes it (Back does too). While the bar is open
@@ -104,7 +102,7 @@ fun SlideshowScreen(
         // The bottom controls occupy the same space as the photo caption.
         ShowCanvas(
             state = if (controlsVisible) state.copy(captionEnabled = false) else state,
-            paused = state.paused && !controlsVisible,
+            showPauseBadge = !controlsVisible,
         )
 
         AnimatedVisibility(
@@ -114,7 +112,7 @@ fun SlideshowScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             ControlBar(
-                paused = state.paused,
+                paused = state.clock.paused,
                 onTogglePause = { onTogglePause(); controlsVisible = false },
                 onChangeFolder = onChangeFolder,
                 onOpenSettings = onOpenSettings,

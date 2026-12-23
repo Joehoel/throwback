@@ -6,8 +6,9 @@ import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.db.withMetadata
 import fyi.kuijper.throwback.player.PhotoKey
 import fyi.kuijper.throwback.player.PhotoOrder
+import fyi.kuijper.throwback.player.SlideClock
 import fyi.kuijper.throwback.player.key
-import fyi.kuijper.throwback.ui.SlideImage
+import fyi.kuijper.throwback.render.SlideImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,11 +18,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 interface Playback {
@@ -37,17 +40,19 @@ enum class Order { Shuffle, Chronological }
 class SlideshowEngine(
     private val db: PhotoDao,
     private val scope: CoroutineScope,
+    private val nanoTime: () -> Long = System::nanoTime,
     private val settings: () -> SettingsSnapshot,
 ) : Playback {
     data class Frame(val photo: PhotoRow, val image: SlideImage)
     data class State(
         val frame: Frame? = null,
-        val paused: Boolean = false,
-        val userInitiated: Boolean = false,
+        val clock: SlideClock = SlideClock.Idle,
         val failure: Exception? = null,
         val hasPhotos: Boolean = frame != null,
         val pendingDates: Boolean = false,
-    )
+    ) {
+        val paused get() = clock.paused
+    }
 
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
@@ -207,7 +212,7 @@ class SlideshowEngine(
     fun togglePause() = setPaused(!state.value.paused)
 
     override fun setPaused(paused: Boolean) {
-        _state.value = state.value.copy(paused = paused)
+        _state.value = state.value.copy(clock = state.value.clock.withPause(paused, nanoTime()))
     }
 
     fun setShuffle(shuffle: Boolean) {
@@ -234,9 +239,10 @@ class SlideshowEngine(
                     currentCoroutineContext().ensureActive()
                     val frame = Frame(photo, visible)
                     _state.value = state.value.copy(
-                        frame = frame, userInitiated = manual, failure = null, hasPhotos = true,
+                        frame = frame, failure = null, hasPhotos = true,
+                        clock = state.value.clock.start(nanoTime(), slideMillis(), manual),
                     )
-                    if (!photo.metadataRead) launch { enrich(selection, member, photo, frame) } else null
+                    if (!photo.metadataRead) launch { enrich(selection, member, frame) } else null
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: PhotoUnavailable) {
@@ -251,13 +257,27 @@ class SlideshowEngine(
                     _state.value = state.value.copy(frame = previous, failure = e)
                     null
                 }
-                do {
-                    delay(intervalMillis ?: (settings().slideSeconds * 1000L))
-                } while (state.value.paused && isActive)
+                // A failed load leaves the previous image and its motion intact until the retry.
+                val clock = state.value.clock
+                val deadline = if (state.value.failure == null) clock.durationMillis
+                    else clock.elapsedMillis(nanoTime()) + slideMillis()
+                awaitDeadline(deadline)
                 metadata?.cancel()
                 order.playlist.next()
                 manual = false
             }
+        }
+    }
+
+    private fun slideMillis() = intervalMillis ?: settings().slideSeconds * 1000L
+
+    private suspend fun awaitDeadline(deadlineMillis: Long) {
+        while (true) {
+            val clock = state.first { !it.paused }.clock
+            val remaining = deadlineMillis - clock.elapsedMillis(nanoTime())
+            if (remaining <= 0) return
+            // A pause changes the deadline. Metadata and index updates leave the clock alone.
+            withTimeoutOrNull(remaining) { state.first { it.clock !== clock } }
         }
     }
 
@@ -270,7 +290,7 @@ class SlideshowEngine(
                 for ((id, member) in selection.pending.toMap()) {
                     if (selection.pending[id] != member) continue
                     try {
-                        enrich(selection, member, row(member), null)
+                        enrich(selection, member, frame = null)
                     } catch (_: PhotoUnavailable) {
                         discard(member)
                     }
@@ -283,7 +303,8 @@ class SlideshowEngine(
         }
     }
 
-    private suspend fun enrich(selection: Selection, member: Selection.Member, photo: PhotoRow, frame: Frame?) {
+    private suspend fun enrich(selection: Selection, member: Selection.Member, frame: Frame?) {
+        val photo = frame?.photo ?: row(member)
         try {
             val metadata = member.source.metadata(photo) ?: return
             currentCoroutineContext().ensureActive()

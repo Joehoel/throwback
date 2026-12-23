@@ -8,15 +8,13 @@ import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.size.Precision
 import coil3.toBitmap
-import fyi.kuijper.throwback.ui.SlideImage
-import fyi.kuijper.throwback.ui.blurredBackground
-import fyi.kuijper.throwback.ui.randomKenBurns
+import fyi.kuijper.throwback.render.SlideImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import kotlin.random.Random
 
 internal suspend fun loadSlide(
     context: Context,
@@ -29,7 +27,7 @@ internal suspend fun loadSlide(
         if (decoder != null) return decoder(url) ?: throw IOException()
         // The session-owned SlideWindow is the only cache for decoded photos.
         val request = ImageRequest.Builder(context).data(url).allowHardware(false)
-            .size(longestEdge, longestEdge)
+            .size(longestEdge, longestEdge).precision(Precision.INEXACT)
             .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
         return when (val result = SingletonImageLoader.get(context).execute(request)) {
             is SuccessResult -> result.image.toBitmap()
@@ -45,7 +43,5 @@ internal suspend fun loadSlide(
         // The CDN link may have expired. Verify membership again before trying a new one once.
         decode(freshLink())
     }
-    val landscape = sharp.width >= sharp.height
-    val blurred = if (landscape) null else blurredBackground(sharp)
-    SlideImage(sharp, blurred, randomKenBurns(Random(id.hashCode()), allowHorizontalPan = landscape))
+    SlideImage(sharp, id)
 }

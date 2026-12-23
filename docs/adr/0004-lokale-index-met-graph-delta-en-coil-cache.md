@@ -133,8 +133,8 @@ bruikbaar en probeert de TV het later opnieuw. Bij gelijktijdige wijzigingen kan
 een volgende scan nodig zijn. De TV vraagt nooit stilzwijgend een feed voor de hele drive aan.
 
 Controleer de actuele ouderketen bij indexeren, vooruitladen en tonen. Toon alleen een
-geslaagd gedecodeerde foto met het bijbehorende onderschrift. Beide renderers delen
-een begrensde geheugencache. Er is geen permanente beeldcache of externe foutregistratie.
+geslaagd gedecodeerde foto met het bijbehorende onderschrift. De app en de screensaver delen
+een begrensde geheugencache en [één fotolaag](0032-fotoshow-op-de-schermklok.md). Er is geen permanente beeldcache of externe foutregistratie.
 
 ## Vervolgontwerp
 
