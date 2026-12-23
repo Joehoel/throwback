@@ -110,24 +110,25 @@ use Throwback as a **screensaver**. Open **Instellingen → Screensaver instelle
 
 The app targets API 37 and supports Android 8.0 (API 26) and later.
 Use **JDK 21** and **Android SDK Platform 37.2**. A JDK 17 launcher also
-works if Gradle can find or provision the JDK 21 daemon. Install Python 3.9+
-for the repository checks. From the repository root, run the same checks as
-[CI](.github/workflows/ci.yml).
+works if Gradle can find or provision the JDK 21 daemon. The release tests
+use Git and Bash in a temporary repository. From the repository root, run
+the same Gradle task as [CI](.github/workflows/ci.yml).
 
 ```sh
-./scripts/check.sh
+cd android
+./gradlew verify
 ```
 
-This checks documentation, backup rules and release
-selection. It runs unit tests and Android lint and builds both debug APKs.
+This checks documentation, backup rules, release permissions and tag selection.
+It runs unit tests and Android lint and builds both debug APKs.
 It does not sign a release, contact OneDrive or install anything on your TV.
 
-The app APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
+From `android`, the app APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 For remote-control and Room tests, follow the [isolated TV test guide](docs/tv-testing.md).
 For signed APKs, follow the [release guide](docs/release.md).
 
 The checks also build the desktop bundle with its own Java 21 runtime.
-Unpack the ZIP from `android/tv/build/distributions/`. To build just the
+Unpack the ZIP from `tv/build/distributions/`. To build just the
 desktop tool, run `./gradlew :tv:bundleCli` from `android`.
 
 ## Further reading

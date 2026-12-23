@@ -44,11 +44,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Rerun CI and build unsigned on the verified revision
+        working-directory: android
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          ./scripts/check.sh
-          cd android
+          ./gradlew verify
           ./gradlew assembleRelease -PunsignedRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

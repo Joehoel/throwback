@@ -22,6 +22,7 @@ testRunner = "1.7.0"
 kadb = "2.1.4"
 
 [libraries]
+snakeyaml-engine = { module = "it.krzeminski:snakeyaml-engine-kmp", version = "5.0.0" }
 kadb-client = { module = "com.flyfishxu:kadb", version.ref = "kadb" }
 kadb-mdns = { module = "com.flyfishxu:kadb-mdns", version.ref = "kadb" }
 conscrypt = { module = "org.conscrypt:conscrypt-openjdk-uber", version = "2.10.0" }

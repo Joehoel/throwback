@@ -36,8 +36,9 @@ jobs:
           # dists, evicted build-cache entries) so the Gradle home cache stays bounded over time.
           cache-cleanup: on-success
 
-      - name: Check documentation, release guards, utilities and Android
-        run: ./scripts/check.sh
+      - name: Verify the repository, Android app and desktop bundle
+        working-directory: android
+        run: ./gradlew verify
 
       - name: Smoke test the standalone CLI
         run: |
@@ -50,6 +51,7 @@ jobs:
         with:
           name: reports
           path: |
+            android/build/reports/tests/
             android/app/build/reports/tests/
             android/remote/build/reports/tests/
             android/tv/build/reports/tests/

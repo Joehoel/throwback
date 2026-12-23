@@ -64,6 +64,9 @@
 #
 ##############################################################################
 
+# Signing belongs to the isolated release job. Keep credentials out of the JVM.
+unset SIGNING_KEYSTORE_BASE64 SIGNING_KEYSTORE_FILE SIGNING_KEYSTORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD BU_CLIENT_ID
+
 # Attempt to set APP_HOME
 
 # Resolve links: $0 may be a link

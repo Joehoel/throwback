@@ -3,6 +3,11 @@
 The [release workflow](../.github/workflows/release.yml) is manual. Pushing a tag alone
 does not publish an APK once this workflow is on the default branch.
 
+Run `./gradlew checkReleasePolicy` from `android` to test the workflow permissions and
+exercise the tag checks in a temporary Git repository. This also runs as part of
+`./gradlew verify`. Keep signing credentials in the release environment. Both Gradle
+launchers clear them before starting Java. Preserve that step when regenerating the wrappers.
+
 ## GitHub protections
 
 - Keep the strict `build` check on `main` bound to the GitHub Actions app.
@@ -28,7 +33,8 @@ removed, other workflows with access to repository secrets can still reference t
    fit two decimal digits. Push just that tag.
 3. In [Actions → Release](https://github.com/Joehoel/throwback/actions/workflows/release.yml),
    select **Run workflow** on `main`. Enter the tag and the full 40-character commit SHA.
-4. The first job checks the tag and revision against `main`, reruns [the checks](../scripts/check.sh)
+4. The first job checks the tag and revision against `main`, reruns
+   [`./gradlew verify`](../README.md#build-from-source)
    and builds an unsigned APK. Desktop jobs then package the CLI for Linux, macOS and
    Windows from the same commit, without access to the release environment. Review
    the verification run before approving the environment deployment.
