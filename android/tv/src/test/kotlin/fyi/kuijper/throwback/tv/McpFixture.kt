@@ -42,6 +42,8 @@ internal class SimulatedTv(
 
     override fun identity() = name
     override fun version() = version.also { versionReads++ }
+    var apk = version?.let { ApkInfo(RELEASE_SIGNER, 10200, "unused") }
+    override fun installedApk() = apk
     override fun open() {
         opens++
         if (screen == null) screen = Screen.SETUP

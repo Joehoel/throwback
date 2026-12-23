@@ -42,18 +42,20 @@ in and selecting a folder once. Throwback rebuilds the index and protects
 the new token with Android Keystore. Neither is included in Android backups.
 
 <details>
-<summary>Install from your computer using ADB</summary>
+<summary>Install or update from your computer</summary>
 
-Connect your TV to your computer using ADB. With `uv` and the GitHub CLI (`gh`)
-installed, run this command from the repository root.
+[Connect your TV](android/tv/src/bundle/README.md#connect-a-tv) once with the
+Throwback CLI. Replace `lounge` with the name you saved. Preview the latest
+release, then confirm installation on your computer.
 
 ```sh
-uv run scripts/install_to_tv.py --install --no-scan
+throwback install --device lounge --check-only
+throwback install --device lounge
 ```
 
-The [install script](scripts/install_to_tv.py) downloads the latest APK and
-installs it on the connected device. If several devices are connected, you
-can choose which ones to use.
+The CLI checks the package, signing certificate and version code before
+installing. If a debug build is already installed, you need an update signed
+with its original key. Keep the existing app on the TV to preserve its data.
 
 </details>
 

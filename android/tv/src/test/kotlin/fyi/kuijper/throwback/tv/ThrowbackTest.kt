@@ -1,6 +1,7 @@
 package fyi.kuijper.throwback.tv
 
 import fyi.kuijper.throwback.remote.*
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -15,6 +16,8 @@ class ThrowbackTest {
     private val devices by lazy { Devices(folder.root.toPath()) }
     private var identity = "a"
     private var version: String? = "1.0.0"
+    private val latest = ApkInfo(RELEASE_SIGNER, 10200, "latest")
+    private var current = ApkInfo(RELEASE_SIGNER, 10000, "older")
     private var installed = 0
     private var opened = 0
     private var download: Path? = null
@@ -24,9 +27,11 @@ class ThrowbackTest {
     private val fake = object : Link {
         override fun identity() = identity
         override fun version() = version
+        override fun installedApk() = current.takeIf { version != null }
         override fun install(apk: Path) {
             assertEquals("apk", Files.readString(apk))
             installed++
+            current = latest
             version = "1.2.0"
         }
         override fun open() { opened++ }
@@ -38,11 +43,12 @@ class ThrowbackTest {
         override fun close() = Unit
     }
     private val releases = object : Releases {
-        override fun latest() = Release("v1.2.0", 3, "unused")
-        override fun download(release: Release, destination: Path) {
+        override fun latest() = Release("v1.2.0", 3, latest.digest)
+        override fun download(release: Release, destination: Path): ApkInfo {
             download = destination
             Files.writeString(destination, "apk")
             onDownload()
+            return latest
         }
     }
     private val saved = ThrowbackTv(tv, releases) { fake }
@@ -89,6 +95,57 @@ class ThrowbackTest {
         assertFalse(Files.exists(requireNotNull(download)))
         error("device_changed") { saved.open() }
         assertEquals(0, opened)
+    }
+
+    @Test fun sameVersionNameStillRequiresTheRightSignerAndVersionCode() {
+        version = "1.2.0"
+        current = latest.copy(signer = "debug", digest = "local")
+        error("signer_mismatch") { saved.install { _, _ -> error("wrong key") } }
+        error("signer_mismatch") { saved.checkInstallation() }
+        current = latest.copy(versionCode = 10201, digest = "newer")
+        error("downgrade") { saved.install { _, _ -> true } }
+        error("downgrade") { saved.checkInstallation() }
+        assertEquals(0, installed)
+        current = latest.copy(digest = "another build")
+        assertEquals(InstallAction.UPDATE, saved.checkInstallation().action)
+        assertTrue(saved.install { _, _ -> true }.changed)
+        assertEquals(1, installed)
+    }
+
+    @Test fun rechecksTheInstalledAppAfterApprovalAndDownload() {
+        onDownload = { current = current.copy(signer = "other") }
+        error("signer_mismatch") { saved.install { _, _ -> true } }
+        onDownload = { current = latest.copy(versionCode = 20000, digest = "newer") }
+        current = latest.copy(digest = "different")
+        error("downgrade") { saved.install { _, _ -> true } }
+        current = latest.copy(digest = "different")
+        onDownload = { version = null }
+        error("not_installed") { saved.install(updateOnly = true) { _, _ -> true } }
+        assertEquals(0, installed)
+    }
+
+    @Test fun checkOnlyDistinguishesFreshCurrentAndUpgradeableWithoutWriting() {
+        devices.save(tv)
+        fun check(command: String) = cli(sdk, listOf(command, "--device", "lounge", "--check-only", "--json"))
+        val result = check("update")
+        assertEquals(Json.parseToJsonElement(
+            """{"device":"lounge","compatible":true,"action":"update","installedVersionCode":10000,"candidateVersionCode":10200}""",
+        ), result)
+        assertTrue(describe(result).contains("10000 → 10200"))
+        current = latest
+        assertEquals(JsonPrimitive("current"), check("install")["action"])
+        version = null
+        val fresh = check("install")
+        assertEquals(JsonPrimitive("new"), fresh["action"])
+        assertEquals(JsonNull, fresh["installedVersionCode"])
+        error("not_installed") { check("update") }
+        error("invalid_input") { check("open") }
+        error("invalid_input") { cli(sdk, listOf("install", "--check-only", "--check-only")) }
+        error("invalid_apk") { cli(sdk, listOf("install", "--apk", "missing.apk", "--check-only", "--json")) }
+        assertFalse(Files.exists(requireNotNull(download)))
+        assertEquals(0, installed)
+        assertEquals(0, opened)
+        assertTrue(commands.isEmpty())
     }
 
     @Test fun refusesFailedVerificationAndUpdatesToMissingApp() {

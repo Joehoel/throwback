@@ -20,9 +20,12 @@ pairing codes and Android debugging approval on the user's own devices.
   `throwback settings --device NAME --interval 15 --captions off --json`.
   Interval accepts 3–30 seconds. Shuffle and captions take `on` or `off`.
   The reply includes all resulting settings.
-- For an explicit installation or update request, use `install` or `update`.
-  The user confirms on the computer. Report a declined or failed update and
-  preserve the app and its data.
+- For a compatibility question, use `throwback install --device NAME --check-only --json`.
+  Report whether the build is new, current or an update. Leave the TV unchanged.
+  Use `install` or `update` without `--check-only` only on explicit request.
+  The user confirms on the computer. On a signature mismatch, downgrade or
+  failed inspection, stop and explain the error. Never remove the existing
+  app or clear its data.
 
 Keep actions scoped to Throwback. Avoid screenshots, raw ADB commands and reading
 the local identity files.

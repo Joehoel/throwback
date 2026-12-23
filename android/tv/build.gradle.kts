@@ -34,7 +34,27 @@ tasks.register<JavaExec>("evalMcp") {
     systemProperty("loseReply", providers.gradleProperty("loseReply").isPresent)
 }
 
-tasks.test { systemProperty("java.awt.headless", "true") }
+tasks.test {
+    systemProperty("java.awt.headless", "true")
+    exclude("**/ApkIntegrationTest.class")
+}
+
+// Keep ordinary desktop tests independent of the Android build. CI also checks the real APKs offline.
+tasks.register<Test>("testApks") {
+    group = "verification"
+    description = "Verify real debug APKs against simulated TV installations."
+    dependsOn(":app:assembleDebug", ":app:assembleDebugAndroidTest")
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    include("**/ApkIntegrationTest.class")
+    val apks = rootProject.layout.projectDirectory.dir("app/build/outputs/apk")
+    val app = apks.file("debug/app-debug.apk").asFile
+    val other = apks.file("androidTest/debug/app-debug-androidTest.apk").asFile
+    inputs.files(app, other)
+    systemProperty("appApk", app)
+    systemProperty("testApk", other)
+    systemProperty("java.awt.headless", "true")
+}
 
 // Use the same JDK for compiling and shipping the tool. Android and the desktop runtime stay separate.
 val jdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }

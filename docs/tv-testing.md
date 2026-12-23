@@ -33,6 +33,28 @@ record a separate duration until the last batch and its checkpoint are durable. 
 item count, emulator or TV model, cold or warm index and connection type. Synthetic timings
 do not represent a production OneDrive library.
 
+## Check an update without changing the TV
+
+The repository checks run `:tv:testApks` offline against the debug app and
+instrumentation APKs. If you just ran the device suite with `-PtvTest`, rebuild
+the normal debug APK with `./gradlew :app:assembleDebug` from `android`.
+
+Use the [Throwback CLI](../android/tv/src/bundle/README.md#connect-a-tv) to save a
+test device as `test-tv`. From the repository root, compare the local debug
+build and the official release with the installed app.
+
+```sh
+throwback devices --json
+throwback install --device test-tv --apk android/app/build/outputs/apk/debug/app-debug.apk --check-only --json
+throwback install --device test-tv --check-only --json
+```
+
+On a debug installation built with the same key, expect `update` for a new build
+or `current` for identical bytes. The official release should fail with
+`signer_mismatch`. A clean test device reports `new`. The instrumentation test
+APK or a build with the `.fixture` suffix must fail with `invalid_apk`. Leave
+the original installation in place.
+
 ## Optional live tools
 
 The Python utilities are outside the default checks. They use interactive login without
@@ -46,5 +68,3 @@ Use the public client ID in `BU_CLIENT_ID` for reads.
 - [The upload experiment](../scripts/verify_graph_upload_concurrency.py) requires a disposable
   account, `--live-write` and `--test-drive-id` matching that account. It creates, replaces
   and deletes synthetic data. Review the [experiment](research/graph-upload-concurrency.md) first.
-- [The installer](../scripts/install_to_tv.py) requires `--install` for device changes.
-  `--list --no-scan` lists connected devices without scanning the network.

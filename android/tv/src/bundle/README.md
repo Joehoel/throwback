@@ -38,6 +38,7 @@ still run the app independently.
 ## Install and control Throwback
 
 ```sh
+throwback install --device lounge --check-only
 throwback install --device lounge
 throwback open --device lounge
 throwback status --device lounge --json
@@ -61,19 +62,48 @@ Playback commands apply to the active slideshow. The screensaver runs separately
 - The interval is 3–30 seconds. Changing shuffle rebuilds the playlist.
   Other settings remain unchanged. Pausing an already paused show is safe.
   After a timeout, check status before deciding to repeat a command.
-- Install and update use the latest official GitHub release. The tool checks
-  the download digest and the app signing certificate. A person approves the
-  target and version in a terminal or a local desktop dialog. Headless agents
-  cannot approve installations. An incompatible signature or downgrade stops
-  the operation without uninstalling the app.
-- To try a development build before release, run
-  `throwback install --device lounge --apk /path/to/app-debug.apk` in a
-  terminal. This checks the package ID and signature, then asks you to trust
-  the displayed signer. Use only a build you trust. Debug and release builds
-  usually have different signing keys. Use a separate test device for debug
-  builds. Local APKs are unavailable through MCP.
 - `--json` returns one object on stdout, including on failure. Pairing requires
   a terminal. The tool returns 0 on success and a nonzero exit code on failure.
+
+### Check an update
+
+`install` works on a new TV or an existing installation. `update` requires
+Throwback to be installed already. Both use the latest official GitHub release
+and check its download digest and pinned signing certificate. Add `--check-only`
+to check compatibility without installing, launching or changing anything on
+the TV. You can also check a local APK without an interactive terminal.
+
+```sh
+throwback update --device lounge --check-only --json
+throwback install --device test-tv --apk /path/to/app-debug.apk --check-only --json
+```
+
+The CLI reads the Android package list and temporarily copies only the installed
+Throwback APK for verification. It checks both APKs for the Throwback package ID,
+a valid signature and a positive Android version code. The certificates must
+match and the new version code must be at least as high as the installed one.
+The display version can be identical across different builds.
+
+On success, `--json` reports `compatible: true`, the device name, both version
+codes and the action. `new` means the app is absent (`installedVersionCode` is
+null), `current` means the APKs are byte-for-byte identical, and `update` means
+the candidate can replace the existing build. A blocked check exits nonzero
+and returns `error` and `message`.
+
+| Error | What to do |
+| --- | --- |
+| `signer_mismatch` | Keep the installed app. Use the official release for release installations or rebuild with the original debug key. |
+| `downgrade` | Choose a build with an equal or higher version code. |
+| `inspection_failed` | Check debugging authorization and the TV connection. The installed package could not be verified. |
+| `invalid_apk` | Check the package, signature and integrity of the selected file. |
+
+Omit `--check-only` to install. The CLI repeats the checks before writing and
+never uninstalls Throwback or clears its data. A person approves official
+changes in the terminal or a local dialog. A headless agent cannot approve.
+Installing a local build requires an interactive terminal and confirmation of
+the displayed certificate fingerprint. Only approve builds you trust. Use a
+separate debug device if you have a release installation. Local APKs and
+`--check-only` are unavailable through MCP.
 
 ## Connect an agent
 
@@ -151,6 +181,8 @@ fun pauseShow() {
 
 Calls block during network operations. Run them off the UI thread. Catch
 `TvFailure` and inspect its `code` to handle unavailable TVs or inactive shows.
+Use `tv.checkInstallation(updateOnly = true)` for a read-only release check
+against an existing installation. The result includes the action and version codes.
 
 ## Privacy and removal
 

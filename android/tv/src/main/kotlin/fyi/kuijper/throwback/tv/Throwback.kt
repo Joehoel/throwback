@@ -4,9 +4,7 @@ import fyi.kuijper.throwback.remote.Action
 import fyi.kuijper.throwback.remote.Command
 import fyi.kuijper.throwback.remote.SettingsChange
 import fyi.kuijper.throwback.remote.TvStatus
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 
 data class Status(val version: String?, val foreground: TvStatus?)
 data class Installation(val version: String, val changed: Boolean)
@@ -96,56 +94,65 @@ class ThrowbackTv internal constructor(
         }
     }
 
-    /** Approval belongs to the local UI. Recheck identity after the download and never uninstall. */
-    fun install(updateOnly: Boolean = false, approve: (String, String) -> Boolean): Installation {
-        val installed = connected { it.version() }
-        if (updateOnly && installed == null) fail("not_installed", "Install Throwback first.")
-        val release = try {
-            releases.latest()
-        } catch (e: TvFailure) {
-            throw e
-        } catch (_: Exception) {
-            fail("release_unavailable", "Could not read the latest official GitHub release.")
-        }
-        if (installed == release.version) return Installation(installed, changed = false)
-        if (!approve(name, release.version)) fail("approval_required", "Installation needs local approval.")
-        return withTemporaryApk { apk ->
-            try {
+    private fun latestRelease(): Release = try {
+        releases.latest()
+    } catch (e: TvFailure) {
+        throw e
+    } catch (_: Exception) {
+        fail("release_unavailable", "Could not read the latest official GitHub release.")
+    }
+
+    private fun <T> withRelease(release: Release, action: (Path, ApkInfo) -> T): T =
+        withTemporaryApk { apk ->
+            val candidate = try {
                 releases.download(release, apk)
             } catch (e: TvFailure) {
                 throw e
             } catch (_: Exception) {
                 fail("download_failed", "Could not download and verify the official APK.")
             }
-            installVerified(apk, release.version)
+            action(apk, candidate)
+        }
+
+    /** Read-only. A later installation always makes its own check against the live TV. */
+    fun checkInstallation(updateOnly: Boolean = false): InstallationCheck =
+        withRelease(latestRelease()) { _, candidate ->
+            connected { compareApks(it.installedApk(), candidate, updateOnly) }
+        }
+
+    internal fun checkLocal(source: Path): InstallationCheck = withLocalApk(source) { _, candidate ->
+        connected { compareApks(it.installedApk(), candidate, updateOnly = false) }
+    }
+
+    /** A matching version name is insufficient. Only the exact signed release can skip approval and download. */
+    fun install(updateOnly: Boolean = false, approve: (String, String) -> Boolean): Installation {
+        val installed = connected { it.installedApk() }
+        checkTarget(installed, RELEASE_SIGNER, updateOnly)
+        val release = latestRelease()
+        if (installed?.digest == release.digest) return Installation(release.version, changed = false)
+        if (!approve(name, release.version)) fail("approval_required", "Installation needs local approval.")
+        return withRelease(release) { apk, candidate ->
+            installVerified(apk, candidate, release.version, updateOnly = installed != null)
         }
     }
 
-    /** CLI-only. Verify a private copy so a changed source file cannot replace the approved build. */
+    /** CLI-only. A rebuild while the user is confirming cannot replace the approved file. */
     internal fun installLocal(source: Path, approve: (String) -> Boolean): Installation =
-        withTemporaryApk { apk ->
-            if (!Files.isRegularFile(source) || Files.size(source) !in 1..100_000_000L)
-                fail("invalid_apk", "Choose a local Throwback APK up to 100 MB.")
-            Files.copy(source, apk, StandardCopyOption.REPLACE_EXISTING)
-            val signer = verifyThrowback(apk)
-            if (!approve(signer)) fail("approval_required", "Local installation cancelled.")
-            installVerified(apk, null)
+        withLocalApk(source) { apk, candidate ->
+            if (!approve(candidate.signer)) fail("approval_required", "Local installation cancelled.")
+            installVerified(apk, candidate, expectedVersion = null, updateOnly = false)
         }
 
-    private fun installVerified(apk: Path, expectedVersion: String?): Installation = connected { link ->
-        link.install(apk)
+    private fun installVerified(
+        apk: Path, candidate: ApkInfo, expectedVersion: String?, updateOnly: Boolean,
+    ): Installation = connected { link ->
+        // Check the device and its installed package again after the prompt and any download.
+        val check = compareApks(link.installedApk(), candidate, updateOnly)
+        val changed = check.action != InstallAction.CURRENT
+        if (changed) link.install(apk)
         val version = link.version()
         if (version == null || (expectedVersion != null && version != expectedVersion))
             fail("unverified", "Check the installed version on the TV.")
-        Installation(version, changed = true)
-    }
-
-    private fun withTemporaryApk(action: (Path) -> Installation): Installation {
-        val apk = Files.createTempFile("throwback-", ".apk")
-        try {
-            return action(apk)
-        } finally {
-            Files.deleteIfExists(apk)
-        }
+        Installation(version, changed)
     }
 }

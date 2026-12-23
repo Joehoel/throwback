@@ -11,6 +11,9 @@ import fyi.kuijper.throwback.remote.readFrame
 import fyi.kuijper.throwback.remote.writeFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import okio.Buffer
+import okio.ForwardingSink
+import okio.sink
 import okio.source
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -23,9 +26,53 @@ import java.util.concurrent.TimeoutException
 internal interface Link : AutoCloseable {
     fun identity(): String
     fun version(): String?
+    fun installedApk(): ApkInfo?
     fun install(apk: Path)
     fun open()
     fun exchange(command: Command): Reply
+}
+
+// A missing entry only means a fresh installation after a successful, complete listing.
+// The shell marker is also required on legacy ADB connections without an exit-code packet.
+private const val LIST_COMPLETE = "throwback-list-complete"
+private val packageId = Regex("""[a-zA-Z0-9._]+""")
+private val apkPath = Regex("""/(?:[a-zA-Z0-9_~.+=-]+/)*[a-zA-Z0-9_~.+=-]+\.apk""")
+
+private fun installedApkPath(listing: String): String? {
+    val lines = listing.trim().lines()
+    require(lines.last() == LIST_COMPLETE)
+    var system = false
+    var path: String? = null
+    for (line in lines.dropLast(1)) {
+        require(line.startsWith("package:") && '=' in line)
+        // Android paths can contain base64 padding, so only the last '=' separates the ID.
+        val location = line.removePrefix("package:").substringBeforeLast('=')
+        val id = line.substringAfterLast('=')
+        require(id.matches(packageId))
+        if (id != "android" && id != APP_ID) continue
+        require(location.matches(apkPath) && "/../" !in location)
+        if (id == "android") {
+            require(!system)
+            system = true
+        } else {
+            require(path == null)
+            path = location
+        }
+    }
+    require(system)
+    return path
+}
+
+internal fun inspectInstalled(listing: () -> String, pull: (String, Path) -> Unit): ApkInfo? {
+    try {
+        val path = installedApkPath(listing()) ?: return null
+        return withTemporaryApk { apk ->
+            pull(path, apk)
+            verifyThrowback(apk)
+        }
+    } catch (_: Exception) {
+        fail("inspection_failed", "Could not verify the installed Throwback APK. Check the TV connection and package manager. Nothing was installed.")
+    }
 }
 
 internal fun sha256(bytes: ByteArray): String =
@@ -85,6 +132,23 @@ internal class KadbLink(address: Address) : Link {
     override fun version(): String? {
         val dump = shell("dumpsys package $APP_ID")
         return Regex("""(?m)^\s*versionName=(\S+)""").find(dump)?.groupValues?.get(1)
+    }
+
+    override fun installedApk(): ApkInfo? = inspectInstalled({
+        val response = adb.shell("pm list packages -f -u && echo $LIST_COMPLETE")
+        require(response.exitCode == 0 && response.errorOutput.isBlank())
+        response.output
+    }) { path, apk ->
+        // The device path is only sent to the sync service, never to a shell.
+        val sink = object : ForwardingSink(apk.toFile().sink()) {
+            private var remaining = MAX_APK_BYTES.toLong()
+            override fun write(source: Buffer, byteCount: Long) {
+                require(byteCount <= remaining)
+                remaining -= byteCount
+                super.write(source, byteCount)
+            }
+        }
+        sink.use { adb.pull(it, path) }
     }
 
     override fun install(apk: Path) {

@@ -114,6 +114,8 @@ class McpTest {
         val current = call("install_throwback", target)
         assertEquals(JsonPrimitive("1.2.0"), current["version"])
         assertEquals(JsonPrimitive(false), current["changed"])
+        lounge.apk = lounge.apk!!.copy(signer = "debug")
+        rejected("install_throwback", target, "signer_mismatch", "original key")
         rejected("install_throwback", """{"device":"keuken"}""", "approval_required", "local approval")
         assertNull(fixture.kitchen.version)
     }

@@ -15,14 +15,15 @@ private val usage = """
     pair HOST:PORT                          Enter the temporary pairing code from your TV
     connect HOST[:PORT] --name NAME         Authorize and save the connection port (default 5555)
     forget NAME                             Remove a saved TV locally
-    install | update                        Install the latest signed release after confirmation
-    install --apk PATH                      Install a local Throwback build from a terminal
+    install | update [--check-only]         Install the latest signed release after confirmation
+    install --apk PATH [--check-only]       Install a local Throwback build from a terminal
     open | status                           Open Throwback or check its version and slideshow
     pause | resume | next | previous        Control the foreground slideshow
     settings [--interval 3..30] [--shuffle on|off] [--captions on|off]
     mcp                                     Run the local stdio server
 
     Select a saved TV with --device when more than one exists.
+    Add --check-only to install or update to verify compatibility without changing the TV.
     Pairing and connection ports are different. Use the connection port for connect.
 """.trimIndent()
 
@@ -70,6 +71,15 @@ internal fun describe(result: JsonObject): String {
         "forgotten" in result -> "Removed ${result.text("forgotten")} from this computer."
         "paired" in result -> "Paired. " + result.text("next")
         "opened" in result -> "$name · Opened Throwback."
+        "compatible" in result -> {
+            val candidate = result.text("candidateVersionCode")
+            val summary = when (result.text("action")) {
+                "new" -> "Ready for a new installation (version code $candidate)"
+                "current" -> "Already installed (version code $candidate)"
+                else -> "Compatible update (version code ${result.text("installedVersionCode")} → $candidate)"
+            }
+            "$name · $summary. Nothing was changed."
+        }
         "changed" in result -> {
             val action = if (result.getValue("changed").jsonPrimitive.boolean) "Installed" else "Already installed"
             "$name · $action Throwback ${result.text("version")}."
@@ -142,6 +152,7 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
             buildJsonObject { put("forgotten", name) }
         }
         "settings", "status", "open", "install", "update", in playback -> {
+            val checkOnly = command in setOf("install", "update") && rest.remove("--check-only")
             val source = if (command == "install") option("--apk") else null
             val change = if (command == "settings" && rest.isNotEmpty()) {
                 val interval = option("--interval")?.let {
@@ -154,6 +165,18 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
                 SettingsChange(interval, shuffle, captions)
             } else null
             checkEmpty()
+            if (checkOnly) {
+                val tv = sdk.tv(device)
+                val check = if (source == null) tv.checkInstallation(updateOnly = command == "update")
+                    else tv.checkLocal(Path.of(source))
+                return buildJsonObject {
+                    put("device", tv.name)
+                    put("compatible", true)
+                    put("action", check.action.name.lowercase())
+                    put("installedVersionCode", check.installedVersionCode)
+                    put("candidateVersionCode", check.candidateVersionCode)
+                }
+            }
             if (source != null) {
                 val console = System.console()
                 if (json || console == null) fail("terminal_required", "Confirm a local APK in an interactive terminal.")
