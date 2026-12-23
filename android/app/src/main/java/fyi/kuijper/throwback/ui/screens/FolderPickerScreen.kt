@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -31,6 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -41,15 +41,16 @@ import fyi.kuijper.throwback.FolderSuggestion
 import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.ui.components.ActionButton
 import fyi.kuijper.throwback.ui.components.LoadingRow
+import fyi.kuijper.throwback.ui.components.MenuLayout
 import fyi.kuijper.throwback.ui.components.ScreenHeader
 import fyi.kuijper.throwback.ui.components.TvSpinner
 import fyi.kuijper.throwback.ui.components.WideRow
 import fyi.kuijper.throwback.ui.components.requestWhenAttached
-import fyi.kuijper.throwback.ui.theme.ContentMaxWidth
+import fyi.kuijper.throwback.ui.components.Wordmark
+import fyi.kuijper.throwback.ui.components.actionColors
 import fyi.kuijper.throwback.ui.theme.SpaceL
 import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceS
-import fyi.kuijper.throwback.ui.theme.TvScreen
 
 @Composable
 fun FolderPickerScreen(
@@ -79,16 +80,23 @@ fun FolderPickerScreen(
         val target = if (canActOnFolder || state.preparing) chooseFocus else listFirstFocus
         target.requestWhenAttached()
     }
-    // horizontalPadding = 0: the LazyColumn fills the full width and clips there; rows are capped at
-    // ContentMaxWidth and centered so the focus scale doesn't clip against the edge.
-    TvScreen(horizontalPadding = 0.dp) {
+    MenuLayout(heading = {
+        Column {
+            Wordmark()
+            Spacer(Modifier.height(40.dp))
+            ScreenHeader(title = "Kies de fotomap")
+            Spacer(Modifier.height(SpaceM))
+            Text(
+                state.path.joinToString("  ›  ") { it.name },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // Header + buttons on the same content width as the rows so everything lines up.
-            Column(Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth()) {
-                ScreenHeader(
-                    title = "Kies de fotomap",
-                    subtitle = state.path.joinToString("  ›  ") { it.name },
-                )
+            Column(Modifier.fillMaxWidth(.84f)) {
                 when {
                     state.preparing -> {
                         Spacer(Modifier.height(SpaceL))
@@ -113,14 +121,14 @@ fun FolderPickerScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(SpaceL))
+                Spacer(Modifier.height(SpaceS))
             }
             when {
-                state.loading -> Column(Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth()) {
+                state.loading -> Column(Modifier.fillMaxWidth(.84f)) {
                     LoadingRow("Laden…")
                 }
                 state.folders.isEmpty() && state.suggestions.isEmpty() -> Column(
-                    Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth(),
+                    Modifier.fillMaxWidth(.84f),
                 ) {
                     Text(
                         "Geen submappen hier. Kies deze map of ga terug.",
@@ -144,7 +152,7 @@ fun FolderPickerScreen(
 /** The "Kies deze map" button turned into a loading state while the first photos are fetched. */
 @Composable
 private fun PreparingButton(modifier: Modifier = Modifier) {
-    Button(onClick = {}, modifier = modifier) {
+    Button(onClick = {}, modifier = modifier, colors = actionColors(true)) {
         TvSpinner(size = 20.dp, strokeWidth = 2.dp)
         Spacer(Modifier.width(SpaceM))
         Text("Map voorbereiden…", style = MaterialTheme.typography.labelLarge)
@@ -169,10 +177,8 @@ private fun FolderAndSuggestionList(
     firstFocus: FocusRequester,
     upTarget: FocusRequester?,
 ) {
-    // The list fills the full width and clips there; rows are capped and centered so the focus scale
-    // (1.1×) has room inside the clip instead of being cut off at the edge. The vertical
-    // contentPadding gives the top/bottom row the same room.
-    val rowWidth = Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth()
+    // Leave room around the rows for the TV focus scale.
+    val rowWidth = Modifier.fillMaxWidth(.84f)
     // The top row sends "up" explicitly to the Choose button; otherwise the focus search geometrically
     // picks the nearest (right) button instead of the intended left one.
     val firstRowMod = rowWidth.focusRequester(firstFocus).let {

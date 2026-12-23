@@ -32,14 +32,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Switch
+import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceS
@@ -86,17 +87,24 @@ fun ActionButton(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
 ) {
-    val content: @Composable () -> Unit = {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = actionColors(primary),
+    ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(SpaceS))
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
-    if (primary) {
-        Button(onClick = onClick, modifier = modifier) { content() }
-    } else {
-        OutlinedButton(onClick = onClick, modifier = modifier) { content() }
-    }
 }
+
+@Composable
+fun actionColors(primary: Boolean = false) = ButtonDefaults.colors(
+    containerColor = if (primary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    focusedContainerColor = MaterialTheme.colorScheme.primary,
+    focusedContentColor = MaterialTheme.colorScheme.onPrimary,
+)
 
 /**
  * Own Surface row (not WideButton) so the height grows with the content and the subtitle never
@@ -116,10 +124,13 @@ private fun SurfaceRow(
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = MaterialTheme.colorScheme.primary,
+            focusedContentColor = MaterialTheme.colorScheme.onPrimary,
         ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leading()
@@ -161,7 +172,15 @@ fun SwitchRow(
     modifier: Modifier = Modifier,
 ) {
     SurfaceRow(onClick = onToggle, title = title, subtitle = subtitle, modifier = modifier) {
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.secondary,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedBorderColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        )
     }
 }
 
@@ -182,7 +201,7 @@ fun TvSpinner(
         ),
         label = "angle",
     )
-    val color = MaterialTheme.colorScheme.primary
+    val color = LocalContentColor.current
     Canvas(modifier = modifier.size(size).rotate(angle)) {
         val stroke = strokeWidth.toPx()
         drawArc(

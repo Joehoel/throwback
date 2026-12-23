@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,15 +32,16 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.ui.components.ActionButton
+import fyi.kuijper.throwback.ui.components.MenuLayout
 import fyi.kuijper.throwback.ui.components.ScreenHeader
 import fyi.kuijper.throwback.ui.components.SwitchRow
 import fyi.kuijper.throwback.ui.components.WideRow
+import fyi.kuijper.throwback.ui.components.Wordmark
+import fyi.kuijper.throwback.ui.components.actionColors
 import fyi.kuijper.throwback.ui.components.rememberInitialFocus
-import fyi.kuijper.throwback.ui.theme.ContentMaxWidth
 import fyi.kuijper.throwback.ui.theme.SpaceL
 import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceXl
-import fyi.kuijper.throwback.ui.theme.TvScreen
 
 @Composable
 fun SettingsScreen(
@@ -58,70 +58,73 @@ fun SettingsScreen(
     val focus = rememberInitialFocus()
     // Back returns to the photo show, not out of the app.
     BackHandler { onClose() }
-    // horizontalPadding = 0: the scroll container fills the full width and clips there, while content
-    // is capped at ContentMaxWidth and centered. This gives the focus scale (1.1×) room inside the
-    // clip; the overscan margin lives in the (empty) centering space.
-    TvScreen(horizontalPadding = 0.dp) {
+    MenuLayout(heading = {
+        Column {
+            Wordmark()
+            Spacer(Modifier.height(SpaceXl))
+            ScreenHeader(title = "Instellingen")
+            Spacer(Modifier.height(SpaceM))
+            IndexStatus(state)
+        }
+    }) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Column(Modifier.widthIn(max = ContentMaxWidth)) {
-            ScreenHeader(title = "Instellingen")
-            IndexStatus(state)
-            Spacer(Modifier.height(SpaceL))
-            SecondsRow(
-                seconds = state.slideSeconds,
-                onChange = onSeconds,
-                modifier = Modifier.focusRequester(focus),
-            )
-            Spacer(Modifier.height(SpaceM))
-            SwitchRow(
-                title = "Volgorde",
-                subtitle = if (state.shuffle) "Shuffle (willekeurig)" else "Chronologisch",
-                checked = state.shuffle,
-                onToggle = { onShuffle(!state.shuffle) },
-            )
-            Spacer(Modifier.height(SpaceM))
-            SwitchRow(
-                title = "Bijschrift",
-                subtitle = if (state.captionEnabled) "Datum en gebeurtenis tonen" else "Verborgen",
-                checked = state.captionEnabled,
-                onToggle = { onCaption(!state.captionEnabled) },
-            )
-            Spacer(Modifier.height(SpaceM))
-            SwitchRow(
-                title = "Scherpere weergave (experimenteel)",
-                subtitle = if (state.surfaceRenderer)
-                    "Aan — scherper op 4K-schermen"
-                else
-                    "Uit — standaardweergave",
-                checked = state.surfaceRenderer,
-                onToggle = { onSurfaceRenderer(!state.surfaceRenderer) },
-            )
-            // Only shown when the device exposes a screensaver setting (not every emulator/TV does).
-            if (screensaverConfigurable) {
+            Column(Modifier.fillMaxWidth(.84f)) {
+                Spacer(Modifier.height(SpaceM))
+                SecondsRow(
+                    seconds = state.slideSeconds,
+                    onChange = onSeconds,
+                    modifier = Modifier.focusRequester(focus),
+                )
+                Spacer(Modifier.height(SpaceM))
+                SwitchRow(
+                    title = "Volgorde",
+                    subtitle = if (state.shuffle) "Willekeurig" else "Chronologisch",
+                    checked = state.shuffle,
+                    onToggle = { onShuffle(!state.shuffle) },
+                )
+                Spacer(Modifier.height(SpaceM))
+                SwitchRow(
+                    title = "Bijschrift",
+                    subtitle = if (state.captionEnabled) "Datum en gebeurtenis tonen" else "Verborgen",
+                    checked = state.captionEnabled,
+                    onToggle = { onCaption(!state.captionEnabled) },
+                )
+                Spacer(Modifier.height(SpaceM))
+                SwitchRow(
+                    title = "Scherpere weergave",
+                    subtitle = if (state.surfaceRenderer)
+                        "Aan · experimentele 4K-weergave"
+                    else
+                        "Uit · experimentele 4K-weergave",
+                    checked = state.surfaceRenderer,
+                    onToggle = { onSurfaceRenderer(!state.surfaceRenderer) },
+                )
+                // Only shown when the device exposes a screensaver setting (not every emulator/TV does).
+                if (screensaverConfigurable) {
+                    Spacer(Modifier.height(SpaceM))
+                    WideRow(
+                        title = "Screensaver instellen",
+                        icon = Icons.Default.Tv,
+                        subtitle = "Open de TV-instellingen en kies Throwback bij Screensaver",
+                        onClick = onOpenScreensaverSettings,
+                    )
+                }
                 Spacer(Modifier.height(SpaceM))
                 WideRow(
-                    title = "Screensaver instellen",
-                    icon = Icons.Default.Tv,
-                    subtitle = "Open de TV-instellingen en kies Throwback bij Screensaver",
-                    onClick = onOpenScreensaverSettings,
+                    title = "Loskoppelen",
+                    icon = Icons.Default.LinkOff,
+                    subtitle = "OneDrive-koppeling wissen en opnieuw beginnen",
+                    onClick = onDisconnect,
                 )
+                Spacer(Modifier.height(SpaceXl))
+                ActionButton("Terug", Icons.AutoMirrored.Filled.ArrowBack, onClose)
+                Spacer(Modifier.height(SpaceL))
             }
-            Spacer(Modifier.height(SpaceM))
-            WideRow(
-                title = "Loskoppelen",
-                icon = Icons.Default.LinkOff,
-                subtitle = "OneDrive-koppeling wissen en opnieuw beginnen",
-                onClick = onDisconnect,
-            )
-            Spacer(Modifier.height(SpaceXl))
-            ActionButton("Terug", Icons.AutoMirrored.Filled.ArrowBack, onClose)
-            Spacer(Modifier.height(SpaceL))
-          }
         }
     }
 }
@@ -134,7 +137,7 @@ private fun IndexStatus(state: UiState.Settings) {
         listOfNotNull(index, geocode, state.syncError).forEach { line ->
             Text(
                 line,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -162,6 +165,7 @@ private fun SecondsRow(
         Button(
             onClick = { onChange(seconds - 1) },
             modifier = modifier,
+            colors = actionColors(),
         ) {
             Icon(Icons.Default.Remove, contentDescription = "Korter", modifier = Modifier.size(24.dp))
         }
@@ -171,7 +175,7 @@ private fun SecondsRow(
             textAlign = TextAlign.Center,
             modifier = Modifier.width(96.dp),
         )
-        Button(onClick = { onChange(seconds + 1) }) {
+        Button(onClick = { onChange(seconds + 1) }, colors = actionColors()) {
             Icon(Icons.Default.Add, contentDescription = "Langer", modifier = Modifier.size(24.dp))
         }
     }
