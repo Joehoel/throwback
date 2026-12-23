@@ -118,7 +118,7 @@ for the repository checks. From the repository root, run the same checks as
 ./scripts/check.sh
 ```
 
-This checks documentation, backup rules, live script safeguards and release
+This checks documentation, backup rules and release
 selection. It runs unit tests and Android lint and builds both debug APKs.
 It does not sign a release, contact OneDrive or install anything on your TV.
 

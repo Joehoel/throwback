@@ -21,7 +21,7 @@ Gekozen architectuur (volgt Google's aanbevolen "netwerk → database → UI"-pa
 
 ## Update (2026-05-29) — delta geeft géén `description`
 
-Empirisch bevestigd (`scripts/probe_delta_description.py`): het Graph **delta**-endpoint geeft het `description`-veld **niet** terug op persoonlijke OneDrive — ook niet met `$select`. Het `children`/`GET`-endpoint geeft het wél.
+In de [proef met één map](https://github.com/Joehoel/throwback/blob/4d35c001ae78291e1e753e1d0964bf1ecd300204/scripts/probe_delta_description.py) en de [vergelijking over de hele drive](https://github.com/Joehoel/throwback/blob/4d35c001ae78291e1e753e1d0964bf1ecd300204/scripts/check_delta.py) ontbrak `description` in de delta-respons van OneDrive Personal, ook met `$select`. Via `children` en `GET` kwam het veld wel terug.
 
 Gevolgen voor het ontwerp:
 - **Initiële index gaat via een recursieve `children`-crawl** in plaats van delta. `children` levert per foto de `description`, en tijdens het aflopen kennen we per map al de gebeurtenis + jaar (uit het pad). Streamt map-voor-map, dus afspelen kan vroeg starten.

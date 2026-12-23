@@ -55,16 +55,9 @@ or `current` for identical bytes. The official release should fail with
 APK or a build with the `.fixture` suffix must fail with `invalid_apk`. Leave
 the original installation in place.
 
-## Optional live tools
+## OneDrive behavior
 
-The Python utilities are outside the default checks. They use interactive login without
-a persistent token cache. Run them only for an explicitly requested live test.
-Use the public client ID in `BU_CLIENT_ID` for reads.
-
-- [Check descriptions](../scripts/verify_description.py) with `--live`. Add `--show-metadata`
-  only to inspect private names and descriptions locally. `--show-drive-id` prints the drive ID.
-- [Compare delta responses](../scripts/probe_delta_description.py) with `--live --path TEST_FOLDER`.
-  [The drive-wide diagnostic](../scripts/check_delta.py) reads across the drive with `--live`.
-- [The upload experiment](../scripts/verify_graph_upload_concurrency.py) requires a disposable
-  account, `--live-write` and `--test-drive-id` matching that account. It creates, replaces
-  and deletes synthetic data. Review the [experiment](research/graph-upload-concurrency.md) first.
+[GraphSyncTest](../android/app/src/test/java/fyi/kuijper/throwback/onedrive/GraphSyncTest.kt)
+uses synthetic responses to verify that the app fetches missing descriptions after a delta update.
+The [original observations](adr/0004-lokale-index-met-graph-delta-en-coil-cache.md)
+and [upload experiment](research/graph-upload-concurrency.md) describe the live research.
