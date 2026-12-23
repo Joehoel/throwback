@@ -12,7 +12,7 @@ const val CONTROL_SOCKET = "$APP_ID.control.v1"
 val SLIDE_SECONDS = 3..30
 
 @Serializable
-enum class Action { STATUS, PAUSE, RESUME, NEXT, PREVIOUS, SETTINGS }
+enum class Action { STATUS, PAUSE, RESUME, NEXT, PREVIOUS, SETTINGS, PHOTO_INDEX }
 
 @Serializable
 data class SettingsChange(
@@ -27,9 +27,10 @@ data class SettingsChange(
 }
 
 @Serializable
-data class Command(val action: Action, val settings: SettingsChange? = null) {
+data class Command(val action: Action, val settings: SettingsChange? = null, val index: IndexQuery? = null) {
     init {
         require((action == Action.SETTINGS) == (settings != null))
+        require((action == Action.PHOTO_INDEX) == (index != null))
     }
 }
 
@@ -51,8 +52,8 @@ data class TvStatus(
 )
 
 @Serializable
-data class Reply(val status: TvStatus? = null, val error: String? = null) {
-    init { require((status == null) != (error == null)) }
+data class Reply(val status: TvStatus? = null, val error: String? = null, val index: IndexPage? = null) {
+    init { require(listOfNotNull(status, error, index).size == 1) }
 }
 
 // One request and one reply per ADB stream. A two-byte length prefix bounds each frame to 64 KiB.

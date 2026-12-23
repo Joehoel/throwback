@@ -5,6 +5,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import fyi.kuijper.throwback.player.PhotoKey
+import fyi.kuijper.throwback.remote.IndexSummary
 
 data class IndexStats(val indexed: Int, val located: Int, val geocoded: Int)
 
@@ -16,8 +17,37 @@ interface PhotoDao {
     )
     suspend fun stats(rootId: String): IndexStats
 
-    @Query("SELECT id, path, year, taken, name, version, metadataRead FROM photo WHERE rootId = :rootId")
+    @Query("""SELECT id, path, year, taken, name, version, metadataRead,
+        coalesce(length(trim(description)), 0) > 0 AS hasDescription FROM photo WHERE rootId = :rootId""")
     suspend fun playlist(rootId: String): List<PhotoKey>
+
+    @Query("""SELECT COUNT(*) AS total,
+        COUNT(CASE WHEN NOT metadataRead THEN 1 END) AS pending,
+        COUNT(taken) AS dated, COUNT(NULLIF(trim(description), '')) AS described,
+        COUNT(CASE WHEN taken IS NULL AND NULLIF(trim(description), '') IS NULL THEN 1 END) AS missingBoth
+        FROM photo WHERE rootId = :rootId""")
+    suspend fun indexSummary(rootId: String): IndexSummary
+
+    // Keep the current photo lookup on the (rootId, id) key, separate from the folder scan.
+    @Query("""SELECT * FROM photo WHERE :filter = 'current' AND rootId = :rootId AND id = :visible AND id > :after
+        UNION ALL
+        SELECT * FROM photo WHERE :filter != 'current' AND rootId = :rootId AND id > :after AND (
+        :filter = 'all' OR
+        (:filter = 'pending' AND NOT metadataRead) OR
+        (:filter = 'missing_date' AND taken IS NULL) OR
+        (:filter = 'missing_description' AND NULLIF(trim(description), '') IS NULL) OR
+        (:filter = 'missing_both' AND taken IS NULL AND NULLIF(trim(description), '') IS NULL))
+        ORDER BY id LIMIT :limit""")
+    suspend fun indexRows(rootId: String, filter: String, visible: String?, after: String, limit: Int): List<PhotoRow>
+
+    /** Return one consistent snapshot even when a sync batch is ready to commit. */
+    @Transaction
+    suspend fun indexSnapshot(rootId: String, filter: String, visible: String?, after: String, limit: Int):
+        Pair<IndexSummary, List<PhotoRow>> {
+        val summary = indexSummary(rootId)
+        val rows = if (limit == 0) emptyList() else indexRows(rootId, filter, visible, after, limit + 1)
+        return summary to rows
+    }
 
     @Query("SELECT id FROM photo WHERE rootId = :rootId")
     suspend fun ids(rootId: String): List<String>

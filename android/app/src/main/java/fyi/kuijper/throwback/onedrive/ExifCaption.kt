@@ -1,34 +1,26 @@
 package fyi.kuijper.throwback.onedrive
 
 import com.drew.imaging.ImageMetadataReader
-import com.drew.metadata.Metadata
 import com.drew.metadata.exif.ExifIFD0Directory
 import com.drew.metadata.exif.ExifSubIFDDirectory
+import com.drew.metadata.iptc.IptcDirectory
 import com.drew.metadata.xmp.XmpDirectory
 import fyi.kuijper.throwback.db.EmbeddedMetadata
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
 /**
- * Reads the caption from *embedded* photo metadata (EXIF/XMP). Needed since OneDrive's new storage
- * backend (item ids with `!s…`) stops returning the caption as `driveItem.description` even though it
- * is in the file — Windows writes it (Verkenner Details tab: Titel/Onderwerp/Opmerkingen) to the XMP
- * `dc:description`/`dc:title`, the Windows `XP*` tags (UTF-16), and EXIF `ImageDescription`.
- *
- * Parsing is delegated to **metadata-extractor** (Drew Noakes): it reads every format the mixed library
- * holds (JPEG/PNG/HEIC/TIFF), decodes the Windows `XP*` tags as UTF-16LE, and parses XMP via xmpcore —
- * all the byte-level work we used to hand-roll. Crucially it is pure-JVM, so this whole path now unit-
- * tests without an instrumented device (unlike `androidx.exifinterface`, which it replaced).
- *
- * The caller passes a slice from the front of the file ([readMetadataHeader] sizes it via
- * [JpegSegments]); that slice must cover the EXIF + XMP `APP1` segments. We keep only the source
- * *order* ([pickCaption]) and text *clean-up* ([cleanCaption]) here, both pure and Android-free.
+ * Read embedded dates and captions from the file header supplied by [readMetadataHeader].
+ * Windows stores the same fields in several schemas. OneDrive may omit the caption from
+ * driveItem.description, so keep the winning tag alongside each value for diagnostics.
  */
 internal object ExifCaption {
+    private data class Field(val source: String, val value: String)
 
     private val cameraTime = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
         .withResolverStyle(ResolverStyle.STRICT)
@@ -40,62 +32,56 @@ internal object ExifCaption {
         } catch (_: Exception) {
             return null
         }
-        val original = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory::class.java)
-            ?.getString(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL)?.trim()
-            ?.let { raw -> runCatching { LocalDateTime.parse(raw, cameraTime) }.getOrNull() }
-            ?.takeIf { it.year > 0 }?.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        val exif = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory::class.java)
+        val windows = metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)
+        val iptc = metadata.getFirstDirectoryOfType(IptcDirectory::class.java)
+        val xmp = metadata.getFirstDirectoryOfType(XmpDirectory::class.java)?.xmpProperties.orEmpty()
+
+        // Windows System.Photo.DateTaken can be stored in several schemas. Never use
+        // file creation, upload, modification or acquisition times as capture dates.
+        val date = cameraDate("EXIF.DateTimeOriginal", exif?.getString(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL))
+            ?: dateOnly("IPTC.DateCreated", iptc?.getString(IptcDirectory.TAG_DATE_CREATED), DateTimeFormatter.BASIC_ISO_DATE)
+            ?: xmpDate("xmp:CreateDate", xmp["xmp:CreateDate"])
+            ?: cameraDate("EXIF.DateTimeDigitized", exif?.getString(ExifSubIFDDirectory.TAG_DATETIME_DIGITIZED))
+            ?: xmpDate("exif:DateTimeOriginal", xmp["exif:DateTimeOriginal"])
+
+        fun caption(source: String, raw: String?) = cleanCaption(raw)?.let { Field(source, it) }
+        fun xmpCaption(key: String) = caption(key, xmp[key]?.takeIf { it.isNotBlank() } ?: xmp["$key[1]"])
+
+        val caption = xmpCaption("dc:description")
+            ?: xmpCaption("dc:title")
+            ?: caption("EXIF.XPTitle", windows?.getDescription(ExifIFD0Directory.TAG_WIN_TITLE))
+            ?: caption("EXIF.XPSubject", windows?.getDescription(ExifIFD0Directory.TAG_WIN_SUBJECT))
+            ?: caption("EXIF.XPComment", windows?.getDescription(ExifIFD0Directory.TAG_WIN_COMMENT))
+            ?: xmpCaption("exif:UserComment")
+            ?: caption("EXIF.UserComment", exif?.getDescription(ExifSubIFDDirectory.TAG_USER_COMMENT))
+            ?: caption("IPTC.Caption", iptc?.getString(IptcDirectory.TAG_CAPTION))
+            ?: caption("EXIF.ImageDescription", windows?.getDescription(ExifIFD0Directory.TAG_IMAGE_DESCRIPTION))
         val complete = JpegSegments.headerEnd(bytes)?.let { it <= bytes.size } == true && !metadata.hasErrors()
-        return EmbeddedMetadata(original, caption(metadata), complete)
+        return EmbeddedMetadata(date?.value, caption?.value, complete, date?.source, caption?.source)
     }
 
-    private fun caption(metadata: Metadata): String? {
-        val exif = metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)
-        return pickCaption(
-            xmp = xmpCaption(metadata),
-            // getDescription decodes the Windows XP* tags as UTF-16LE (accent-safe) and strips the NUL.
-            xpTitle = exif?.getDescription(ExifIFD0Directory.TAG_WIN_TITLE),
-            xpSubject = exif?.getDescription(ExifIFD0Directory.TAG_WIN_SUBJECT),
-            xpComment = exif?.getDescription(ExifIFD0Directory.TAG_WIN_COMMENT),
-            imageDescription = exif?.getDescription(ExifIFD0Directory.TAG_IMAGE_DESCRIPTION),
-        )
-    }
+    private fun cameraDate(source: String, raw: String?) = dateTime(source, raw, cameraTime)
 
-    /** XMP `dc:description`, else `dc:title`. Lang-alt values serialize as `dc:description[1]`. */
-    private fun xmpCaption(metadata: Metadata): String? {
-        val props = metadata.getFirstDirectoryOfType(XmpDirectory::class.java)?.xmpProperties ?: return null
-        fun first(key: String) = props[key] ?: props["$key[1]"]
-        return first("dc:description") ?: first("dc:title")
-    }
+    private fun xmpDate(source: String, raw: String?) = if (raw?.trim()?.length == 10) {
+        dateOnly(source, raw, DateTimeFormatter.ISO_LOCAL_DATE)
+    } else dateTime(source, raw, DateTimeFormatter.ISO_DATE_TIME)
+
+    private fun dateOnly(source: String, raw: String?, format: DateTimeFormatter): Field? =
+        raw?.let { runCatching { LocalDate.parse(it.trim(), format) }.getOrNull() }
+            ?.takeIf { it.year in 1..9999 }?.let { Field(source, it.toString()) }
+
+    private fun dateTime(source: String, raw: String?, format: DateTimeFormatter): Field? =
+        raw?.let { runCatching { LocalDateTime.parse(it.trim(), format) }.getOrNull() }
+            ?.takeIf { it.year in 1..9999 }?.let { Field(source, it.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)) }
 }
 
-/**
- * Choose the caption from the places Windows writes it, in the order ADR-0019 mandates: the clean,
- * cross-format XMP first, then the accent-safe UTF-16 Windows XP tags (Titel/Onderwerp/Opmerkingen),
- * and only as a last resort the EXIF `ImageDescription` — which is mojibake for Dutch accents.
- *
- * This is why Windows-authored captions went missing on the TV before: the old reader looked only at
- * `ImageDescription` + XMP (and `androidx.exifinterface` cannot read the XP tags at all), so a caption
- * typed into the Verkenner XP fields was invisible, and a photo that had both showed the mojibake EXIF
- * value instead of the clean one. Each candidate is cleaned; the first non-blank wins.
- */
-internal fun pickCaption(
-    xmp: String?,
-    xpTitle: String?,
-    xpSubject: String?,
-    xpComment: String?,
-    imageDescription: String?,
-): String? =
-    cleanCaption(xmp)
-        ?: cleanCaption(xpTitle)
-        ?: cleanCaption(xpSubject)
-        ?: cleanCaption(xpComment)
-        ?: cleanCaption(imageDescription)
+private val captionWhitespace = Regex("[\\p{Cntrl}\\s]+")
 
 /** Strip control/NUL chars (incl. the UTF-16 null terminator), normalize whitespace; null if empty. */
 internal fun cleanCaption(value: String?): String? = value
     ?.let(::repairLatin1Utf8)
-    ?.replace(Regex("\\p{Cntrl}"), " ")
-    ?.replace(Regex("\\s+"), " ")
+    ?.replace(captionWhitespace, " ")
     ?.trim()
     ?.ifBlank { null }
 

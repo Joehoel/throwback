@@ -45,9 +45,9 @@ gelden voor de Fotoshow en het geplande fotobeheer.
 
 ### Opnamedatum
 
-De kalenderdag waarop een Foto volgens de camera is gemaakt. De oorspronkelijke
-opnamedatum in EXIF gaat voor het jaar uit de mapnaam. Als die datum ontbreekt of
-ongeldig is, kan alleen het jaar bekend zijn.
+De kalenderdag van de opname. De oorspronkelijke opnamedatum in EXIF gaat voor.
+Daarna volgen de andere [datumvelden uit Windows](adr/0031-opnamedatum-uit-exif.md).
+Als geen daarvan bruikbaar is, kan alleen het jaar uit de mapnaam bekend zijn.
 
 ### Beschrijving
 

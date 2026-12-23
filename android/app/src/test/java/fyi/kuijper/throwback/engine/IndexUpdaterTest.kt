@@ -59,6 +59,9 @@ internal class FakePhotoDao : PhotoDao {
     }
     override suspend fun get(rootId: String, id: String) = rows[rootId to id]
     override suspend fun playlist(rootId: String) = photos(rootId).map { it.key() }
+    override suspend fun indexSummary(rootId: String): Nothing = error("Use the Room index test")
+    override suspend fun indexRows(rootId: String, filter: String, visible: String?, after: String, limit: Int): Nothing =
+        error("Use the Room index test")
     override suspend fun ids(rootId: String) = photos(rootId).map { it.id }
     override suspend fun photosNeedingPlace(rootId: String) =
         photos(rootId).filter { it.lat != null && it.lon != null && it.place == null }

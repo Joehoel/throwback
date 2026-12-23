@@ -16,6 +16,9 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.ViewModelStore
 import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.remote.Action
+import fyi.kuijper.throwback.remote.Command
+import fyi.kuijper.throwback.remote.IndexQuery
 import fyi.kuijper.throwback.onedrive.DriveIdentity
 import fyi.kuijper.throwback.onedrive.GraphFailure
 import fyi.kuijper.throwback.onedrive.GraphHttp
@@ -135,6 +138,26 @@ class TvLibraryTest {
         ui.setContent {
             val state by vm.state.collectAsState()
             ThrowbackTheme { ConnectFlow(state, vm, {}, {}, false) }
+        }
+    }
+
+    @Test fun indexReadOnlyReturnsTheActiveSelectionAndStopsOnExpiry() {
+        start()
+        awaitPhoto()
+        val before = downloads
+        runBlocking {
+            withContext(Dispatchers.Main) {
+                val query = Command(Action.PHOTO_INDEX, index = IndexQuery("current"))
+                val page = checkNotNull(vm.control(query, false).index)
+                val row = page.photos.single()
+                assertEquals("fixture.jpg", row.name)
+                assertEquals("Testfoto", row.description)
+                assertEquals("provider", row.descriptionSource)
+                assertTrue(row.visible)
+                assertEquals(before, downloads)
+                drive.expire()
+                assertEquals("index_unavailable", vm.control(query, false).error)
+            }
         }
     }
 

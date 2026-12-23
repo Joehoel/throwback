@@ -60,9 +60,10 @@ with its original key. Keep the existing app on the TV to preserve its data.
 </details>
 
 > [!TIP]
-> Throwback uses the camera's original EXIF date, even on a scan. If a JPEG has
-> no usable original date, a folder like `Photos/1998/Texel/` supplies the year.
-> The date stays blank while the original metadata is still unverified.
+> Throwback uses the original EXIF date, even on a scan. If it is missing,
+> Throwback checks the other embedded fields used by Windows for **Date taken**.
+> A folder like `Photos/1998/Texel/` supplies only a year, once a complete JPEG
+> header confirms that there is no usable date.
 
 ### Control Throwback from an agent
 
@@ -81,6 +82,10 @@ Playback requires a TV build with the control socket. The desktop tool and
 the app are built together in this repository. For a development build, use
 the debug APK from the build guide below.
 
+The [get_photo_index tool](android/tv/src/bundle/README.md#inspect-the-local-photo-index)
+can report the dates and descriptions the TV has indexed. Private filenames,
+folder paths and captions can reach your agent provider when you request details.
+
 To try an agent against simulated TVs, follow the [MCP evaluation guide](docs/mcp-testing.md).
 
 ## Remote controls
@@ -97,6 +102,8 @@ There you can adjust how long each photo stays on screen, switch between
 shuffle and chronological order, and turn captions on or off.
 
 With **Volgorde** set to **Shuffle**, each photo gets one turn per round.
+During sync, photos with a known date and caption play first. Once sync finishes,
+the next draw includes all unplayed photos with the usual folder balancing.
 Throwback treats each folder path as a separate event and alternates between
 events when it can. If one folder has more photos than all the others combined,
 Throwback spreads those extra photos across the round. New photos join the

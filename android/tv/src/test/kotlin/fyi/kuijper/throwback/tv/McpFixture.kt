@@ -61,6 +61,14 @@ internal class SimulatedTv(
         }
         when (command.action) {
             Action.STATUS -> Unit
+            Action.PHOTO_INDEX -> {
+                val query = checkNotNull(command.index)
+                val row = IndexedPhoto("a", "scan.jpg", "/Texel", "v1", "2001-02-03", 2001, 1998,
+                    "IPTC.DateCreated", null, null, null, true, true, false)
+                val match = query.filter in listOf("all", "current", "missing_description") && query.after.isEmpty()
+                return Reply(index = IndexPage.bounded(false, IndexSummary(1, 0, 1, 0, 0),
+                    if (match) listOf(row) else emptyList(), query.limit))
+            }
             Action.PAUSE -> paused = true
             Action.RESUME -> paused = false
             Action.NEXT -> position++

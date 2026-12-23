@@ -158,6 +158,19 @@ het geheugen en gebruiken [dezelfde weergavemodule](../adr/0032-fotoshow-op-de-s
 De adapter mag een tijdelijke URL, een geautoriseerde download of een lokaal bestand
 gebruiken. De speler krijgt geen toegangstokens of downloadlinks.
 
+### Shuffle tijdens synchronisatie
+
+De speler geeft tijdens de synchronisatie voorrang aan Foto’s met de meeste
+zichtbare informatie. Een Beschrijving en een volledige Opnamedatum tellen elk
+voor twee punten. Alleen een bevestigd jaar telt voor één punt. Bij gelijke
+score wisselt de speler tussen gebeurtenissen zoals gewoonlijk. De index levert
+voor de selectie alleen een aanduiding of er tekst is. De speler haalt geen
+extra bestanden op om de volgorde te bepalen.
+
+Zodra de laatste actieve Bron klaar is, loot de speler opnieuw uit alle nog
+niet getoonde Foto’s van die ronde. De huidige Foto en de geschiedenis blijven
+staan. Chronologisch afspelen blijft onafhankelijk van deze voorkeur.
+
 ## Opnamedatum
 
 [ADR-0031](../adr/0031-opnamedatum-uit-exif.md) geldt voor het Onderschrift, de
@@ -167,7 +180,7 @@ omrekening naar de tijdzone van de TV een andere dag zou opleveren.
 | Foto in `1998/Texel` | Opnamedatum | Gevolg voor de selectie |
 | --- | --- | --- |
 | EXIF vermeldt 15 juni 2024 | 15 juni 2024 | Valt in 2024 en op 15 juni onder `onThisDay()`. |
-| EXIF ontbreekt aantoonbaar of is ongeldig | Alleen 1998 | Valt in 1998. De dag is onbekend. |
+| Alle opnamedatums in het bestand ontbreken aantoonbaar of zijn ongeldig | Alleen 1998 | Valt in 1998. De dag is onbekend. |
 | De metadata zijn nog niet volledig gelezen | Nog te bepalen | Houd de Foto in onderzoek, ook als de Bron een ander jaar suggereert. |
 
 De OneDrive-module leest een begrensd deel van het origineel via een tijdelijke

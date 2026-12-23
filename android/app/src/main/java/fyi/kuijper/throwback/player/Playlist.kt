@@ -61,13 +61,15 @@ internal class LinearPlaylist(ids: List<String>, startAt: String? = null) : Play
  * unplayed IDs, which go back in the draw when another event arrives during indexing.
  */
 internal class ShufflePlaylist(
-    ids: List<String>,
+    ids: Collection<String>,
     private val random: Random,
     private val folderOf: (String) -> String?,
     startAt: String? = null,
+    private val priorityOf: (String) -> Int = { 0 },
 ) : Playlist {
     private val library = LinkedHashSet(ids)
-    private val remaining = linkedMapOf<String?, MutableList<String>>()
+    // Each rank uses the same folder balancing. A normal round has a single rank.
+    private val remaining = sortedMapOf<Int, MutableMap<String?, MutableList<String>>>()
     private val upcoming = ArrayDeque<String>()
     private val history = ArrayDeque<String>()
     private var position = -1
@@ -88,7 +90,8 @@ internal class ShufflePlaylist(
     }
 
     private fun add(id: String) {
-        remaining.getOrPut(folderOf(id)) { ArrayList() }.add(id)
+        val folders = remaining.getOrPut(priorityOf(id)) { linkedMapOf() }
+        folders.getOrPut(folderOf(id)) { ArrayList() }.add(id)
     }
 
     override fun append(ids: List<String>) {
@@ -102,9 +105,9 @@ internal class ShufflePlaylist(
 
     /** Re-group only unplayed photos after moves or deletions. */
     fun regroup() {
-        val pending = remaining.values.flatten()
+        val pending = remaining.values.flatMap { it.values }
         remaining.clear()
-        for (id in pending) if (id in library) add(id)
+        for (group in pending) for (id in group) if (id in library) add(id)
         while (upcoming.isNotEmpty()) {
             val id = upcoming.removeFirst()
             if (id in library) add(id)
@@ -164,8 +167,10 @@ internal class ShufflePlaylist(
         else history.getOrNull(history.lastIndex - (offset - upcoming.size))
 
     private fun draw(): String {
-        val key = chooseFolder()
-        val photos = remaining.getValue(key)
+        val rank = remaining.lastKey()
+        val folders = remaining.getValue(rank)
+        val key = chooseFolder(folders)
+        val photos = folders.getValue(key)
         var i = random.nextInt(photos.size)
         if (photos.size > 1 && photos[i] == recent(0)) {
             i = (i + 1 + random.nextInt(photos.size - 1)) % photos.size
@@ -173,11 +178,12 @@ internal class ShufflePlaylist(
         val id = photos[i]
         photos[i] = photos.last()
         photos.removeAt(photos.lastIndex)
-        if (photos.isEmpty()) remaining.remove(key)
+        if (photos.isEmpty()) folders.remove(key)
+        if (folders.isEmpty()) remaining.remove(rank)
         return id
     }
 
-    private fun chooseFolder(): String? {
+    private fun chooseFolder(remaining: Map<String?, List<String>>): String? {
         if (remaining.size == 1) return remaining.keys.first()
         val largest = remaining.maxBy { it.value.size }
         val count = largest.value.size

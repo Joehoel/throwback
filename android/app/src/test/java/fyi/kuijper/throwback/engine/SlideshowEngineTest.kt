@@ -4,6 +4,7 @@ import fyi.kuijper.throwback.SettingsSnapshot
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.player.PhotoKey
+import fyi.kuijper.throwback.player.key
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,24 @@ class SlideshowEngineTest {
         override suspend fun disconnect() = error("No logout expected")
         override suspend fun prepare(photo: PhotoRow, size: ImageSize) = error("No image expected")
         override suspend fun metadata(photo: PhotoRow) = error("No metadata expected")
+    }
+
+    @Test fun shuffleStartsWithDateAndDescriptionDuringSync() = runTest {
+        val bare = PhotoRow("bare", "scan.jpg", "Texel", null, null, null, "/Texel")
+        val known = bare.copy(id = "known", year = 2024, taken = "2024-06-15T12:00:00",
+            description = "Aan het strand", metadataRead = true)
+        val rows = listOf(known.key()) + List(15) { bare.copy(id = "bare$it").key() }
+        val catalog = object : PhotoDao by dao {
+            override suspend fun playlist(rootId: String) = rows
+        }
+        source.status.value = SourceStatus(syncing = true)
+        val engine = SlideshowEngine(catalog, backgroundScope) { settings }
+        repeat(4) {
+            engine.play(source.photos)
+            runCurrent()
+            engine.reset()
+        }
+        assertEquals(List(4) { "known" }, requested)
     }
 
     @Test fun pauseUsesOnlyElapsedPlaybackTimeEvenAcrossMultipleDeadlines() = runTest {

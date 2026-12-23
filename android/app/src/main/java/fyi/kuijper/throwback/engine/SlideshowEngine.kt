@@ -101,7 +101,8 @@ class SlideshowEngine(
             selection = candidates
             val initial = try {
                 withContext(Dispatchers.Default) {
-                    PhotoOrder(candidates.initialKeys(db::playlist), shuffle)
+                    // Opening a new selection always starts a refresh below.
+                    PhotoOrder(candidates.initialKeys(db::playlist), shuffle, preferMetadata = true)
                 }
             } catch (e: Exception) {
                 if (selection === candidates) reset()
@@ -130,11 +131,16 @@ class SlideshowEngine(
         return this
     }
 
+    // Sample on each draw or batch, including periodic syncs. No status collector per host.
+    private fun activeOrder(): PhotoOrder? = order?.apply {
+        preferMetadata = selection?.query?.sources?.any { it !in revoked && it.status.value.syncing } == true
+    }
+
     fun update(folderId: String, upserts: List<PhotoKey>, removed: List<String>) {
         val selection = selection ?: return
         val source = selection.source(folderId) ?: return
         if (source in revoked) return
-        val order = order
+        val order = activeOrder()
         if (order == null) {
             // Only the immutable query is safe to inspect while the initial selection loads.
             buffered += { update(folderId, upserts, removed) }
@@ -198,12 +204,12 @@ class SlideshowEngine(
     }
 
     override fun next() {
-        order?.playlist?.next()
+        activeOrder()?.playlist?.next()
         runLoop(userInitiated = true)
     }
 
     override fun previous() {
-        order?.playlist?.previous()
+        activeOrder()?.playlist?.previous()
         runLoop(userInitiated = true)
     }
 
@@ -216,17 +222,17 @@ class SlideshowEngine(
     }
 
     fun setShuffle(shuffle: Boolean) {
-        order?.shuffle = shuffle
+        activeOrder()?.shuffle = shuffle
     }
 
     private fun runLoop(userInitiated: Boolean = false) {
         loop?.cancel()
         val selection = selection ?: return
-        val order = order ?: return
+        if (order == null) return
         loop = scope.launch {
             var manual = userInitiated
             while (isActive) {
-                val playlist = order.playlist
+                val playlist = activeOrder()?.playlist ?: return@launch
                 val id = playlist.current ?: return@launch
                 val member = selection[id] ?: return@launch
                 val metadata = try {
@@ -263,7 +269,7 @@ class SlideshowEngine(
                     else clock.elapsedMillis(nanoTime()) + slideMillis()
                 awaitDeadline(deadline)
                 metadata?.cancel()
-                order.playlist.next()
+                activeOrder()?.playlist?.next()
                 manual = false
             }
         }
