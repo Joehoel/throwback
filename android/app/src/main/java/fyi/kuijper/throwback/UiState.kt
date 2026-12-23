@@ -3,6 +3,7 @@ package fyi.kuijper.throwback
 import fyi.kuijper.throwback.engine.Folder
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
+import fyi.kuijper.throwback.player.SlideClock
 
 /** One folder in the picker's navigation path (root = id null). */
 data class Crumb(val id: String?, val name: String)
@@ -31,21 +32,14 @@ sealed interface UiState {
     /** The running slideshow (the app's "home"). */
     data class Show(
         val frame: SlideshowEngine.Frame?,
-        val paused: Boolean,
+        val clock: SlideClock,
         val captionEnabled: Boolean,
         val hint: String?,
-        /** Experimental native-resolution SurfaceView renderer instead of the Compose one. */
-        val surfaceRenderer: Boolean,
-        /** Seconds each photo stays up — so the Ken Burns move matches the on-screen time. */
-        val slideSeconds: Int,
-        /** This frame came from a manual next/previous → snappy crossfade instead of the slow dissolve. */
-        val userInitiated: Boolean,
     ) : UiState
     data class Settings(
         val slideSeconds: Int,
         val shuffle: Boolean,
         val captionEnabled: Boolean,
-        val surfaceRenderer: Boolean,
         val indexed: Int = 0,        // photos in the index (the count shown when idle)
         val processed: Int = 0,      // photos handled this run — the indexing progress numerator
         val total: Int = 0,          // photos in the folder — the progress denominator

@@ -18,12 +18,12 @@ fake Graph transport, and generates its own bitmaps. It needs no Microsoft accou
 [The device suite](../android/app/src/androidTest/java/fyi/kuijper/throwback/TvLibraryTest.kt)
 uses the real Room database and Android Keystore. It drives the picker with D-pad events
 and checks Back while indexing, empty-folder recovery, an expired login, a change of
-account, overlapping roots, a failed image download and both display modes.
+account, overlapping roots, a failed image download and removal of the displayed photo.
 Two coordinators exercise the session shared by the Activity and the screensaver.
 
 For an OS-level check on a dedicated test device, use only a disposable account with
 synthetic photos. Select Throwback in the system screensaver settings, let the TV go idle,
-wake it, and switch between the app and the screensaver in both rendering modes. Verify
+wake it, and switch between the app and the screensaver during a transition. Verify
 that a revoked session clears both displays and another account sees no old photo or caption.
 Check a clean device restore separately. It must start disconnected with an empty index.
 
@@ -32,6 +32,37 @@ to the first decoded photo and caption. For [indexing](https://github.com/Joehoe
 record a separate duration until the last batch and its checkpoint are durable. Record
 item count, emulator or TV model, cold or warm index and connection type. Synthetic timings
 do not represent a production OneDrive library.
+
+## Measure photo motion
+
+[RenderProbeTest](../android/app/src/androidTest/java/fyi/kuijper/throwback/RenderProbeTest.kt)
+alternates two preloaded synthetic images for four three-second slides. It isolates
+motion and automatic transitions from OneDrive latency. Run it on an isolated
+test device. This clears the device’s SurfaceFlinger measurement counters.
+
+```sh
+# From android/ with the serial of the dedicated test device.
+export ANDROID_SERIAL=emulator-5556
+adb shell dumpsys SurfaceFlinger --timestats -clear -enable
+./gradlew :app:connectedDebugAndroidTest -PtvTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=fyi.kuijper.throwback.RenderProbeTest
+adb shell dumpsys SurfaceFlinger --timestats -dump > /tmp/throwback-motion.txt
+adb shell dumpsys SurfaceFlinger --timestats -disable
+adb logcat -d -s ThrowbackTest:I
+```
+
+Record model, firmware, Android version, mode, UI and final buffer size. Repeat three
+times at each supported output, including 50 Hz and 59.94 or 60 Hz on a KPN TV+ Box.
+Use the [SurfaceFlinger histogram](https://developer.android.com/games/optimize/framerate#measurement)
+for the fixture’s **SurfaceView** layer. The Compose window mostly contains static
+captions. Compare the 95th and 99th percentiles of `present2present` intervals
+under equal load. A useful target is a 95th percentile below 1.5 refresh periods
+(30 ms at 50 Hz, 25 ms at 60 Hz). Check whether the buffer fell back to Full HD.
+Emulator results alone cannot establish performance on the physical box.
+
+Check pause with the controls open, next/previous while paused, rapid changes of
+direction and a return from standby. Verify that captions follow the new image,
+the paused photo stays still, and portraits dissolve evenly across the screen.
 
 ## Check an update without changing the TV
 

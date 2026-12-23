@@ -9,11 +9,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SlideshowEngineTest {
@@ -32,7 +34,7 @@ class SlideshowEngineTest {
             throw IOException("Offline")
         }
     }
-    private var settings = SettingsSnapshot(8, shuffle = true, captionEnabled = true, surfaceRenderer = false)
+    private var settings = SettingsSnapshot(8, shuffle = true, captionEnabled = true)
     private val source = object : PhotoSource {
         override val id = SourceId("fixture", "owner", "library")
         override val selectionId = "root"
@@ -61,6 +63,24 @@ class SlideshowEngineTest {
             engine.reset()
         }
         assertEquals(List(4) { "known" }, requested)
+    }
+
+    @Test fun pauseUsesOnlyElapsedPlaybackTimeEvenAcrossMultipleDeadlines() = runTest {
+        val engine = SlideshowEngine(dao, backgroundScope, { testScheduler.currentTime * 1_000_000L }) { settings }
+        resume.complete(Unit)
+        engine.play(source.photos, Order.Chronological, interval = 6.seconds)
+        runCurrent()
+        assertEquals(listOf("a"), requested)
+        advanceTimeBy(2000)
+        engine.pause()
+        advanceTimeBy(30000)
+        engine.pause()
+        engine.resume()
+        advanceTimeBy(3999)
+        assertEquals(listOf("a"), requested)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf("a", "b"), requested)
     }
 
     @Test fun shuffleChangeDuringLoadingAppliesToTheFirstPlaylist() = runTest {

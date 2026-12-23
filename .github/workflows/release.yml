@@ -32,12 +32,28 @@ jobs:
           persist-credentials: false
       - id: guard
         name: Require the reviewed commit at both the tag and main
+        shell: bash
         env:
           TAG: ${{ inputs.tag }}
           REVISION: ${{ inputs.revision }}
         run: |
+          set -euo pipefail
+          if [[ ! $TAG =~ ^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; then
+            echo "::error::Expected vMAJOR.MINOR.PATCH with minor and patch below 100"
+            exit 1
+          fi
+          code=$((BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3]))
+          if (( code < 1 || code > 2100000000 )); then
+            echo "::error::Version code outside the Android release range"
+            exit 1
+          fi
+          [[ $REVISION =~ ^[0-9a-f]{40}$ ]]
           test "$GITHUB_SHA" = "$REVISION"
-          object=$(./scripts/verify-release.sh "$TAG" "$REVISION")
+          test "$(git rev-parse --verify HEAD)" = "$REVISION"
+          test "$(git rev-parse --verify refs/remotes/origin/main)" = "$REVISION"
+          # Compare the peeled commit now and keep the original tag object for publication.
+          object=$(git rev-parse --verify "refs/tags/$TAG")
+          test "$(git rev-parse --verify "$object^{commit}")" = "$REVISION"
           echo "tag_object=$object" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:

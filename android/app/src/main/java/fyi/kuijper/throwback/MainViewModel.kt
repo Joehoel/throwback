@@ -107,18 +107,14 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             UiState.Error(syncS.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER, canChangeFolder = true)
         } else UiState.Show(
             frame = slide.frame,
-            paused = slide.paused,
+            clock = slide.clock,
             captionEnabled = set.captionEnabled,
             hint = slide.failure?.let(Errors::slideHint),
-            surfaceRenderer = set.surfaceRenderer,
-            slideSeconds = set.slideSeconds,
-            userInitiated = slide.userInitiated,
         )
         is Nav.SettingsOpen -> UiState.Settings(
             slideSeconds = set.slideSeconds,
             shuffle = set.shuffle,
             captionEnabled = set.captionEnabled,
-            surfaceRenderer = set.surfaceRenderer,
             indexed = syncS.indexed,
             processed = syncS.processed,
             total = syncS.total,
@@ -253,7 +249,6 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         slideshow.setShuffle(shuffle)
     }
     fun setCaptionEnabled(enabled: Boolean) { settings.captionEnabled = enabled }
-    fun setSurfaceRenderer(enabled: Boolean) { settings.surfaceRenderer = enabled }
 
     fun closeSettings() = startShow()
 

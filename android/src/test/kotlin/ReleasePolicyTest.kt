@@ -1,6 +1,5 @@
 import it.krzeminski.snakeyaml.engine.kmp.api.Load
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,6 +25,7 @@ class ReleasePolicyTest {
                 "github.triggering_actor == github.repository_owner",
             verify["if"],
         )
+        assertEquals("bash", guard["shell"])
         assertEquals(expression("inputs.tag"), (guard["env"] as Mapping)["TAG"])
         assertEquals(expression("inputs.revision"), (guard["env"] as Mapping)["REVISION"])
         assertEquals(expression("steps.guard.outputs.tag_object"), (verify["outputs"] as Mapping)["tag_object"])
@@ -55,9 +55,14 @@ class ReleasePolicyTest {
         assertEquals("verify", (jobs["cli"] as Mapping)["needs"])
         assertEquals(listOf("verify", "sign", "cli"), publish["needs"])
         assertEquals(mapOf("contents" to "write"), publish["permissions"])
-        assertTrue("--verify-tag" in publish.toString())
-        assertTrue("desktop/throwback-*.zip" in publish.toString())
-        assertTrue("needs.verify.outputs.tag_object" in publish.toString())
+        val release = publish.steps().single { "gh release create" in it["run"].toString() }
+        val env = release["env"] as Mapping
+        assertEquals(expression("inputs.tag"), env["TAG"])
+        assertEquals(expression("needs.verify.outputs.tag_object"), env["TAG_OBJECT"])
+        val script = release["run"] as String
+        assertTrue("--verify-tag" in script)
+        assertTrue("desktop/throwback-*.zip" in script)
+        assertTrue("\$TAG_OBJECT" in script.substringBefore("gh release create"))
         for ((name, value) in jobs) {
             val job = value as Mapping
             if (name != "sign") {
@@ -106,14 +111,14 @@ class ReleaseGuardTest {
 
     @Test
     fun `the real guard accepts lightweight and annotated tags only on the confirmed main commit`() {
-        val script = File("scripts/verify-release.sh")
-        Files.copy(script.toPath(), repo.newFolder("scripts").resolve(script.name).toPath())
         git("init", "--quiet")
         git("commit", "--allow-empty", "-m", "verified")
         val main = git("rev-parse", "HEAD")
         git("update-ref", "refs/remotes/origin/main", main)
         git("tag", "v1.2.3")
         git("tag", "-a", "v1.2.4", "-m", "annotated")
+        git("tag", "v210000.0.0")
+        checkGuard("v210000.0.0", main, main)
         checkGuard("v1.2.3", main, main)
         checkGuard("v1.2.4", main, git("rev-parse", "refs/tags/v1.2.4"))
         checkGuard("v1.2.3", main, sha = "0".repeat(40))
@@ -131,5 +136,7 @@ class ReleaseGuardTest {
         git("checkout", "--quiet", "--detach", main)
         checkGuard("v1.2.5", main)
         checkGuard("v1.2.3", other)
+        git("tag", "-f", "v1.2.3", other)
+        checkGuard("v1.2.3", main)
     }
 }

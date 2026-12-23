@@ -18,8 +18,7 @@ import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.engine.SourceId
 import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.engine.photosOf
-import fyi.kuijper.throwback.ui.SlideImage
-import fyi.kuijper.throwback.ui.randomKenBurns
+import fyi.kuijper.throwback.render.SlideImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -29,7 +28,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.MonthDay
-import kotlin.random.Random
 
 class SlideshowTest {
     private class Album(override val scopeId: String) : PhotoSource {
@@ -47,7 +45,7 @@ class SlideshowTest {
         override suspend fun prepare(photo: PhotoRow, size: ImageSize): PreparedPhoto {
             if (photo.id == "b") throw java.io.IOException()
             val bitmap = Bitmap.createBitmap(32, 16, Bitmap.Config.ARGB_8888)
-            return PreparedPhoto(SlideImage(bitmap, null, randomKenBurns(Random(1), true))) {}
+            return PreparedPhoto(SlideImage(bitmap, photo.id)) {}
         }
     }
 
@@ -68,7 +66,7 @@ class SlideshowTest {
                     }
                 }
                 val photos = Album("root").photos
-                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(30, shuffle = true, captionEnabled = true, surfaceRenderer = false) }
+                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(30, shuffle = true, captionEnabled = true) }
                 val updater = IndexUpdater(dao, PlaceResolver { _, _ -> null }, engine::update)
                 try {
                     withTimeout(10_000) {
@@ -95,7 +93,7 @@ class SlideshowTest {
                         val next = engine.state.first { it.frame?.photo?.id == "c" }
                         assertNull(next.failure)
                         assertTrue(next.paused)
-                        assertTrue(next.userInitiated)
+                        assertTrue(next.clock.userInitiated)
                         updater.store("root", emptyList(), listOf("c"))
                         engine.state.first { it.frame?.photo?.id == "a" }
                         updater.store("root", emptyList(), listOf("a", "b"))
@@ -124,7 +122,7 @@ class SlideshowTest {
         try {
             withContext(Dispatchers.Main.immediate) {
                 val dao = database.photoDao()
-                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(30, true, true, false) }
+                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(30, true, true) }
                 val all = Album("all")
                 val album = Album("album")
                 val scan = photo("scan").copy(year = null, folderYear = 1998, version = "v1")

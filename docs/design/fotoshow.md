@@ -153,7 +153,8 @@ toestemming om een nieuw beeld te tonen.
 
 De huidige Foto krijgt voorrang, daarna volgen de komende Foto’s, de indexering en
 ten slotte aanvullend werk zoals plaatsnamen opzoeken. Bij snel doorbladeren vervalt
-achterhaald werk. Beide weergaven delen een begrensde beeldcache in het geheugen.
+achterhaald werk. De app en de screensaver delen een begrensde beeldcache in
+het geheugen en gebruiken [dezelfde weergavemodule](../adr/0032-fotoshow-op-de-schermklok.md).
 De adapter mag een tijdelijke URL, een geautoriseerde download of een lokaal bestand
 gebruiken. De speler krijgt geen toegangstokens of downloadlinks.
 
