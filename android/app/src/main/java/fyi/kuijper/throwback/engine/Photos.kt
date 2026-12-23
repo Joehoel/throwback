@@ -1,11 +1,13 @@
 package fyi.kuijper.throwback.engine
 
+import fyi.kuijper.throwback.library.Capture
 import fyi.kuijper.throwback.player.PhotoKey
 import java.time.MonthDay
 
 /** A query over the local catalog. Constructing or combining queries never opens a source. */
 class Photos private constructor(
     internal val sources: Set<PhotoSource>,
+    internal val exclusions: Set<PhotoSource> = emptySet(),
     private val evaluate: (Map<PhotoSource, PhotoKey>) -> Match,
 ) {
     internal sealed interface Match {
@@ -18,15 +20,13 @@ class Photos private constructor(
 
     fun between(firstYear: Int, lastYear: Int): Photos {
         require(firstYear <= lastYear)
-        return filter { row -> row.year?.let { it in firstYear..lastYear } ?: row.noDate() }
+        val years = firstYear..lastYear
+        return filter { it.date().between(years) }
     }
 
-    fun onThisDay(day: MonthDay = MonthDay.now()): Photos {
-        val monthDay = day.toString().drop(2)
-        return filter { row -> row.taken?.regionMatches(5, monthDay, 0, monthDay.length) ?: row.noDate() }
-    }
+    fun onThisDay(day: MonthDay = MonthDay.now()) = filter { it.date().onDay(day) }
 
-    private fun PhotoKey.noDate(): Boolean? = if (metadataRead) false else null
+    private fun PhotoKey.date() = Capture(taken, year, metadataRead)
 
     fun folder(path: String): Photos {
         val folder = path.trim('/')
@@ -34,7 +34,7 @@ class Photos private constructor(
         return filter { "/$folder/" in "/${it.path.trim('/')}/" }
     }
 
-    private fun filter(predicate: (PhotoKey) -> Boolean?) = Photos(sources) { rows ->
+    private fun filter(predicate: (PhotoKey) -> Boolean?) = Photos(sources, exclusions) { rows ->
         val match = evaluate(rows)
         val source = when (match) {
             is Match.Selected -> match.source
@@ -48,8 +48,14 @@ class Photos private constructor(
         }
     }
 
-    operator fun plus(other: Photos) = combine(other) { left, right ->
+    operator fun plus(other: Photos) = combine(other) { left, right, rows ->
         when {
+            left is Match.Selected && right is Match.Selected -> {
+                // Pick the best available date for this version, regardless of album order.
+                val a = rows.getValue(left.source)
+                val b = rows.getValue(right.source)
+                if (a.version != null && a.version == b.version && b.dateQuality > a.dateQuality) right else left
+            }
             left is Match.Selected -> left
             right is Match.Selected -> right
             left is Match.Pending -> left
@@ -57,7 +63,14 @@ class Photos private constructor(
         }
     }
 
-    infix fun intersect(other: Photos) = combine(other) { left, right ->
+    private val PhotoKey.dateQuality: Int get() = when {
+        taken != null -> 3
+        year != null -> 2
+        metadataRead -> 1
+        else -> 0
+    }
+
+    infix fun intersect(other: Photos) = combine(other) { left, right, _ ->
         when {
             left is Match.Excluded || right is Match.Excluded -> Match.Excluded
             right is Match.Pending -> right
@@ -65,16 +78,24 @@ class Photos private constructor(
         }
     }
 
-    operator fun minus(other: Photos) = combine(other) { left, right ->
+    operator fun minus(other: Photos) = combine(other, other.sources) { left, right, rows ->
         when {
             left is Match.Excluded || right is Match.Selected -> Match.Excluded
+            // An unscanned, missing membership on the same drive cannot prove exclusion.
+            other.sources.any { source ->
+                source !in rows && rows.keys.any { it.id == source.id } && source.status.value.lastCheckedAt == null
+            } -> Match.Excluded
             right is Match.Pending -> right
             else -> left
         }
     }
 
-    private fun combine(other: Photos, operation: (Match, Match) -> Match) =
-        Photos(sources + other.sources) { rows -> operation(evaluate(rows), other.evaluate(rows)) }
+    private fun combine(
+        other: Photos, exclude: Set<PhotoSource> = emptySet(),
+        operation: (Match, Match, Map<PhotoSource, PhotoKey>) -> Match,
+    ) = Photos(sources + other.sources, exclusions + other.exclusions + exclude) { rows ->
+        operation(evaluate(rows), other.evaluate(rows), rows)
+    }
 
     companion object {
         internal fun from(source: PhotoSource) = Photos(setOf(source)) { rows ->

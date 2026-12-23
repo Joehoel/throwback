@@ -100,6 +100,13 @@ class SlideshowEngine(
             val candidates = Selection(query)
             selection = candidates
             val initial = try {
+                // A difference needs complete negative membership before the first frame.
+                for (source in query.exclusions) {
+                    source.refresh()
+                    val status = source.status.value
+                    status.failure?.let { throw it }
+                    if (status.rootMissing || status.lastCheckedAt == null) throw PhotoUnavailable()
+                }
                 withContext(Dispatchers.Default) {
                     // Opening a new selection always starts a refresh below.
                     PhotoOrder(candidates.initialKeys(db::playlist), shuffle, preferMetadata = true)
@@ -116,7 +123,7 @@ class SlideshowEngine(
             _state.value = State(hasPhotos = initial.hasPhotos, pendingDates = candidates.pending.isNotEmpty())
             buffered.toList().also { buffered.clear() }.forEach { it() }
             if (selection !== candidates) return this
-            for (source in query.sources - revoked) scope.launch {
+            for (source in query.sources - revoked - query.exclusions) scope.launch {
                 try {
                     source.refresh()
                 } catch (_: PhotoUnavailable) {
@@ -172,7 +179,7 @@ class SlideshowEngine(
             buffered += { revoke(scopeId) }
             return
         }
-        if (selection.query.sources.size == 1) {
+        if (selection.query.sources.size == 1 || source in selection.query.exclusions) {
             reset()
             return
         }

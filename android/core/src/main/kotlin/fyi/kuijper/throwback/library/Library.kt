@@ -31,6 +31,7 @@ interface LibrarySource {
     val root: String
     val images: Boolean
     val writable: Boolean get() = false
+    suspend fun verifyFolder(folder: String)
     suspend fun list(folder: String, cursor: String?): Page
     suspend fun inspect(item: String): PhotoDetails
     suspend fun read(ref: PhotoRef, limit: Int): ByteArray

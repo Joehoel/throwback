@@ -12,7 +12,7 @@ class PhotosTest {
     private class Album(provider: String, owner: String, override val selectionId: String) : PhotoSource {
         override val id = SourceId(provider, owner, "library")
         override val scopeId = id.prefix + selectionId
-        override val status = MutableStateFlow(SourceStatus())
+        override val status = MutableStateFlow(SourceStatus(lastCheckedAt = 1))
         override suspend fun refresh() = error("No I/O while composing or evaluating a selection")
         override suspend fun reconnect(ui: ConnectionUi) = error("Unexpected sign-in")
         override suspend fun disconnect() = error("Unexpected disconnect")
@@ -78,5 +78,26 @@ class PhotosTest {
         val filtered = Selection(all.photos - texel.between(2020, 2024))
         assertTrue(filtered.update(all, listOf(unknown), emptyList()).first.isEmpty())
         assertEquals(1, filtered.pending.size)
+    }
+
+    @Test fun aKnownDateWinsAcrossOverlappingAlbumsInEitherOrder() = runBlocking {
+        val unknown = photo.copy(taken = null, year = null, metadataRead = false)
+        for (query in listOf(all.photos + album.photos, album.photos + all.photos)) {
+            val selection = Selection(query.onThisDay(MonthDay.of(6, 15)))
+            val keys = selection.initialKeys { id -> listOf(if (id == all.scopeId) unknown else photo) }
+            assertEquals(photo.taken, keys.single().taken)
+            assertTrue(selection.pending.isEmpty())
+        }
+    }
+
+    @Test fun anUnscannedExclusionIsNotAnEmptyAlbum() = runBlocking {
+        album.status.value = SourceStatus(syncing = true)
+        val query = all.photos - album.photos
+        suspend fun initial() = Selection(query).initialKeys { id ->
+            if (id == all.scopeId) listOf(photo) else emptyList()
+        }
+        assertTrue(initial().isEmpty())
+        album.status.value = SourceStatus(lastCheckedAt = 1)
+        assertEquals(1, initial().size)
     }
 }
