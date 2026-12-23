@@ -65,7 +65,7 @@ class ThrowbackDreamService : DreamService(), LifecycleOwner, ViewModelStoreOwne
                     )
                     val state by vm.state.collectAsState()
                     when (val s = state) {
-                        is UiState.Show -> ShowCanvas(s, paused = false)
+                        is UiState.Show -> ShowCanvas(s, showPauseBadge = false)
                         // Not yet showing (connecting / preparing the index): just black.
                         else -> Box(Modifier.fillMaxSize().background(Color.Black))
                     }

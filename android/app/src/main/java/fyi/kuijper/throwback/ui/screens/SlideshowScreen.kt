@@ -104,7 +104,7 @@ fun SlideshowScreen(
         // The bottom controls occupy the same space as the photo caption.
         ShowCanvas(
             state = if (controlsVisible) state.copy(captionEnabled = false) else state,
-            paused = state.paused && !controlsVisible,
+            showPauseBadge = !controlsVisible,
         )
 
         AnimatedVisibility(
@@ -114,7 +114,7 @@ fun SlideshowScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             ControlBar(
-                paused = state.paused,
+                paused = state.clock.paused,
                 onTogglePause = { onTogglePause(); controlsVisible = false },
                 onChangeFolder = onChangeFolder,
                 onOpenSettings = onOpenSettings,

@@ -113,7 +113,6 @@ class TvLibraryTest {
         }
         drive.store.clear()
         app.settings.captionEnabled = true
-        app.settings.surfaceRenderer = false
         app.settings.slideSeconds = 30
         login(userA)
     }
@@ -236,7 +235,7 @@ class TvLibraryTest {
         ui.onNodeWithText("Testmap").assertIsDisplayed()
     }
 
-    @Test fun offlineBootRecoversAndFailedDecodeClearsBothRenderers() {
+    @Test fun offlineBootRecoversAndFailedDecodeClearsThePhoto() {
         offline = true
         start()
         waitFor { vm.state.value is UiState.Error }
@@ -244,20 +243,16 @@ class TvLibraryTest {
         offline = false
         key(Key.DirectionCenter)
         awaitPhoto()
-        for (surface in listOf(true, false)) {
-            ui.runOnIdle { vm.setSurfaceRenderer(surface) }
-            awaitPhoto()
-            val attempts = downloads
-            ui.runOnIdle {
-                decodeFailures = attempts + 2
-                app.slideshow.recheckFrame()
-            }
-            waitFor { (vm.state.value as? UiState.Show)?.hint != null }
-            assertEquals(attempts + 2, downloads)
-            ui.onNodeWithText("Testfoto").assertDoesNotExist()
-            ui.runOnIdle { vm.nextPhoto() }
-            awaitPhoto()
+        val attempts = downloads
+        ui.runOnIdle {
+            decodeFailures = attempts + 2
+            app.slideshow.recheckFrame()
         }
+        waitFor { (vm.state.value as? UiState.Show)?.hint != null }
+        assertEquals(attempts + 2, downloads)
+        ui.onNodeWithText("Testfoto").assertDoesNotExist()
+        ui.runOnIdle { vm.nextPhoto() }
+        awaitPhoto()
     }
 
     @Test fun bothHostsForgetExpiredAccountAndOnlyMatchingLoginResumes() {
@@ -299,18 +294,16 @@ class TvLibraryTest {
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
     }
 
-    @Test fun failedLinkGetsOneRetryAndBothRenderersDropRemovedFrame() {
+    @Test fun failedLinkGetsOneRetryAndRemovalClearsThePhoto() {
         decodeFailures = 1
         start()
         awaitPhoto()
         assertEquals(2, thumbnailRequests)
-        ui.runOnIdle { vm.setSurfaceRenderer(true) }
-        awaitPhoto()
         ui.runOnIdle { app.slideshow.update(album, emptyList(), listOf("photo")) }
         waitFor { vm.state.value is UiState.Error }
         assertNull(app.slideshow.state.value.frame)
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
-        ui.runOnIdle { vm.setSurfaceRenderer(false); vm.retry() }
+        ui.runOnIdle { vm.retry() }
         awaitPhoto()
         ui.runOnIdle { app.slideshow.update(album, emptyList(), listOf("photo")) }
         waitFor { vm.state.value is UiState.Error }

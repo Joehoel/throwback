@@ -12,7 +12,6 @@ data class SettingsSnapshot(
     val slideSeconds: Int,
     val shuffle: Boolean,
     val captionEnabled: Boolean,
-    val surfaceRenderer: Boolean,
 )
 
 /**
@@ -30,7 +29,6 @@ class Settings(context: Context) {
         slideSeconds = prefs.getInt("slide_seconds", 8).coerceIn(SLIDE_SECONDS),
         shuffle = prefs.getBoolean("shuffle", true),
         captionEnabled = prefs.getBoolean("caption_enabled", true),
-        surfaceRenderer = prefs.getBoolean("surface_renderer", false),
     )
 
     /** Seconds per photo (clamped 3–30). */
@@ -55,14 +53,6 @@ class Settings(context: Context) {
         set(value) {
             prefs.edit { putBoolean("caption_enabled", value) }
             _state.value = _state.value.copy(captionEnabled = value)
-        }
-
-    /** Use the panel's native resolution through [ui.surface.PhotoSurfaceView]. */
-    var surfaceRenderer: Boolean
-        get() = _state.value.surfaceRenderer
-        set(value) {
-            prefs.edit { putBoolean("surface_renderer", value) }
-            _state.value = _state.value.copy(surfaceRenderer = value)
         }
 
     /** Whether the one-time "set as screensaver" hint has been shown. (No reactivity needed.) */

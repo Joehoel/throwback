@@ -1,4 +1,4 @@
-package fyi.kuijper.throwback.ui
+package fyi.kuijper.throwback.render
 
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap

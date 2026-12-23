@@ -49,7 +49,6 @@ fun SettingsScreen(
     onSeconds: (Int) -> Unit,
     onShuffle: (Boolean) -> Unit,
     onCaption: (Boolean) -> Unit,
-    onSurfaceRenderer: (Boolean) -> Unit,
     onClose: () -> Unit,
     onOpenScreensaverSettings: () -> Unit,
     onDisconnect: () -> Unit,
@@ -93,16 +92,6 @@ fun SettingsScreen(
                     subtitle = if (state.captionEnabled) "Datum en gebeurtenis tonen" else "Verborgen",
                     checked = state.captionEnabled,
                     onToggle = { onCaption(!state.captionEnabled) },
-                )
-                Spacer(Modifier.height(SpaceM))
-                SwitchRow(
-                    title = "Scherpere weergave",
-                    subtitle = if (state.surfaceRenderer)
-                        "Aan · experimentele 4K-weergave"
-                    else
-                        "Uit · experimentele 4K-weergave",
-                    checked = state.surfaceRenderer,
-                    onToggle = { onSurfaceRenderer(!state.surfaceRenderer) },
                 )
                 // Only shown when the device exposes a screensaver setting (not every emulator/TV does).
                 if (screensaverConfigurable) {

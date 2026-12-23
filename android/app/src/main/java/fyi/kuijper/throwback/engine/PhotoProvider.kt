@@ -3,7 +3,7 @@ package fyi.kuijper.throwback.engine
 import fyi.kuijper.throwback.FolderSuggestion
 import fyi.kuijper.throwback.db.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoRow
-import fyi.kuijper.throwback.ui.SlideImage
+import fyi.kuijper.throwback.render.SlideImage
 import kotlinx.coroutines.flow.StateFlow
 
 /** An account can outlive a folder selection. Only a verified selection yields a PhotoSource. */
@@ -72,6 +72,5 @@ class PreparedPhoto(private val image: SlideImage, private val verify: suspend (
         verify()
         return image
     }
-    internal val bytes: Long get() = image.sharp.allocationByteCount.toLong() +
-        (image.blurred?.allocationByteCount ?: 0)
+    internal val bytes: Long get() = image.bytes
 }
