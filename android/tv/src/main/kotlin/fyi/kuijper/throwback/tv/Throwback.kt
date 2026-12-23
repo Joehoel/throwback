@@ -41,15 +41,10 @@ class Throwback internal constructor(
     }
 }
 
-private fun <T> withLink(factory: (Address) -> Link, address: Address, operation: (Link) -> T): T {
-    try {
-        return factory(address).use { link -> bounded(60) { operation(link) } }
-    } catch (e: TvFailure) {
-        throw e
-    } catch (_: Exception) {
-        fail("connection_failed", "Check the TV address, debugging authorization and connection port.")
+private fun <T> withLink(factory: (Address) -> Link, address: Address, operation: (Link) -> T): T =
+    withTvError("connection_failed", "Check the TV address, debugging authorization and connection port.") {
+        factory(address).use { link -> bounded(60) { operation(link) } }
     }
-}
 
 class ThrowbackTv internal constructor(
     private val target: SavedTv,
@@ -94,22 +89,13 @@ class ThrowbackTv internal constructor(
         }
     }
 
-    private fun latestRelease(): Release = try {
-        releases.latest()
-    } catch (e: TvFailure) {
-        throw e
-    } catch (_: Exception) {
-        fail("release_unavailable", "Could not read the latest official GitHub release.")
-    }
+    private fun latestRelease() =
+        withTvError("release_unavailable", "Could not read the latest official GitHub release.") { releases.latest() }
 
     private fun <T> withRelease(release: Release, action: (Path, ApkInfo) -> T): T =
         withTemporaryApk { apk ->
-            val candidate = try {
+            val candidate = withTvError("download_failed", "Could not download and verify the official APK.") {
                 releases.download(release, apk)
-            } catch (e: TvFailure) {
-                throw e
-            } catch (_: Exception) {
-                fail("download_failed", "Could not download and verify the official APK.")
             }
             action(apk, candidate)
         }

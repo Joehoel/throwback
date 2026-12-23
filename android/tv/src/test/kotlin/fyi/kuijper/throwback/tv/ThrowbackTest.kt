@@ -54,9 +54,8 @@ class ThrowbackTest {
     private val saved = ThrowbackTv(tv, releases) { fake }
     private val sdk by lazy { Throwback(devices, releases) { fake } }
 
-    private fun error(code: String, action: () -> Unit) {
-        assertEquals(code, assertThrows(TvFailure::class.java, action).code)
-    }
+    private fun error(code: String, action: () -> Unit) =
+        assertThrows(TvFailure::class.java, action).also { assertEquals(code, it.code) }
 
     @Test fun addressesRequireExplicitPairingPort() {
         assertEquals(address, Address.parse("192.168.1.50", defaultPort = 5555))
@@ -75,6 +74,7 @@ class ThrowbackTest {
         error("unknown_device") { devices.select("192.168.1.50") }
         error("device_changed") { devices.save(tv.copy(identity = "b")) }
         devices.forget("lounge")
+        error("unknown_device") { devices.forget("lounge") }
         assertEquals("kitchen", devices.select(null).name)
     }
 
@@ -154,6 +154,17 @@ class ThrowbackTest {
         version = null
         error("not_installed") { saved.install(updateOnly = true) { _, _ -> true } }
         assertEquals(Status(null, null), saved.status())
+        assertEquals(0, installed)
+    }
+
+    @Test fun hidesTransportDetailsButPreservesSpecificFailures() {
+        onDownload = { throw java.io.IOException("private download details") }
+        val failure = error("download_failed") { saved.install { _, _ -> true } }
+        assertFalse(failure.message.orEmpty().contains("private download details"))
+        assertFalse(Files.exists(requireNotNull(download)))
+        val timeout = TvFailure("timeout", "Connection lost")
+        onDownload = { throw timeout }
+        assertSame(timeout, error("timeout") { saved.install { _, _ -> true } })
         assertEquals(0, installed)
     }
 

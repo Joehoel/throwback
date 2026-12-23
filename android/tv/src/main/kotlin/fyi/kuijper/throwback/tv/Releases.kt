@@ -14,7 +14,7 @@ import java.nio.file.Path
 import java.time.Duration
 
 internal data class Release(val tag: String, val size: Int, val digest: String) {
-    val version get() = tag.removePrefix("v")
+    val version = tag.removePrefix("v")
 }
 
 internal interface Releases {
@@ -61,10 +61,9 @@ internal object GitHub : Releases {
         val bytes = bounded(75) {
             get("https://github.com/$REPO/releases/download/$tag/throwback-$tag.apk", release.size)
         }
-        if (bytes.size != release.size || "sha256:${sha256(bytes)}" != release.digest)
-            fail("invalid_apk", "The release checksum does not match.")
+        if (bytes.size != release.size) fail("invalid_apk", "The release checksum does not match.")
         Files.write(destination, bytes)
-        val candidate = verifyThrowback(destination)
+        val candidate = verifyThrowback(destination, expectedDigest = release.digest)
         if (candidate.signer != RELEASE_SIGNER)
             fail("invalid_apk", "The APK is not signed with Throwback's release key.")
         return candidate

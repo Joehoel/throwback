@@ -46,6 +46,11 @@ class MainActivity : ComponentActivity() {
         val screensaverConfigurable = Intent("android.settings.DREAM_SETTINGS")
             .resolveActivity(packageManager) != null
         showHint = screensaverConfigurable && !appSettings.screensaverHintShown
+        fun dismissHint() {
+            appSettings.screensaverHintShown = true
+            showHint = false
+        }
+
         setContent {
             ThrowbackTheme {
                 Surface(
@@ -55,18 +60,13 @@ class MainActivity : ComponentActivity() {
                     val state by vm.state.collectAsState()
 
                     // One-time hint once the show is running, only if the device can configure screensavers.
-                    val configured = state is UiState.Show
-                    if (showHint && configured) {
+                    if (showHint && state is UiState.Show) {
                         ScreensaverHintScreen(
                             onOpenSettings = {
-                                appSettings.screensaverHintShown = true
-                                showHint = false
+                                dismissHint()
                                 openScreensaverSettings()
                             },
-                            onLater = {
-                                appSettings.screensaverHintShown = true
-                                showHint = false
-                            },
+                            onLater = ::dismissHint,
                         )
                     } else {
                         ConnectFlow(

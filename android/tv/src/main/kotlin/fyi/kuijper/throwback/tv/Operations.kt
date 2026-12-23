@@ -38,38 +38,34 @@ internal fun Throwback.listResult(discovery: Boolean = false) = buildJsonObject 
     }
 }
 
-internal fun ThrowbackTv.runCommand(
-    command: String,
-    change: SettingsChange? = null,
-    approve: (String, String) -> Boolean = ::installationDialog,
-) = buildJsonObject {
+internal fun ThrowbackTv.statusResult(launch: Boolean = false) = buildJsonObject {
+    val result = if (launch) open() else status()
     put("device", name)
-    when (command) {
-        "open", "status" -> {
-            val result = if (command == "open") open() else status()
-            if (command == "open") put("opened", true)
-            put("installed", result.version != null)
-            put("version", result.version)
-            put("controlAvailable", result.foreground != null)
-            result.foreground?.let { put("state", Json.encodeToJsonElement(it)) }
-        }
-        "install", "update" -> {
-            val result = install(command == "update", approve)
-            put("version", result.version)
-            put("changed", result.changed)
-        }
-        "settings" -> {
-            val state = if (change == null) control(Action.STATUS) else settings(change)
-            put("settings", Json.encodeToJsonElement(state.settings))
-        }
-        else -> {
-            val action = playback[command] ?: fail("invalid_command", "Unknown operation.")
-            put("state", Json.encodeToJsonElement(control(action)))
-        }
-    }
+    if (launch) put("opened", true)
+    put("installed", result.version != null)
+    put("version", result.version)
+    put("controlAvailable", result.foreground != null)
+    result.foreground?.let { put("state", Json.encodeToJsonElement(it)) }
 }
 
-internal fun failure(e: Exception): JsonObject {
+internal fun Installation.result(device: String) = buildJsonObject {
+    put("device", device)
+    put("version", version)
+    put("changed", changed)
+}
+
+internal fun ThrowbackTv.settingsResult(change: SettingsChange? = null) = buildJsonObject {
+    val state = if (change == null) control(Action.STATUS) else settings(change)
+    put("device", name)
+    put("settings", Json.encodeToJsonElement(state.settings))
+}
+
+internal fun ThrowbackTv.playbackResult(action: Action) = buildJsonObject {
+    put("device", name)
+    put("state", Json.encodeToJsonElement(control(action)))
+}
+
+internal fun failure(e: Exception, hint: String? = null): JsonObject {
     val error = when (e) {
         is TvFailure -> e
         is IllegalArgumentException -> TvFailure("invalid_input", "Check the argument types and values.")
@@ -77,6 +73,6 @@ internal fun failure(e: Exception): JsonObject {
     }
     return buildJsonObject {
         put("error", error.code)
-        put("message", error.message)
+        put("message", hint ?: error.message)
     }
 }

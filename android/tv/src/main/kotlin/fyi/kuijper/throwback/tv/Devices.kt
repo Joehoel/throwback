@@ -14,9 +14,18 @@ class TvFailure(val code: String, message: String) : Exception(message)
 
 internal fun fail(code: String, message: String): Nothing = throw TvFailure(code, message)
 
+/** Keep specific TV failures and hide raw transport details from callers. */
+internal inline fun <T> withTvError(code: String, message: String, operation: () -> T): T = try {
+    operation()
+} catch (e: TvFailure) {
+    throw e
+} catch (_: Exception) {
+    fail(code, message)
+}
+
 data class Address(val host: String, val port: Int) {
     init {
-        if (host.isBlank() || !host.matches(Regex("[a-zA-Z0-9._:%-]+")) || port !in 1..65535)
+        if (!host.matches(Regex("[a-zA-Z0-9._:%-]+")) || port !in 1..65535)
             fail("invalid_address", "Use a TV address like 192.168.1.50:5555.")
     }
 
@@ -36,20 +45,17 @@ data class Address(val host: String, val port: Int) {
 internal data class SavedTv(val name: String, val address: Address, val identity: String)
 
 /** Only the local CLI can write this list. MCP calls resolve an exact alias, never a network address. */
-internal class Devices(val dir: Path) {
+internal class Devices(private val dir: Path) {
     private val file = dir.resolve("devices.properties")
 
     fun prepareKey() {
         Files.createDirectories(dir)
-        if (dir.fileSystem.supportedFileAttributeViews().contains("posix")) {
-            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"))
-        }
+        val posix = "posix" in dir.fileSystem.supportedFileAttributeViews()
+        if (posix) Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"))
         val key = dir.resolve("adbkey")
         KadbCert.configure(OkioFilePrivateKeyStore(key.toOkioPath()), KadbCertPolicy(autoHealInvalidPrivateKey = false))
         KadbCert.ensureReady()
-        if (dir.fileSystem.supportedFileAttributeViews().contains("posix")) {
-            Files.setPosixFilePermissions(key, PosixFilePermissions.fromString("rw-------"))
-        }
+        if (posix) Files.setPosixFilePermissions(key, PosixFilePermissions.fromString("rw-------"))
     }
 
     fun list(): List<SavedTv> {
@@ -61,10 +67,13 @@ internal class Devices(val dir: Path) {
         }
     }
 
+    private fun List<SavedTv>.named(name: String) =
+        firstOrNull { it.name == name }
+            ?: fail("unknown_device", "Unknown TV. Choose a saved name from devices.")
+
     fun select(name: String?): SavedTv {
         val known = list()
-        if (name != null) return known.firstOrNull { it.name == name }
-            ?: fail("unknown_device", "Unknown TV. Choose a saved name from devices.")
+        if (name != null) return known.named(name)
         return known.singleOrNull() ?: if (known.isEmpty()) fail("no_device", "Connect a TV first with throwback connect.")
             else fail("ambiguous_device", "Choose one TV by name.")
     }
@@ -77,8 +86,8 @@ internal class Devices(val dir: Path) {
     }
 
     fun forget(name: String) {
-        val tv = select(name)
-        write(list() - tv)
+        val known = list()
+        write(known - known.named(name))
     }
 
     private fun write(devices: List<SavedTv>) {

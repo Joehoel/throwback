@@ -18,9 +18,15 @@ internal const val RELEASE_SIGNER = "322327214e9a6486a787e3ff2602c0a620f7ef20aaf
 
 internal data class ApkInfo(val signer: String, val versionCode: Long, val digest: String)
 
-internal fun verifyThrowback(apk: Path): ApkInfo {
-    try {
+internal fun verifyThrowback(apk: Path, expectedDigest: String? = null): ApkInfo =
+    withTvError("invalid_apk", "Expected a signed APK for $APP_ID with one signing certificate and a valid version code.") {
         require(Files.size(apk) in 1..MAX_APK_BYTES.toLong())
+        // Check the private snapshot before parsing it. Reuse its digest for the installed-build comparison.
+        val hash = MessageDigest.getInstance("SHA-256")
+        DigestInputStream(Files.newInputStream(apk), hash).use { it.transferTo(OutputStream.nullOutputStream()) }
+        val digest = "sha256:" + HexFormat.of().formatHex(hash.digest())
+        if (expectedDigest != null && digest != expectedDigest) fail("invalid_apk", "The release checksum does not match.")
+
         val result = ApkVerifier.Builder(apk.toFile()).build().verify()
         require(result.isVerified)
         // A rotated APK can present different signing certificates to different Android versions.
@@ -32,13 +38,8 @@ internal fun verifyThrowback(apk: Path): ApkInfo {
         require(ApkUtils.getPackageNameFromBinaryAndroidManifest(manifest.duplicate()) == APP_ID)
         val versionCode = ApkUtils.getLongVersionCodeFromBinaryAndroidManifest(manifest)
         require(versionCode > 0)
-        val hash = MessageDigest.getInstance("SHA-256")
-        DigestInputStream(Files.newInputStream(apk), hash).use { it.transferTo(OutputStream.nullOutputStream()) }
-        return ApkInfo(signer, versionCode, "sha256:" + HexFormat.of().formatHex(hash.digest()))
-    } catch (_: Exception) {
-        fail("invalid_apk", "Expected a signed APK for $APP_ID with one signing certificate and a valid version code.")
+        ApkInfo(signer, versionCode, digest)
     }
-}
 
 internal fun <T> withTemporaryApk(action: (Path) -> T): T {
     val apk = Files.createTempFile("throwback-", ".apk")
@@ -51,11 +52,9 @@ internal fun <T> withTemporaryApk(action: (Path) -> T): T {
 
 internal fun <T> withLocalApk(source: Path, action: (Path, ApkInfo) -> T): T = withTemporaryApk { apk ->
     // Keep the private file's permissions. The user can rebuild the source while the prompt is open.
-    try {
+    withTvError("invalid_apk", "Choose a readable local Throwback APK up to 100 MB.") {
         require(Files.isRegularFile(source) && Files.size(source) in 1..MAX_APK_BYTES.toLong())
         Files.newOutputStream(apk).use { Files.copy(source, it) }
-    } catch (_: Exception) {
-        fail("invalid_apk", "Choose a readable local Throwback APK up to 100 MB.")
     }
     action(apk, verifyThrowback(apk))
 }

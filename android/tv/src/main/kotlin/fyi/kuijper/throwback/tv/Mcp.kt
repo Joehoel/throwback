@@ -31,29 +31,17 @@ private fun ToolSchema.validate(args: JsonObject) {
             invalid("Set device to one exact name from list_tvs.")
         }
     }
-    if ("action" in allowed) {
-        val action = args["action"] as? JsonPrimitive
-        if (action == null || !action.isString || action.content !in playback) {
-            invalid("Set action to one of ${playback.keys.joinToString()}.")
-        }
-    }
 }
 
 private fun JsonObject.settingsChange(): SettingsChange {
     if (size == 1) invalid("Specify at least one of interval, shuffle or captions alongside device.")
-    fun flag(key: String): Boolean? {
-        val value = get(key) ?: return null
-        if (value !is JsonPrimitive || value.isString || value.booleanOrNull == null) {
-            invalid("Set $key to true or false without quotes.")
-        }
-        return value.boolean
+    fun flag(key: String) = get(key)?.let { value ->
+        (value as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+            ?: invalid("Set $key to true or false without quotes.")
     }
     val seconds = get("interval")?.let { value ->
-        val seconds = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
-        if (seconds == null || seconds !in SLIDE_SECONDS) {
-            invalid("Set interval to a whole number from ${SLIDE_SECONDS.first} to ${SLIDE_SECONDS.last} seconds.")
-        }
-        seconds
+        (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf(SLIDE_SECONDS::contains)
+            ?: invalid("Set interval to a whole number from ${SLIDE_SECONDS.first} to ${SLIDE_SECONDS.last} seconds.")
     }
     return SettingsChange(seconds, flag("shuffle"), flag("captions"))
 }
@@ -73,10 +61,10 @@ private fun toolFailure(e: Exception, args: JsonObject): JsonObject {
         }
         else -> null
     }
-    return if (message == null) failure(e) else failure(TvFailure(e.code, message))
+    return failure(e, message)
 }
 
-internal fun tvServer(sdk: Throwback): Server {
+private fun tvServer(sdk: Throwback): Server {
     val server = Server(
         Implementation("throwback", "1.0.0"),
         ServerOptions(capabilities = ServerCapabilities(tools = ServerCapabilities.Tools(listChanged = false))),
@@ -128,34 +116,41 @@ internal fun tvServer(sdk: Throwback): Server {
         "get_tv_status",
         "Check installation, version and control availability. Foreground state includes playback, indexing and settings. SETUP needs attention on the TV.",
         McpSchemas.status, readOnly = true,
-    ) { target(it).runCommand("status") }
+    ) { target(it).statusResult() }
     tool(
         "open_throwback",
         "Open the installed app and return its current status. If it is still starting, check get_tv_status later. Never installs the app.",
         McpSchemas.opened,
-    ) { target(it).runCommand("open") }
+    ) { target(it).statusResult(launch = true) }
     tool(
         "install_throwback",
         "Install or update the official release on explicit request. Requires local approval for changes. Returns the installed version and whether it changed.",
         McpSchemas.installation,
-    ) { target(it).runCommand("install") }
+    ) {
+        val tv = target(it)
+        tv.install(approve = ::installationDialog).result(tv.name)
+    }
     tool(
         "control_slideshow",
         "Pause, resume or show the next or previous photo in the active foreground slideshow. Returns updated state. Never retry next or previous automatically.",
         McpSchemas.playbackState, McpSchemas.control,
-    ) { target(it).runCommand(it.getValue("action").jsonPrimitive.content) }
+    ) { args ->
+        val action = (args["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(playback::get)
+            ?: invalid("Set action to one of ${playback.keys.joinToString()}.")
+        target(args).playbackResult(action)
+    }
     tool(
         "get_settings",
         "Read seconds per photo, shuffle and captions from the foreground app. Skip when you already have current settings from status or playback.",
         McpSchemas.slideshowSettings, readOnly = true,
-    ) { target(it).runCommand("settings") }
+    ) { target(it).settingsResult() }
     tool(
         "update_slideshow_settings",
         "Set seconds per photo (interval), shuffle or captions together in the foreground app. Supply at least one. Returns all settings, preserving omitted values.",
         McpSchemas.slideshowSettings, McpSchemas.update,
     ) {
         val change = it.settingsChange()
-        target(it).runCommand("settings", change)
+        target(it).settingsResult(change)
     }
     return server
 }

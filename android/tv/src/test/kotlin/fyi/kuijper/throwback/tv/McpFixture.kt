@@ -7,15 +7,17 @@ import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
 
+private val release = Release("v1.2.0", 1, "simulated")
+
 /** Test-only MCP target. No network, Android device, desktop dialog, or real saved TV directory. */
 internal class McpFixture(dir: Path) {
     val lounge = SimulatedTv("woonkamer", screen = Screen.SHOW)
     val bedroom = SimulatedTv("slaapkamer", screen = null)
-    val kitchen = SimulatedTv("keuken", screen = null, version = null)
+    val kitchen = SimulatedTv("keuken", screen = null, apk = null)
     val televisions = listOf(lounge, bedroom, kitchen)
     private val devices = Devices(dir)
     private val releases = object : Releases {
-        override fun latest() = Release("v1.2.0", 1, "unused")
+        override fun latest() = release
         override fun download(release: Release, destination: Path) = error("No real downloads in evaluations")
     }
     val sdk = Throwback(devices, releases) { address ->
@@ -29,9 +31,10 @@ internal class McpFixture(dir: Path) {
 
 internal class SimulatedTv(
     val name: String,
-    var screen: Screen?,
-    var version: String? = "1.2.0",
+    private var screen: Screen?,
+    var apk: ApkInfo? = ApkInfo(RELEASE_SIGNER, 10200, release.digest),
 ) : Link {
+    val version get() = apk?.let { release.version }
     var versionReads = 0
     var opens = 0
     var position = 1
@@ -42,7 +45,6 @@ internal class SimulatedTv(
 
     override fun identity() = name
     override fun version() = version.also { versionReads++ }
-    var apk = version?.let { ApkInfo(RELEASE_SIGNER, 10200, "unused") }
     override fun installedApk() = apk
     override fun open() {
         opens++

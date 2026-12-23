@@ -43,13 +43,14 @@ private fun installedApkPath(listing: String): String? {
     require(lines.last() == LIST_COMPLETE)
     var system = false
     var path: String? = null
-    for (line in lines.dropLast(1)) {
-        require(line.startsWith("package:") && '=' in line)
+    for (line in lines.subList(0, lines.lastIndex)) {
         // Android paths can contain base64 padding, so only the last '=' separates the ID.
-        val location = line.removePrefix("package:").substringBeforeLast('=')
-        val id = line.substringAfterLast('=')
+        val separator = line.lastIndexOf('=')
+        require(line.startsWith("package:") && separator >= 0)
+        val id = line.substring(separator + 1)
         require(id.matches(packageId))
         if (id != "android" && id != APP_ID) continue
+        val location = line.substring("package:".length, separator)
         require(location.matches(apkPath) && "/../" !in location)
         if (id == "android") {
             require(!system)
@@ -94,12 +95,8 @@ internal fun <T> bounded(seconds: Long, operation: () -> T): T {
 
 internal fun pair(address: Address, code: String) {
     if (!Regex("[0-9]{6}").matches(code)) fail("invalid_code", "Expected a six-digit pairing code.")
-    try {
+    withTvError("pair_failed", "Check wireless debugging, the temporary pairing port and the six-digit code.") {
         bounded(40) { runBlocking { Kadb.pair(address.host, address.port, code, "Throwback") } }
-    } catch (e: TvFailure) {
-        throw e
-    } catch (_: Exception) {
-        fail("pair_failed", "Check wireless debugging, the temporary pairing port and the six-digit code.")
     }
 }
 

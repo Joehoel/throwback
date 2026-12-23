@@ -17,6 +17,16 @@ class ApkIntegrationTest {
     private val other = Path.of(System.getProperty("testApk"))
     private val fixture by lazy { McpFixture(folder.root.toPath()) }
 
+    @Test fun checksTheSnapshotDigestBeforeParsingTheApk() {
+        val digest = "sha256:" + sha256(Files.readAllBytes(app))
+        assertEquals(digest, verifyThrowback(app, expectedDigest = digest).digest)
+        val malformed = folder.newFile("partial.apk").toPath()
+        Files.writeString(malformed, "partial download")
+        val failure = assertThrows(TvFailure::class.java) { verifyThrowback(malformed, expectedDigest = digest) }
+        assertEquals("invalid_apk", failure.code)
+        assertEquals("The release checksum does not match.", failure.message)
+    }
+
     @Test fun cliComparesLocalBuildWithTheVerifiedInstalledApkWithoutApproval() {
         val listing = """
             package:/system/framework/framework-res.apk=android
@@ -25,7 +35,6 @@ class ApkIntegrationTest {
         """.trimIndent()
         val apk = requireNotNull(inspectInstalled({ listing }) { _, copy -> Files.copy(app, copy, REPLACE_EXISTING) })
         assertNotEquals(RELEASE_SIGNER, apk.signer)
-        assertEquals("sha256:" + sha256(Files.readAllBytes(app)), apk.digest)
         assertTrue(apk.versionCode > 0)
         fixture.lounge.apk = apk
         val args = listOf("install", "--device", "woonkamer", "--apk", app.toString(), "--check-only", "--json")

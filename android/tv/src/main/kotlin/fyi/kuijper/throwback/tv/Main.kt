@@ -19,7 +19,7 @@ private val usage = """
     install --apk PATH [--check-only]       Install a local Throwback build from a terminal
     open | status                           Open Throwback or check its version and slideshow
     pause | resume | next | previous        Control the foreground slideshow
-    settings [--interval 3..30] [--shuffle on|off] [--captions on|off]
+    settings [--interval $SLIDE_SECONDS] [--shuffle on|off] [--captions on|off]
     mcp                                     Run the local stdio server
 
     Select a saved TV with --device when more than one exists.
@@ -117,7 +117,7 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
         "off" -> false
         else -> fail("invalid_input", "Use $key on or $key off.")
     }
-    val json = rest.remove("--json")
+    val console = if (rest.remove("--json")) null else System.console()
     val device = option("--device")
     val command = rest.removeFirstOrNull() ?: invalid()
     fun checkEmpty() { if (rest.isNotEmpty()) invalid() }
@@ -131,8 +131,7 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
         }
         "pair" -> {
             val address = Address.parse(rest.singleOrNull() ?: invalid())
-            val console = System.console()
-            if (json || console == null) fail("terminal_required", "Pair from an interactive terminal.")
+            if (console == null) fail("terminal_required", "Pair from an interactive terminal.")
             val input = console.readPassword("Pairing code on TV: ") ?: invalid()
             try { sdk.pair(address, String(input)) } finally { input.fill(' ') }
             buildJsonObject {
@@ -151,24 +150,38 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
             sdk.forget(name)
             buildJsonObject { put("forgotten", name) }
         }
-        "settings", "status", "open", "install", "update", in playback -> {
-            val checkOnly = command in setOf("install", "update") && rest.remove("--check-only")
-            val source = if (command == "install") option("--apk") else null
-            val change = if (command == "settings" && rest.isNotEmpty()) {
-                val interval = option("--interval")?.let {
-                    it.toIntOrNull()?.takeIf(SLIDE_SECONDS::contains)
-                        ?: fail("invalid_input", "Use --interval with a whole number from ${SLIDE_SECONDS.first} to ${SLIDE_SECONDS.last}.")
-                }
-                val shuffle = toggle("--shuffle")
-                val captions = toggle("--captions")
-                if (interval == null && shuffle == null && captions == null) invalid()
-                SettingsChange(interval, shuffle, captions)
-            } else null
+        "status", "open" -> {
             checkEmpty()
-            if (checkOnly) {
+            sdk.tv(device).statusResult(launch = command == "open")
+        }
+        "settings" -> {
+            if (rest.isEmpty()) return sdk.tv(device).settingsResult()
+            val interval = option("--interval")?.let {
+                it.toIntOrNull()?.takeIf(SLIDE_SECONDS::contains)
+                    ?: fail("invalid_input", "Use --interval with a whole number from ${SLIDE_SECONDS.first} to ${SLIDE_SECONDS.last}.")
+            }
+            val shuffle = toggle("--shuffle")
+            val captions = toggle("--captions")
+            checkEmpty()
+            sdk.tv(device).settingsResult(SettingsChange(interval, shuffle, captions))
+        }
+        "install", "update" -> {
+            val checkOnly = rest.remove("--check-only")
+            val updateOnly = command == "update"
+            val source = if (updateOnly) null else option("--apk")
+            checkEmpty()
+            if (source != null && !checkOnly) {
+                if (console == null) fail("terminal_required", "Confirm a local APK in an interactive terminal.")
                 val tv = sdk.tv(device)
-                val check = if (source == null) tv.checkInstallation(updateOnly = command == "update")
-                    else tv.checkLocal(Path.of(source))
+                val apk = Path.of(source).toAbsolutePath()
+                return tv.installLocal(apk) { signer ->
+                    console.printf("Local file %s%nSigner SHA-256 %s%n", apk, signer)
+                    console.readLine("Trust this build and install on %s? [y/N] ", tv.name)?.lowercase() in listOf("y", "yes")
+                }.result(tv.name)
+            }
+            val tv = sdk.tv(device)
+            if (checkOnly) {
+                val check = if (source == null) tv.checkInstallation(updateOnly) else tv.checkLocal(Path.of(source))
                 return buildJsonObject {
                     put("device", tv.name)
                     put("compatible", true)
@@ -177,27 +190,15 @@ internal fun cli(sdk: Throwback, args: List<String>): JsonObject {
                     put("candidateVersionCode", check.candidateVersionCode)
                 }
             }
-            if (source != null) {
-                val console = System.console()
-                if (json || console == null) fail("terminal_required", "Confirm a local APK in an interactive terminal.")
-                val tv = sdk.tv(device)
-                val apk = Path.of(source).toAbsolutePath()
-                val installed = tv.installLocal(apk) { signer ->
-                    console.printf("Local file %s%nSigner SHA-256 %s%n", apk, signer)
-                    console.readLine("Trust this build and install on %s? [y/N] ", tv.name)?.lowercase() in listOf("y", "yes")
-                }
-                return buildJsonObject {
-                    put("device", tv.name)
-                    put("changed", installed.changed)
-                    put("version", installed.version)
-                }
-            }
-            sdk.tv(device).runCommand(command, change) { name, version ->
-                val console = System.console()
-                if (json || console == null) installationDialog(name, version)
+            tv.install(updateOnly) { name, version ->
+                if (console == null) installationDialog(name, version)
                 else console.readLine("Install Throwback %s on %s? [y/N] ", version, name)?.lowercase() in listOf("y", "yes")
-            }
+            }.result(tv.name)
         }
-        else -> invalid()
+        else -> {
+            val action = playback[command] ?: invalid()
+            checkEmpty()
+            sdk.tv(device).playbackResult(action)
+        }
     }
 }
