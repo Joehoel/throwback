@@ -31,12 +31,9 @@ internal object PhotoParser {
             event = event,
             year = null,
             folderYear = year,
-            version = item.optStringOrNull("cTag") ?: item.optStringOrNull("eTag"),
-            description = if (item.has("description")) {
-                // OneDrive sometimes returns descriptions HTML-encoded (&amp; &quot; &#39; ...);
-                // decode all HTML4 entities.
-                item.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4)
-            } else null,
+            version = GraphSchema.version(item),
+            // OneDrive sometimes returns descriptions HTML-encoded.
+            description = item.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4),
             taken = null,
             path = folderPath,
             lat = item.optJSONObject("location")?.coord("latitude"),

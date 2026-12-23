@@ -21,7 +21,6 @@ internal object OneDriveAuth {
         val userCode: String,
         val verificationUri: String,
         val intervalSeconds: Int,
-        val message: String,
     )
 
     data class Tokens(
@@ -31,7 +30,7 @@ internal object OneDriveAuth {
     )
 
     /** The refresh token is invalid/expired: the user must log in again. */
-    class ReauthRequired(@Suppress("UNUSED_PARAMETER") message: String) : SourceFailure(Failure.SignIn)
+    class ReauthRequired : SourceFailure(Failure.SignIn)
 
     class LoginFailed(reason: String) : SourceFailure(when (reason) {
         "expired_token", "code_expired" -> Failure.CodeExpired
@@ -46,7 +45,6 @@ internal object OneDriveAuth {
             userCode = json.getString("user_code"),
             verificationUri = json.getString("verification_uri"),
             intervalSeconds = json.optInt("interval", 5).coerceAtLeast(1),
-            message = json.optString("message"),
         )
     }
 
@@ -80,7 +78,7 @@ internal object OneDriveAuth {
             when (val reason = json.optStringOrNull("error")) {
                 null -> if (!response.isSuccessful) throw GraphFailure(response.code)
                 "authorization_pending", "slow_down" -> Unit
-                "invalid_grant" -> throw ReauthRequired("OneDrive invalid_grant")
+                "invalid_grant" -> throw ReauthRequired()
                 else -> throw LoginFailed(reason)
             }
             json

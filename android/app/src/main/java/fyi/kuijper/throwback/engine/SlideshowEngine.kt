@@ -57,15 +57,12 @@ class SlideshowEngine(
         val member = selection?.get(id) ?: throw PhotoUnavailable()
         member.source.prepare(row(member), ImageSize())
     }
-    private var photos: Photos? = null
     private var selection: Selection? = null
     private var order: PhotoOrder? = null
     private var intervalMillis: Long? = null
     private var loop: Job? = null
     private var dates: Job? = null
     private val openLock = Mutex()
-    private var opening = 0L
-    private var loading: Photos? = null
     private val buffered = mutableListOf<() -> Unit>()
     private val revoked = mutableSetOf<PhotoSource>()
 
@@ -87,46 +84,37 @@ class SlideshowEngine(
         val shuffle = order == Order.Shuffle
         val millis = interval?.inWholeMilliseconds
         require(millis == null || millis > 0) { "Slide interval must be positive" }
-        if (photos === query && loop?.isActive == true && this.order?.shuffle == shuffle && intervalMillis == millis) {
+        val reuse = selection?.query === query
+        if (reuse && loop?.isActive == true && this.order?.shuffle == shuffle && intervalMillis == millis) {
             return this
         }
         intervalMillis = millis
-        if (photos !== query) {
+        if (!reuse) {
             reset()
             val beforeLoad = settings().shuffle
-            val generation = opening
-            loading = query
             val candidates = Selection(query)
+            selection = candidates
             val initial = try {
                 withContext(Dispatchers.Default) {
-                    val items = mutableMapOf<String, PhotoKey>()
-                    for (source in query.sources) {
-                        val (changed, removed) = candidates.update(source, db.playlist(source.scopeId), emptyList())
-                        for (key in changed) items[key.id] = key
-                        removed.forEach(items::remove)
-                    }
-                    PhotoOrder(items.values.toList(), shuffle)
+                    PhotoOrder(candidates.initialKeys(db::playlist), shuffle)
                 }
             } catch (e: Exception) {
-                if (generation == opening) reset()
+                if (selection === candidates) reset()
                 throw e
             }
-            if (generation != opening) return this
+            if (selection !== candidates) return this
             // Remote settings can change while Room is loading the initial order.
             val afterLoad = settings().shuffle
             if (afterLoad != beforeLoad) initial.shuffle = afterLoad
-            photos = query
-            selection = candidates
             this.order = initial
             _state.value = State(hasPhotos = initial.hasPhotos, pendingDates = candidates.pending.isNotEmpty())
-            loading = null
             buffered.toList().also { buffered.clear() }.forEach { it() }
-            if (generation != opening) return this
+            if (selection !== candidates) return this
             for (source in query.sources - revoked) scope.launch {
                 try {
                     source.refresh()
                 } catch (_: PhotoUnavailable) {
-                    if (generation == opening) revoke(source.scopeId)
+                    if (selection === candidates) revoke(source.scopeId)
                 }
             }
             resolvePending(candidates)
@@ -138,19 +126,19 @@ class SlideshowEngine(
     }
 
     fun update(folderId: String, upserts: List<PhotoKey>, removed: List<String>) {
-        if (loading?.sources?.any { it.scopeId == folderId } == true) {
+        val selection = selection ?: return
+        val source = selection.source(folderId) ?: return
+        if (source in revoked) return
+        val order = order
+        if (order == null) {
+            // Only the immutable query is safe to inspect while the initial selection loads.
             buffered += { update(folderId, upserts, removed) }
             return
         }
-        val source = photos?.sources?.firstOrNull { it.scopeId == folderId } ?: return
-        if (source in revoked) return
-        val selection = selection ?: return
         val (changed, gone) = selection.update(source, upserts, removed)
-        val order = order ?: return
         val current = order.current
-        val visible = state.value.frame?.photo
-        val shownId = visible?.let { row ->
-            photos?.sources?.firstOrNull { it.scopeId == row.rootId }?.id?.prefix?.plus(row.id)
+        val shownId = state.value.frame?.photo?.let { row ->
+            selection.source(row.rootId)?.id?.prefix?.plus(row.id)
         }
         order.update(changed, gone)
         changed.forEach { images.discard(it.id) }
@@ -167,16 +155,17 @@ class SlideshowEngine(
     }
 
     fun revoke(scopeId: String) {
-        if (loading?.sources?.any { it.scopeId == scopeId } == true) {
+        val selection = selection ?: return
+        val source = selection.source(scopeId) ?: return
+        if (order == null) {
             buffered += { revoke(scopeId) }
             return
         }
-        val source = photos?.sources?.firstOrNull { it.scopeId == scopeId } ?: return
-        if (photos?.sources?.size == 1) {
+        if (selection.query.sources.size == 1) {
             reset()
             return
         }
-        update(scopeId, emptyList(), selection?.items(source).orEmpty())
+        update(scopeId, emptyList(), selection.items(source))
         revoked.add(source)
     }
 
@@ -193,14 +182,11 @@ class SlideshowEngine(
     }
 
     fun reset() {
-        opening++
-        loading = null
         revoked.clear()
         buffered.clear()
         stop()
         dates?.cancel()
         dates = null
-        photos = null
         selection = null
         order = null
         _state.value = State()
@@ -240,10 +226,13 @@ class SlideshowEngine(
                 val member = selection[id] ?: return@launch
                 val metadata = try {
                     val photo = row(member)
-                    var visible: SlideImage? = null
-                    images.show(id, playlist.window(ahead = 2, behind = 1)) { visible = it.forDisplay() }
+                    val visible = images.show(
+                        id, playlist.window(ahead = 2, behind = 1),
+                        loadCurrent = { member.source.prepare(photo, ImageSize()) },
+                        display = PreparedPhoto::forDisplay,
+                    )
                     currentCoroutineContext().ensureActive()
-                    val frame = Frame(photo, checkNotNull(visible))
+                    val frame = Frame(photo, visible)
                     _state.value = state.value.copy(
                         frame = frame, userInitiated = manual, failure = null, hasPhotos = true,
                     )

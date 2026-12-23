@@ -7,7 +7,6 @@ import com.drew.metadata.exif.ExifSubIFDDirectory
 import com.drew.metadata.xmp.XmpDirectory
 import fyi.kuijper.throwback.db.EmbeddedMetadata
 import java.io.ByteArrayInputStream
-import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.time.LocalDateTime
@@ -25,13 +24,11 @@ import java.time.format.ResolverStyle
  * all the byte-level work we used to hand-roll. Crucially it is pure-JVM, so this whole path now unit-
  * tests without an instrumented device (unlike `androidx.exifinterface`, which it replaced).
  *
- * The caller passes a slice from the front of the file ([DescriptionResolver] sizes it via
+ * The caller passes a slice from the front of the file ([readMetadataHeader] sizes it via
  * [JpegSegments]); that slice must cover the EXIF + XMP `APP1` segments. We keep only the source
  * *order* ([pickCaption]) and text *clean-up* ([cleanCaption]) here, both pure and Android-free.
  */
 internal object ExifCaption {
-
-    fun parse(bytes: ByteArray): String? = parse(ByteArrayInputStream(bytes))
 
     private val cameraTime = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss")
         .withResolverStyle(ResolverStyle.STRICT)
@@ -49,15 +46,6 @@ internal object ExifCaption {
             ?.takeIf { it.year > 0 }?.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
         val complete = JpegSegments.headerEnd(bytes)?.let { it <= bytes.size } == true && !metadata.hasErrors()
         return EmbeddedMetadata(original, caption(metadata), complete)
-    }
-
-    fun parse(input: InputStream): String? {
-        val metadata = try {
-            ImageMetadataReader.readMetadata(input)
-        } catch (_: Exception) {
-            return null
-        }
-        return caption(metadata)
     }
 
     private fun caption(metadata: Metadata): String? {

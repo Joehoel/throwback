@@ -63,7 +63,7 @@ class TvLibraryTest {
             val photo = """{"id":"photo","photo":{},"name":"fixture.jpg","cTag":"one","@microsoft.graph.downloadUrl":"https://synthetic.invalid/media","description":"Testfoto","parentReference":{"driveId":"drive","id":"album"}}"""
             return when {
                 path.endsWith("root/children") -> {
-                    if (denied) throw OneDriveAuth.ReauthRequired("expired")
+                    if (denied) throw OneDriveAuth.ReauthRequired()
                     JSONObject("""{"value":[{"id":"album","name":"Testmap","folder":{}}]}""")
                 }
                 path.endsWith("album/children") && "photo" !in pathOrUrl -> JSONObject("""{"value":[]}""")

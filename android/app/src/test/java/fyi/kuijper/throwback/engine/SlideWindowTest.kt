@@ -20,10 +20,10 @@ class SlideWindowTest {
             calls.add(id)
             if (id == "b") slow.await() else id
         }
-        assertEquals("a", window.show("a", listOf("b", "c")))
+        assertEquals("a", window.show("a", listOf("b", "c")) { it })
         runCurrent()
-        assertEquals("c", window.show("c", listOf("b", "a")))
-        val next = async { window.show("b", listOf("a", "c")) }
+        assertEquals("c", window.show("c", listOf("b", "a")) { it })
+        val next = async { window.show("b", listOf("a", "c")) { it } }
         runCurrent()
         slow.complete("loaded")
         assertEquals("loaded", next.await())
@@ -36,9 +36,9 @@ class SlideWindowTest {
             if (id.startsWith("slow")) try { awaitCancellation() } finally { cancelled.add(id) }
             id
         }
-        val old = async { window.show("slow1", emptyList()) }
+        val old = async { window.show("slow1", emptyList()) { it } }
         runCurrent()
-        assertEquals("a", window.show("a", listOf("slow2")))
+        assertEquals("a", window.show("a", listOf("slow2")) { it })
         runCurrent()
         assertTrue(old.isCancelled)
         assertEquals(listOf("slow1"), cancelled)
@@ -53,11 +53,11 @@ class SlideWindowTest {
             if (id == "b" && fail) throw IOException()
             id
         }
-        assertEquals("a", window.show("a", listOf("b")))
+        assertEquals("a", window.show("a", listOf("b")) { it })
         runCurrent()
-        assertTrue(runCatching { window.show("b", emptyList()) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { window.show("b", emptyList()) { it } }.exceptionOrNull() is IOException)
         fail = false
-        assertEquals("b", window.show("b", emptyList()))
+        assertEquals("b", window.show("b", emptyList()) { it })
     }
 
     @Test fun verificationPrecedesPrefetchAndTheFarthestImageIsEvictedFirst() = runTest {
@@ -69,10 +69,33 @@ class SlideWindowTest {
         window.show("a", listOf("b", "c")) { calls.add("verified") }
         runCurrent()
         assertEquals(listOf("a", "verified", "b", "c"), calls)
-        window.show("b", listOf("c"))
+        window.show("b", listOf("c")) { it }
         runCurrent()
         assertEquals(1, calls.count { it == "b" })
         assertEquals(2, calls.count { it == "c" })
+    }
+
+    @Test fun eachLoadIsWeighedOnceAndEveryDisplayIsVerified() = runTest {
+        val weighed = mutableListOf<String>()
+        val window = SlideWindow(backgroundScope, weight = { id: String -> weighed.add(id); 1L }) { it }
+        val displayed = mutableListOf<String>()
+        for (id in listOf("a", "b", "a")) {
+            val neighbours = listOf("a", "b", "c") - id
+            assertEquals("display $id", window.show(id, neighbours) { displayed += it; "display $it" })
+            runCurrent()
+        }
+        assertEquals(listOf("a", "b", "c"), weighed)
+        assertEquals(listOf("a", "b", "a"), displayed)
+    }
+
+    @Test fun oversizedCurrentCancelsPrefetchButStaysVisible() = runTest {
+        val calls = mutableListOf<String>()
+        val window = SlideWindow(backgroundScope, budget = 1L, weight = { 2L }) { id -> id.also { calls += id } }
+        repeat(2) {
+            assertEquals("a", window.show("a", listOf("b")) { it })
+            runCurrent()
+        }
+        assertEquals(listOf("a"), calls)
     }
 
     @Test fun failedVerificationStartsNoNeighbourDownloads() = runTest {

@@ -3,6 +3,7 @@ package fyi.kuijper.throwback.engine
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.player.PhotoKey
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.MonthDay
@@ -32,6 +33,16 @@ class PhotosTest {
         assertEquals(id, changed.single().id)
         assertSame(album, selection[id]?.source)
         assertEquals(listOf(id), selection.update(album, emptyList(), listOf("p")).second)
+    }
+
+    @Test fun initialOrderIncludesOnlyTheFinalMatchesAcrossGrants() = runBlocking {
+        val selection = Selection(all.photos - album.photos)
+        val keys = selection.initialKeys { scope ->
+            if (scope == all.scopeId) listOf(photo, photo.copy(id = "keep")) else listOf(photo)
+        }
+        assertEquals(listOf(photo.copy(id = all.id.prefix + "keep")), keys)
+        val restored = selection.update(album, emptyList(), listOf(photo.id)).first.single()
+        assertSame(all, selection[restored.id]?.source)
     }
 
     @Test fun copiesAndIdenticalIdsInDifferentAccountsAndProvidersRemainDistinct() {

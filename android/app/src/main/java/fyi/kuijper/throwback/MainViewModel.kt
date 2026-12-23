@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
  * in the engines from [AppContainer], not here, so all mutable state sits with its owner and nothing
  * has to be synced by hand.
  */
-class MainViewModel(app: Application, private val container: AppContainer) : AndroidViewModel(app) {
+class MainViewModel(app: Application, container: AppContainer) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, (app as ThrowbackApp).container)
 
     private val provider = container.provider
@@ -138,8 +138,7 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
                         connectJob?.isActive != true -> connect()
                     }
                     Account.Expired, Account.Disconnected -> {
-                        firstPhotosJob?.cancel()
-                        connectJob?.cancel()
+                        cancelPending()
                         picker.reset()
                         previousFolder = null
                         navFlow.value = if (account == Account.Expired) Nav.Failed(Errors.EXPIRED) else Nav.Connect
@@ -149,9 +148,13 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
         }
     }
 
-    fun connect() {
+    private fun cancelPending() {
         connectJob?.cancel()
         firstPhotosJob?.cancel()
+    }
+
+    fun connect() {
+        cancelPending()
         // An immediately rejected folder request can expire the session before launch returns.
         // Publish the job first so the account observer can cancel the correct pending choice.
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -284,15 +287,13 @@ class MainViewModel(app: Application, private val container: AppContainer) : And
     }
 
     fun retry() {
-        connectJob?.cancel()
-        firstPhotosJob?.cancel()
+        cancelPending()
         slideshow.reset()
         if (source != null) startShow() else connect()
     }
 
     fun disconnect() {
-        connectJob?.cancel()
-        firstPhotosJob?.cancel()
+        cancelPending()
         viewModelScope.launch { provider.disconnect() }
     }
 }

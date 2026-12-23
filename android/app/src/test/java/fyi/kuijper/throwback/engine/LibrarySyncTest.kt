@@ -117,12 +117,12 @@ class LibrarySyncTest {
         assertEquals("next", db.deltaLinkFor("root"))
         assertNull(engine.state.value.failure)
         assertEquals(0, bytesRead)
-        val media = GraphMedia(http)
+        val media = GraphMedia(http, root)
         val photo = checkNotNull(db.get("root", "p"))
         failures["content"] = IOException()
-        assertNull(media.metadata(root, photo))
+        assertNull(media.metadata(photo))
         failures.clear()
-        media.metadata(root, photo)
+        media.metadata(photo)
         assertEquals(2, bytesRead)
     }
 
@@ -182,7 +182,7 @@ class LibrarySyncTest {
             assertEquals(listOf("p"), changes.deletedIds)
             GraphSync(http).crawl(root) { fail("unexpected photo") }
             try {
-                GraphMedia(http).thumbnailUrl(root, "p")
+                GraphMedia(http, root).thumbnailUrl(PhotoRow("p", "", "", null, null, null, ""))
                 fail("expected outside library")
             } catch (_: OutsideLibrary) { }
         }
@@ -192,7 +192,7 @@ class LibrarySyncTest {
         val photo = GraphSync(http).refresh(root, "seed").upserts.single()
         assertEquals("p", photo.id)
         assertEquals(0, bytesRead)
-        GraphMedia(http).metadata(root, photo)
+        GraphMedia(http, root).metadata(photo)
         assertEquals(1, bytesRead)
     }
 
@@ -246,7 +246,7 @@ class LibrarySyncTest {
         failures["root/children"] = IOException()
         assertFalse(engine.runOnce(root))
         assertFalse(engine.state.value.syncing)
-        failures["root/children"] = OneDriveAuth.ReauthRequired("expired")
+        failures["root/children"] = OneDriveAuth.ReauthRequired()
         assertFalse(engine.runOnce(root))
         assertTrue(expired)
         assertTrue(engine.state.value.failure is OneDriveAuth.ReauthRequired)
@@ -257,7 +257,7 @@ class LibrarySyncTest {
         throttle = true
         val photo = PhotoRow("p", "p.jpg", "event", null, null, null, "")
         try {
-            GraphMedia(http).metadata(root, photo)
+            GraphMedia(http, root).metadata(photo)
             fail("moved item returned")
         } catch (_: OutsideLibrary) { }
         assertEquals(0, bytesRead)

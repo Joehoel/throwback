@@ -34,15 +34,11 @@ internal class SyncEngine(
 
     /** Join an in-flight pass. A manual retry during the periodic delay runs immediately. */
     suspend fun refresh(root: LibraryRoot) {
-        if (activeRoot != root || !state.value.syncing) {
-            reset()
-            ensure(root)
-        }
+        if (activeRoot != root || !state.value.syncing) start(root)
         state.first { !it.syncing }
     }
 
-    fun ensure(root: LibraryRoot) {
-        if (job?.isActive == true && root == activeRoot) return
+    private fun start(root: LibraryRoot) {
         val oldJob = job
         oldJob?.cancel()
         activeRoot = root

@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import fyi.kuijper.throwback.catalog.PlaceResolver
 import fyi.kuijper.throwback.db.AppDatabase
 import fyi.kuijper.throwback.db.EmbeddedMetadata
+import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.ConnectionUi
 import fyi.kuijper.throwback.engine.ImageSize
@@ -58,7 +59,14 @@ class SlideshowTest {
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {
             withContext(Dispatchers.Main.immediate) {
-                val dao = database.photoDao()
+                val rows = database.photoDao()
+                var reads = 0
+                val dao = object : PhotoDao by rows {
+                    override suspend fun get(rootId: String, id: String): PhotoRow? {
+                        reads++
+                        return rows.get(rootId, id)
+                    }
+                }
                 val photos = Album("root").photos
                 val engine = SlideshowEngine(dao, this) { SettingsSnapshot(30, shuffle = true, captionEnabled = true, surfaceRenderer = false) }
                 val updater = IndexUpdater(dao, PlaceResolver { _, _ -> null }, engine::update)
@@ -68,6 +76,12 @@ class SlideshowTest {
                         updater.store("root", listOf(photo("a")))
                         val first = engine.state.first { it.frame != null }.frame
                         assertEquals("a", first?.photo?.id)
+                        assertEquals(1, reads)
+                        rows.upsertAll("root", listOf(photo("a").copy(description = "Gewijzigd")))
+                        engine.next()
+                        val replay = engine.state.first { it.frame?.photo?.description == "Gewijzigd" }
+                        assertSame(first?.image, replay.frame?.image)
+                        assertEquals(2, reads)
                         engine.togglePause()
                         updater.store("other", listOf(photo("wrong")))
                         updater.store("root", listOf(photo("c"), photo("b")))
@@ -76,7 +90,7 @@ class SlideshowTest {
                         assertTrue(engine.state.value.paused)
                         engine.next()
                         val failed = engine.state.first { it.failure != null }
-                        assertEquals("Caption a", failed.frame?.photo?.description)
+                        assertEquals("Gewijzigd", failed.frame?.photo?.description)
                         engine.next()
                         val next = engine.state.first { it.frame?.photo?.id == "c" }
                         assertNull(next.failure)

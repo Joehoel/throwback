@@ -1,5 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -8,6 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GraphMediaTest {
+    private val root = LibraryRoot("D", "root")
+    private val photo = PhotoRow("p1", "p.jpg", "", null, null, null, "")
 
     /** Fake transport: one lambda decides what a GET returns (or `null` = 404). */
     private class FakeGraphHttp(private val onGet: (String) -> JSONObject?) : GraphHttp {
@@ -20,11 +24,17 @@ class GraphMediaTest {
         override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? = null
     }
 
+    @Test fun aStaleVersionStopsBeforeRequestingAThumbnail() = runBlocking {
+        val media = GraphMedia(FakeGraphHttp { error("Unexpected thumbnail request") }, root)
+        val failure = runCatching { media.thumbnailUrl(photo.copy(version = "old")) }.exceptionOrNull()
+        assertEquals(PhotoUnavailable::class.java, failure?.javaClass)
+    }
+
     @Test
     fun `geeft de thumbnail-URL terug`() = runBlocking {
         // Custom sizes come back as a property named after the size, not a bare top-level `url`.
-        val media = GraphMedia(FakeGraphHttp { JSONObject("""{"c1920x1920":{"url":"https://cdn/x.jpg"}}""") })
-        assertEquals("https://cdn/x.jpg", media.thumbnailUrl(LibraryRoot("D", "root"), "p1"))
+        val media = GraphMedia(FakeGraphHttp { JSONObject("""{"c1920x1920":{"url":"https://cdn/x.jpg"}}""") }, root)
+        assertEquals("https://cdn/x.jpg", media.thumbnailUrl(photo))
     }
 
     @Test
@@ -36,16 +46,16 @@ class GraphMediaTest {
         val media = GraphMedia(FakeGraphHttp { path ->
             requested = path
             JSONObject("""{"c1920x1920":{"url":"https://cdn/x.jpg"}}""")
-        })
-        media.thumbnailUrl(LibraryRoot("D", "root"), "p1")
+        }, root)
+        media.thumbnailUrl(photo)
         assertEquals("/me/drive/items/p1/thumbnails/0?\$select=c1920x1920", requested)
     }
 
     @Test
     fun `geeft null als de thumbnail (nog) niet bestaat`() = runBlocking {
         // 404 → getJsonOrNull returns null; legitimately absent, not an error.
-        val media = GraphMedia(FakeGraphHttp { null })
-        assertNull(media.thumbnailUrl(LibraryRoot("D", "root"), "p1"))
+        val media = GraphMedia(FakeGraphHttp { null }, root)
+        assertNull(media.thumbnailUrl(photo))
     }
 
     @Test
@@ -56,10 +66,10 @@ class GraphMediaTest {
             override suspend fun getJson(pathOrUrl: String) = error("Graph-fout 503")
             override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? = error("Graph-fout 503")
             override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? = null
-        })
+        }, root)
         var threw = false
         try {
-            runBlocking { media.thumbnailUrl(LibraryRoot("D", "root"), "p1") }
+            runBlocking { media.thumbnailUrl(photo) }
         } catch (e: IllegalStateException) {
             threw = true
         }

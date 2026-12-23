@@ -4,6 +4,7 @@ import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.db.withMetadata
 import fyi.kuijper.throwback.engine.FakePhotoDao
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -30,6 +31,24 @@ class CaptureDateTest {
         assertEquals("2024-06-15T00:01:23", row.taken)
         assertEquals(2024, row.year)
         assertTrue(row.metadataRead)
+    }
+
+    @Test fun typedCaptionWinsWithoutSuppressingTheCameraDate() {
+        val metadata = checkNotNull(ExifCaption.read(jpeg("2024:06:15 00:01:23")))
+        val row = scan.copy(description = "Getypt").withMetadata(metadata.copy(caption = "Ingebed"))
+        assertEquals("Getypt", row.description)
+        assertEquals("Ingebed", row.embeddedCaption)
+        assertEquals(2024, row.year)
+    }
+
+    @Test fun absentOrBlankDescriptionUsesTheEmbeddedCaptionWhenAvailable() {
+        val metadata = checkNotNull(ExifCaption.read(jpeg("2024:06:15 00:01:23")))
+        for (description in listOf(null, "   ")) {
+            val item = JSONObject().put("id", "p").put("photo", JSONObject()).put("description", description)
+            val photo = checkNotNull(PhotoParser.toPhotoRow("", item))
+            assertNull(photo.withMetadata(metadata).description)
+            assertEquals("Ingebed", photo.withMetadata(metadata.copy(caption = "Ingebed")).description)
+        }
     }
 
     @Test fun missingOrInvalidDatesCanUseOnlyTheFolderYear() {

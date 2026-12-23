@@ -27,29 +27,17 @@ internal const val ITEM_FIELDS = "id,name,description,folder,file,photo,location
 /** IDs survive moves. Resolve the current chain, including for previously indexed photos and URLs. */
 internal class GraphAccess(private val http: GraphHttp, private val root: LibraryRoot) {
     suspend fun photo(id: String): PhotoRow? {
-        val item = authorized(id, ITEM_FIELDS) ?: return null
+        val item = authorized(id) ?: return null
         return PhotoParser.toPhotoRow(item.getJSONObject("parentReference").optString("path"), item)
     }
 
-    /** Fetch the temporary original URL only on demand. Never put it in a catalog row. */
-    suspend fun original(photo: PhotoRow): String? {
-        val item = authorized(photo.id, "$ITEM_FIELDS,@microsoft.graph.downloadUrl") ?: throw OutsideLibrary()
-        val version = item.optStringOrNull("cTag") ?: item.optStringOrNull("eTag")
-        if (photo.version != null && photo.version != version) throw OutsideLibrary()
-        return item.optStringOrNull("@microsoft.graph.downloadUrl")?.takeIf { it.startsWith("https://") }
-    }
-
-    private suspend fun authorized(id: String, fields: String): JSONObject? {
+    suspend fun authorized(id: String, fields: String = ITEM_FIELDS): JSONObject? {
         val item = current(id, fields) ?: return null
         // An incomplete detail response must not be mistaken for a deletion and advance delta.
         if (item.isNull("file") && item.isNull("photo") && item.isNull("folder")) throw GraphFailure(502)
         if (!GraphSchema.isMediaItem(item)) return null
         if (item.optJSONObject("parentReference")?.optStringOrNull("id") == null) throw GraphFailure(502)
         return item.takeIf { inside(it) }
-    }
-
-    suspend fun requirePhoto(id: String) {
-        if (photo(id) == null) throw OutsideLibrary()
     }
 
     suspend fun folder(id: String): Boolean {

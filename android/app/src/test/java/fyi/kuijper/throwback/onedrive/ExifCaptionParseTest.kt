@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * End-to-end [ExifCaption.parse] over hand-built JPEGs. metadata-extractor is pure-JVM, so this runs
+ * End-to-end [ExifCaption.read] over hand-built JPEGs. metadata-extractor is pure-JVM, so this runs
  * as a plain unit test — no instrumented device. Each JPEG carries real EXIF (Windows XP* tags and/or
  * ImageDescription) and/or an XMP packet, mirroring how a Windows-authored photo stores its caption.
  */
@@ -80,11 +80,11 @@ class ExifCaptionParseTest {
     // The user's bug: caption lives ONLY in the Windows XPTitle (UTF-16). The old reader (and
     // androidx.exifinterface) never looked there, so it was missing on the TV. And the trema survives.
     @Test fun `recovers an XPTitle-only caption with accents`() {
-        assertEquals("Joël op vaderdag", ExifCaption.parse(jpeg(exif = listOf(xp(TagId.XP_TITLE, "Joël op vaderdag")))))
+        assertEquals("Joël op vaderdag", ExifCaption.read(jpeg(exif = listOf(xp(TagId.XP_TITLE, "Joël op vaderdag"))))?.caption)
     }
 
     @Test fun `recovers an XPSubject when there is no title`() {
-        assertEquals("Onderwerp", ExifCaption.parse(jpeg(exif = listOf(xp(TagId.XP_SUBJECT, "Onderwerp")))))
+        assertEquals("Onderwerp", ExifCaption.read(jpeg(exif = listOf(xp(TagId.XP_SUBJECT, "Onderwerp"))))?.caption)
     }
 
     // Clean XMP must win over the mojibake-prone EXIF ImageDescription per ADR-0019's read order.
@@ -93,20 +93,20 @@ class ExifCaptionParseTest {
             exif = listOf(ascii(TagId.IMAGE_DESCRIPTION, "iets ouds")),
             xmp = xmpPacket("dc:description", "Wokken op vaderdag"),
         )
-        assertEquals("Wokken op vaderdag", ExifCaption.parse(bytes))
+        assertEquals("Wokken op vaderdag", ExifCaption.read(bytes)?.caption)
     }
 
     @Test fun `falls back to dc-title when there is no description`() {
-        assertEquals("Zomer in de tuin", ExifCaption.parse(jpeg(xmp = xmpPacket("dc:title", "Zomer in de tuin"))))
+        assertEquals("Zomer in de tuin", ExifCaption.read(jpeg(xmp = xmpPacket("dc:title", "Zomer in de tuin")))?.caption)
     }
 
     // Last resort: only EXIF ImageDescription is present.
     @Test fun `reads EXIF ImageDescription as the last resort`() {
-        assertEquals("Vakantie", ExifCaption.parse(jpeg(exif = listOf(ascii(TagId.IMAGE_DESCRIPTION, "Vakantie")))))
+        assertEquals("Vakantie", ExifCaption.read(jpeg(exif = listOf(ascii(TagId.IMAGE_DESCRIPTION, "Vakantie"))))?.caption)
     }
 
     @Test fun `a photo with no caption metadata yields null`() {
-        assertNull(ExifCaption.parse(jpeg()))
-        assertNull(ExifCaption.parse(ByteArray(0)))
+        assertNull(ExifCaption.read(jpeg())?.caption)
+        assertNull(ExifCaption.read(ByteArray(0))?.caption)
     }
 }

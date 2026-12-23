@@ -33,7 +33,6 @@ internal class OneDrive(
     internal val store = TokenStore(context.app)
     internal val session = Session(store, ::restore) { forget() }
     private val http = transport ?: OkHttpGraphHttp(session::accessToken)
-    private val media = GraphMedia(http)
     private val downloads = Semaphore(2)
     private val graph = GraphClient(http)
     private val sync = SyncEngine(
@@ -88,17 +87,19 @@ internal class OneDrive(
         throw e
     }
 
-    internal fun expire() {
+    private fun detach() {
         sync.reset()
         revoke()
         active.value = emptyList()
+    }
+
+    internal fun expire() {
+        detach()
         session.invalidate()
     }
 
     private suspend fun forget(owner: SourceId? = store.sourceId) {
-        sync.reset()
-        revoke()
-        active.value = emptyList()
+        detach()
         sync.awaitStopped()
         context.index.clearLocations()
         if (owner != null) context.db.forget(owner.prefix)
@@ -113,6 +114,7 @@ internal class OneDrive(
     }
 
     private inner class Source(private val root: LibraryRoot) : PhotoSource {
+        private val media = GraphMedia(http, root)
         override val id = checkNotNull(store.sourceId)
         override val scopeId = root.scopeId
         override val selectionId = root.folderId
@@ -145,13 +147,13 @@ internal class OneDrive(
                 authenticated {
                     loadSlide(context.app, {
                         checkActive()
-                        media.thumbnailUrl(root, photo.id, size, photo) ?: throw GraphFailure(404)
+                        media.thumbnailUrl(photo, size) ?: throw GraphFailure(404)
                     }, photo.id, size.longestEdge, decoder)
                 }
             }
             return PreparedPhoto(image) {
                 checkActive()
-                authenticated { media.verify(root, photo) }
+                authenticated { media.verify(photo) }
                 checkActive()
             }
         }
@@ -159,7 +161,7 @@ internal class OneDrive(
         override suspend fun metadata(photo: PhotoRow) = authenticated {
             checkActive()
             require(photo.rootId == scopeId)
-            media.metadata(root, photo).also { checkActive() }
+            media.metadata(photo).also { checkActive() }
         }
     }
 

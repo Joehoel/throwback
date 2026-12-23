@@ -32,7 +32,7 @@ internal class Session(
         val renewed = OneDriveAuth.refresh(store.refreshToken())
         currentCoroutineContext().ensureActive()
         synchronized(this) {
-            if (generation != startedAt || !store.isConnected) throw OneDriveAuth.ReauthRequired("Session changed")
+            if (generation != startedAt || !store.isConnected) throw OneDriveAuth.ReauthRequired()
             renewed.refreshToken?.let { store.connect(checkNotNull(store.identity), it) }
             tokens = renewed
             renewed.accessToken

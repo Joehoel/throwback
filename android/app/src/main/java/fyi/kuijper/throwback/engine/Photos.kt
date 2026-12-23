@@ -86,7 +86,7 @@ class Photos private constructor(
 fun photosOf(first: Photos, vararg others: Photos) = others.fold(first, Photos::plus)
 
 /** Keep alternate memberships so losing one grant can fall back to another authorized route. */
-internal class Selection(private val query: Photos) {
+internal class Selection(val query: Photos) {
     data class Member(val source: PhotoSource, val key: PhotoKey)
     // A single selected folder needs no per-photo map of alternate memberships.
     private val candidates = if (query.sources.size > 1) mutableMapOf<String, MutableMap<PhotoSource, PhotoKey>>() else null
@@ -95,6 +95,16 @@ internal class Selection(private val query: Photos) {
 
     operator fun get(id: String) = selected[id]
 
+    fun source(scopeId: String) = query.sources.firstOrNull { it.scopeId == scopeId }
+
+    /** Overlapping grants must settle before emitting the initial playlist. */
+    suspend fun initialKeys(load: suspend (String) -> List<PhotoKey>): List<PhotoKey> {
+        for (source in query.sources) {
+            for (key in load(source.scopeId)) put(source, source.id.prefix + key.id, key)
+        }
+        return selected.map { (id, member) -> member.key.copy(id = id) }
+    }
+
     fun items(source: PhotoSource) = candidates?.values?.mapNotNull { it[source]?.id }.orEmpty()
 
     fun update(source: PhotoSource, rows: List<PhotoKey>, removed: List<String>): Pair<List<PhotoKey>, List<String>> {
@@ -102,30 +112,39 @@ internal class Selection(private val query: Photos) {
         val gone = mutableListOf<String>()
         fun change(item: String, key: PhotoKey?) {
             val id = source.id.prefix + item
-            val memberships = if (candidates == null) {
-                if (key == null) emptyMap() else mapOf(source to key)
-            } else {
-                val rowsBySource = candidates.getOrPut(id) { mutableMapOf() }
-                if (key == null) rowsBySource.remove(source) else rowsBySource[source] = key
-                if (rowsBySource.isEmpty()) candidates.remove(id)
-                rowsBySource
-            }
-            pending.remove(id)
             val previous = selected[id]
-            when (val result = query.match(memberships)) {
-                is Photos.Match.Selected -> {
-                    val member = Member(result.source, memberships.getValue(result.source))
-                    selected[id] = member
-                    if (previous != member || result.source == source) changed += member.key.copy(id = id)
-                    return
-                }
-                is Photos.Match.Pending -> pending[id] = Member(result.source, memberships.getValue(result.source))
-                Photos.Match.Excluded -> Unit
+            put(source, id, key)
+            val member = selected[id]
+            // A same-source update can change a caption without changing its ordering key.
+            if (member == null) {
+                if (previous != null) gone += id
+            } else if (previous != member || member.source == source) {
+                changed += member.key.copy(id = id)
             }
-            if (selected.remove(id) != null) gone += id
         }
         removed.forEach { change(it, null) }
         rows.forEach { change(it.id, it) }
         return changed to gone
+    }
+
+    private fun put(source: PhotoSource, id: String, key: PhotoKey?) {
+        val memberships = if (candidates == null) {
+            if (key == null) emptyMap() else mapOf(source to key)
+        } else {
+            val rows = candidates.getOrPut(id) { mutableMapOf() }
+            if (key == null) rows.remove(source) else rows[source] = key
+            if (rows.isEmpty()) candidates.remove(id)
+            rows
+        }
+        pending.remove(id)
+        when (val match = query.match(memberships)) {
+            is Photos.Match.Selected -> {
+                selected[id] = Member(match.source, memberships.getValue(match.source))
+                return
+            }
+            is Photos.Match.Pending -> pending[id] = Member(match.source, memberships.getValue(match.source))
+            Photos.Match.Excluded -> Unit
+        }
+        selected.remove(id)
     }
 }

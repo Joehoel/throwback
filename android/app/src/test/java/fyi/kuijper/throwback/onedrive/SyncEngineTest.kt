@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -47,9 +48,7 @@ class SyncEngineTest {
                 else -> """{"id":"a","photo":{},"parentReference":{"driveId":"drive","id":"root"},"description":"nieuw"}"""
             }
         }
-        engine.ensure(root)
-        engine.ensure(root)
-        runCurrent()
+        engine.refresh(root)
         assertTrue(calls.first().endsWith("token=latest"))
         assertEquals(3, calls.size)
         assertEquals(1, engine.state.value.indexed)
@@ -67,12 +66,11 @@ class SyncEngineTest {
     }
 
     @Test fun `empty, failed and expired first scans stop loading`() = runTest {
-        for (error in listOf(null, IOException(), OneDriveAuth.ReauthRequired("expired"))) {
+        for (error in listOf(null, IOException(), OneDriveAuth.ReauthRequired())) {
             val engine = engine { url ->
                 if ("token=latest" in url || url == "first") seed else if (error == null) """{"value":[]}""" else throw error
             }
-            engine.ensure(root)
-            runCurrent()
+            engine.refresh(root)
             assertFalse(engine.state.value.syncing)
             assertEquals(0, engine.state.value.indexed)
             assertEquals(error?.javaClass, engine.state.value.failure?.javaClass)
@@ -89,11 +87,12 @@ class SyncEngineTest {
                 else -> awaitCancellation()
             }
         }
-        engine.ensure(root)
+        val pending = launch { engine.refresh(root) }
         runCurrent()
         assertEquals(1, engine.state.value.indexed)
         engine.reset()
-        runCurrent()
+        pending.join()
+        engine.awaitStopped()
         assertEquals(fyi.kuijper.throwback.engine.SourceStatus(), engine.state.value)
         assertNotNull(dao.get("root", "a"))
         assertNull(dao.deltaLinkFor("root"))
@@ -110,8 +109,7 @@ class SyncEngineTest {
                 else -> { caughtUp = false; throw GraphFailure(410) }
             }
         }
-        engine.ensure(root)
-        runCurrent()
+        engine.refresh(root)
         assertNotNull(dao.get("root", "a"))
         listing = """{"value":[{"id":"b","photo":{},"parentReference":{"driveId":"drive","id":"root"}}]}"""
         advanceTimeBy(10.minutes)
@@ -123,8 +121,7 @@ class SyncEngineTest {
     @Test fun `a damaged listing is never mistaken for a successful empty scan`() = runTest {
         var listing = photo
         val engine = engine { url -> if ("token=latest" in url || url == "first") seed else listing }
-        engine.ensure(root)
-        runCurrent()
+        engine.refresh(root)
         for (page in listOf(
             "{}", """{"value":[{"photo":{}}]}""", """{"value":[],"@odata.nextLink":42}""",
             """{"value":[{"id":"missing-parent","photo":{}}]}""",
@@ -132,8 +129,7 @@ class SyncEngineTest {
             engine.reset()
             dao.setDeltaLink("root", null)
             listing = page
-            engine.ensure(root)
-            runCurrent()
+            engine.refresh(root)
             assertTrue(engine.state.value.failure is GraphFailure)
             assertEquals(listOf("a"), dao.ids("root"))
             assertNull(dao.deltaLinkFor("root"))
@@ -145,8 +141,7 @@ class SyncEngineTest {
             if ("token=latest" in url) throw GraphFailure(400)
             photo
         }
-        engine.ensure(root)
-        runCurrent()
+        engine.refresh(root)
         assertNull(engine.state.value.failure)
         assertEquals(1, engine.state.value.indexed)
         assertNull(dao.deltaLinkFor("root"))

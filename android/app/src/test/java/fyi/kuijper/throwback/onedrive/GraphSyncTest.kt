@@ -142,7 +142,7 @@ class GraphSyncTest {
 
         val photo = GraphSync(http).refresh(root, "https://g/delta1").upserts.single()
         assertTrue("No file reads during sync", http.byteCounts.isEmpty())
-        GraphMedia(http).metadata(root, photo)
+        GraphMedia(http, root).metadata(photo)
 
         val window = http.byteCounts.singleOrNull()
             ?: error("verwachtte precies één content-GET, kreeg ${http.byteCounts}")
@@ -164,7 +164,7 @@ class GraphSyncTest {
 
     @Test
     fun `netwerkfout, verlopen sessie of annulering bij details levert geen bruikbare delta op`() = runBlocking {
-        for (error in listOf(IOException(), OneDriveAuth.ReauthRequired("401"), CancellationException())) {
+        for (error in listOf(IOException(), OneDriveAuth.ReauthRequired(), CancellationException())) {
             val http = object : GraphHttp {
                 override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) = if (pathOrUrl == "d") {
                     json("""{"value":[{"id":"p","photo":{}}],"@odata.deltaLink":"new"}""")

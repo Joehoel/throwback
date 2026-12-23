@@ -26,7 +26,6 @@ internal class TokenStore internal constructor(private val prefs: SharedPreferen
         get() = prefs.getString("drive_id", null)?.let { DriveIdentity(it, prefs.getString("owner_id", null)) }
 
     val folderId: String? get() = prefs.getString("folder_id", null)
-    val hasFolder: Boolean get() = folderId != null
     val isConnected: Boolean get() = identity != null && prefs.contains("credential")
     val sourceId: SourceId?
         get() = identity?.let { SourceId("onedrive", it.ownerId.orEmpty(), it.id) }
@@ -50,11 +49,11 @@ internal class TokenStore internal constructor(private val prefs: SharedPreferen
     }
 
     fun refreshToken(): String {
-        val value = prefs.getString("credential", null) ?: throw OneDriveAuth.ReauthRequired("Disconnected")
+        val value = prefs.getString("credential", null) ?: throw OneDriveAuth.ReauthRequired()
         return try {
             DeviceCredential.open(value, checkNotNull(identity))
         } catch (_: Exception) {
-            throw OneDriveAuth.ReauthRequired("Device credential unavailable")
+            throw OneDriveAuth.ReauthRequired()
         }
     }
 

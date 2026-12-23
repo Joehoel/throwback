@@ -119,7 +119,7 @@ internal class OkHttpGraphHttp(
             var waitSeconds: Long? = null
             val result = http.newCall(request).read { response ->
                 when (response.code) {
-                    401 -> if (download) null else throw OneDriveAuth.ReauthRequired("Graph HTTP 401")
+                    401 -> if (download) null else throw OneDriveAuth.ReauthRequired()
                     404 -> null
                     429, 503 -> {
                         if (attempt == MAX_RETRIES) throw GraphFailure(response.code)
