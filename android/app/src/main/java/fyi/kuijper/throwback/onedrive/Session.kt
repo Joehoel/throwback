@@ -1,54 +1,75 @@
 package fyi.kuijper.throwback.onedrive
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * Owns the OneDrive connection: token cache, automatic refresh, device-code login and disconnect.
- * The refresh token is persisted in [TokenStore]; the access token lives only in memory. The
- * [Mutex] prevents the slideshow and sync engines from refreshing simultaneously (they now share
- * one session). The folder choice stays owned by [TokenStore] itself.
- */
-class Session(private val store: TokenStore) {
+/** The Activity and DreamService use the same verified login and observe the same expiry. */
+class Session(
+    val store: TokenStore,
+    private val clearIndex: suspend () -> Unit,
+) {
+    enum class Status { Connected, Expired, Disconnected }
+    private val _status = MutableStateFlow(if (store.isConnected) Status.Connected else Status.Disconnected)
+    val status = _status.asStateFlow()
 
-    @Volatile
-    private var tokens: OneDriveAuth.Tokens? = null
     private val refreshLock = Mutex()
+    private var tokens: OneDriveAuth.Tokens? = null
+    private var generation = 0L
 
-    /** A valid access token, refreshed (thread-safe) if needed. Throws [OneDriveAuth.ReauthRequired]. */
-    suspend fun accessToken(): String {
-        tokens?.let { if (it.expiresAtMillis > System.currentTimeMillis()) return it.accessToken }
-        return refreshLock.withLock {
-            // Double-check: another coroutine may have refreshed while we waited for the lock.
+    suspend fun accessToken(): String = refreshLock.withLock {
+        val startedAt = synchronized(this) {
             tokens?.let { if (it.expiresAtMillis > System.currentTimeMillis()) return it.accessToken }
-            val rt = store.refreshToken ?: error("Niet gekoppeld")
-            val fresh = OneDriveAuth.refresh(rt)
-            tokens = fresh
-            fresh.refreshToken?.let { store.refreshToken = it }
-            fresh.accessToken
+            generation
+        }
+        val renewed = OneDriveAuth.refresh(store.refreshToken())
+        currentCoroutineContext().ensureActive()
+        synchronized(this) {
+            if (generation != startedAt || !store.isConnected) throw OneDriveAuth.ReauthRequired("Session changed")
+            renewed.refreshToken?.let { store.connect(checkNotNull(store.identity), it) }
+            tokens = renewed
+            renewed.accessToken
         }
     }
 
-    suspend fun startDeviceCode(): OneDriveAuth.DeviceCode = OneDriveAuth.startDeviceCode()
+    suspend fun startDeviceCode() = OneDriveAuth.startDeviceCode()
 
-    /** A fresh login may belong to a different drive. Verify before resuming the previous folder. */
-    suspend fun completeLogin(dc: OneDriveAuth.DeviceCode, readOwner: suspend () -> String?) {
-        val t = OneDriveAuth.pollForTokens(dc)
-        val refresh = t.refreshToken ?: throw OneDriveAuth.LoginFailed("missing_refresh_token")
-        tokens = t
-        val owner = if (store.hasFolder && store.ownerId != null) readOwner() else null
-        store.signIn(refresh, owner)
+    suspend fun completeLogin(dc: OneDriveAuth.DeviceCode) {
+        val candidate = OneDriveAuth.pollForTokens(dc)
+        // No shared token or cached data becomes available before this independent lookup succeeds.
+        val identity = GraphClient(OkHttpGraphHttp({ candidate.accessToken })).identity()
+        acceptLogin(candidate, identity)
     }
 
-    /** Connection expired (reauth needed): forget the tokens so 'Opnieuw' leads back to login. */
+    internal suspend fun acceptLogin(candidate: OneDriveAuth.Tokens, identity: DriveIdentity) = refreshLock.withLock {
+        val refresh = checkNotNull(candidate.refreshToken?.takeIf { it.isNotBlank() })
+        if (identity != store.identity) clearIndex()
+        currentCoroutineContext().ensureActive()
+        synchronized(this) {
+            store.connect(identity, refresh)
+            generation++
+            tokens = candidate
+            _status.value = Status.Connected
+        }
+    }
+
+    @Synchronized
     fun invalidate() {
+        if (_status.value != Status.Connected) return
+        generation++
         tokens = null
-        store.refreshToken = null
+        store.invalidate()
+        _status.value = Status.Expired
     }
 
-    /** Full disconnect: clears tokens + the stored folder. */
+    @Synchronized
     fun clear() {
+        generation++
         tokens = null
         store.clear()
+        _status.value = Status.Disconnected
     }
 }

@@ -9,23 +9,25 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.4.0
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
           # Only main writes the cache; PR/feature branches read it. Stops every branch
           # from saving its own near-duplicate entry and evicting main's from the 10 GB budget.
@@ -34,14 +36,12 @@ jobs:
           # dists, evicted build-cache entries) so the Gradle home cache stays bounded over time.
           cache-cleanup: on-success
 
-      # Sideloads the Sentry source-context/mapping upload (needs a secret token we don't
-      # set in CI); -PsentryUpload=false makes those steps no-op so the build needs no secrets.
-      - name: Tests, lint, and debug build
-        run: ./gradlew test lintDebug assembleDebug -PsentryUpload=false
+      - name: Check documentation, release guards, utilities and Android
+        run: ./scripts/check.sh
 
       - name: Upload reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: reports
           path: |

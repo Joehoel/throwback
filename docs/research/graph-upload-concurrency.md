@@ -26,10 +26,10 @@ The probe exercised both the item's `eTag` and `cTag`:
 The complete temporary folder was deleted at the end (`204 No Content`). Output contains no token,
 upload URL, account data, photo content, or raw drive/item identifiers.
 
-Reproduce with:
+Use a disposable test account. The probe checks its drive ID before creating any files.
 
 ```sh
-uv run scripts/verify_graph_upload_concurrency.py
+uv run scripts/verify_graph_upload_concurrency.py --live-write --test-drive-id "$TEST_DRIVE_ID"
 ```
 
 ## Results

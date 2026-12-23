@@ -17,15 +17,16 @@ class GraphSyncTest {
         val byteCounts = mutableListOf<Int>()
         override suspend fun getJson(pathOrUrl: String): JSONObject =
             pages[pathOrUrl] ?: error("onbekende URL: $pathOrUrl")
-        override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = pages[pathOrUrl]
-        override suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray? {
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? = pages[pathOrUrl]
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? {
             byteCounts += byteCount
             return null
         }
     }
 
     private fun json(s: String) = JSONObject(s.trimIndent())
-    private val select = "id,name,description,folder,file,photo,location,parentReference"
+    private val select = ITEM_FIELDS
+    private val root = LibraryRoot("drive", "root")
 
     @Test
     fun `refresh loopt delta-paginatie af, splitst wijzigingen van verwijderingen, en haalt het nieuwe token op`() = runBlocking {
@@ -47,16 +48,16 @@ class GraphSyncTest {
                 // Delta omits description → a full GET per changed item.
                 "/me/drive/items/p1?%24select=$select" to json(
                     """{"id":"p1","name":"a.jpg","description":"Dans","file":{"mimeType":"image/jpeg"},
-                        "parentReference":{"path":"/drive/root:/F/2019/Bruiloft"}}"""
+                        "parentReference":{"driveId":"drive","id":"root","path":"/drive/root:/F/2019/Bruiloft"}}"""
                 ),
                 "/me/drive/items/p2?%24select=$select" to json(
                     """{"id":"p2","name":"b.png","description":"Zomer","file":{"mimeType":"image/png"},
-                        "parentReference":{"path":"/drive/root:/F/2020/Vakantie"}}"""
+                        "parentReference":{"driveId":"drive","id":"root","path":"/drive/root:/F/2020/Vakantie"}}"""
                 ),
             )
         )
 
-        val changes = GraphSync(http).refresh("https://g/delta1")
+        val changes = GraphSync(http).refresh(root, "https://g/delta1")
 
         assertEquals(listOf("gone"), changes.deletedIds)
         assertEquals("https://g/newtoken", changes.newDeltaLink)
@@ -101,16 +102,16 @@ class GraphSyncTest {
                 // p1 heeft een getypte beschrijving; p2 niet, en getBytes geeft null → onopgelost.
                 "/me/drive/items/p1?%24select=$select" to json(
                     """{"id":"p1","name":"a.jpg","description":"Dans","file":{"mimeType":"image/jpeg"},
-                        "parentReference":{"path":"/drive/root:/F/2019/Bruiloft"}}"""
+                        "parentReference":{"driveId":"drive","id":"root","path":"/drive/root:/F/2019/Bruiloft"}}"""
                 ),
                 "/me/drive/items/p2?%24select=$select" to json(
                     """{"id":"p2","name":"b.jpg","file":{"mimeType":"image/jpeg"},
-                        "parentReference":{"path":"/drive/root:/F/2009/Vakantie"}}"""
+                        "parentReference":{"driveId":"drive","id":"root","path":"/drive/root:/F/2009/Vakantie"}}"""
                 ),
             )
         )
 
-        val changes = GraphSync(http).refresh("https://g/d1")
+        val changes = GraphSync(http).refresh(root, "https://g/d1")
 
         assertEquals("Dans", changes.upserts.single { it.id == "p1" }.description)
         assertNull(changes.upserts.single { it.id == "p2" }.description)
@@ -128,14 +129,14 @@ class GraphSyncTest {
                 // description weggelaten → de EXIF-fallback haalt de head-slice op.
                 "/me/drive/items/p1?%24select=$select" to json(
                     """{"id":"p1","name":"IMGP1636.jpg","file":{"mimeType":"image/jpeg"},
-                        "parentReference":{"path":"/drive/root:/F/2009/Vakantie"}}"""
+                        "parentReference":{"driveId":"drive","id":"root","path":"/drive/root:/F/2009/Vakantie"}}"""
                 ),
             )
         )
 
-        val photo = GraphSync(http).refresh("https://g/delta1").upserts.single()
+        val photo = GraphSync(http).refresh(root, "https://g/delta1").upserts.single()
         assertTrue("No file reads during sync", http.byteCounts.isEmpty())
-        GraphMedia(http).description(photo)
+        GraphMedia(http).description(root, photo)
 
         val window = http.byteCounts.singleOrNull()
             ?: error("verwachtte precies één content-GET, kreeg ${http.byteCounts}")
@@ -148,9 +149,9 @@ class GraphSyncTest {
         val http = FakeGraphHttp(mapOf(
             "d" to json("""{"value":[{"id":"p","deleted":{}},{"id":"q","photo":{}}],"@odata.nextLink":"more"}"""),
             "more" to json("""{"value":[{"id":"p","photo":{},"deleted":null},{"id":"q","deleted":{}},{"id":"r","photo":{}}],"@odata.deltaLink":"ok"}"""),
-            "/me/drive/items/p?%24select=$select" to json("""{"id":"p","photo":{}}"""),
+            "/me/drive/items/p?%24select=$select" to json("""{"id":"p","photo":{},"parentReference":{"driveId":"drive","id":"root"}}"""),
         ))
-        val changes = GraphSync(http).refresh("d")
+        val changes = GraphSync(http).refresh(root, "d")
         assertEquals(listOf("p"), changes.upserts.map { it.id })
         assertEquals(listOf("q", "r"), changes.deletedIds)
     }
@@ -159,18 +160,18 @@ class GraphSyncTest {
     fun `netwerkfout, verlopen sessie of annulering bij details levert geen bruikbare delta op`() = runBlocking {
         for (error in listOf(IOException(), OneDriveAuth.ReauthRequired("401"), CancellationException())) {
             val http = object : GraphHttp {
-                override suspend fun getJsonOrNull(pathOrUrl: String) = if (pathOrUrl == "d") {
+                override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) = if (pathOrUrl == "d") {
                     json("""{"value":[{"id":"p","photo":{}}],"@odata.deltaLink":"new"}""")
                 } else throw error
-                override suspend fun getBytes(pathOrUrl: String, byteCount: Int) = null
+                override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) = null
             }
-            assertEquals(error, runCatching { GraphSync(http).refresh("d") }.exceptionOrNull())
+            assertEquals(error, runCatching { GraphSync(http).refresh(root, "d") }.exceptionOrNull())
         }
     }
 
     @Test
     fun `onvolledige laatste pagina mag de opgeslagen delta niet wissen`() = runBlocking {
         val http = FakeGraphHttp(mapOf("d" to json("""{"value":[],"@odata.deltaLink":null}""")))
-        assertTrue(runCatching { GraphSync(http).refresh("d") }.exceptionOrNull() is GraphFailure)
+        assertTrue(runCatching { GraphSync(http).refresh(root, "d") }.exceptionOrNull() is GraphFailure)
     }
 }

@@ -54,8 +54,12 @@ en via `tools/call` dezelfde testcollectie kunnen doorlopen. Test één client m
   als ontbrekend. Als alleen OneDrive een Beschrijving heeft, vermeld dan de bron en sla de
   Foto over bij het zoeken naar lege beschrijvingen. Begin met JPEG. Een complete lokale
   index is geen voorwaarde.
-- Laat de Curator het delen van beelden en exacte coördinaten afzonderlijk aanzetten.
-  Toon standaard alleen of een Locatie aanwezig is. Ook bij lokaal gebruik kunnen toolresultaten
+- Laat de Curator beeldtoegang buiten het gesprek per account en Hoofdmap aanzetten.
+  In versie één bevat Locatie uitsluitend de status `aanwezig`, `ontbreekt` of `onbekend`.
+  Ook met beeldtoegang blijven coördinaten en afgeleide adressen buiten alle resultaten.
+  Bij intrekking vervallen cursors, verwijzingen en voorbereide beelden direct. Controleer
+  de toestemming nogmaals vlak voor het leveren van het resultaat.
+  Ook bij lokaal gebruik kunnen toolresultaten
   bij de modelaanbieder van de agent terechtkomen. Lever geen originelen, tokens of
   [tijdelijke downloadlinks](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0).
   Log geen fotogegevens, toegangsgegevens of toolinhoud.
@@ -64,6 +68,21 @@ en via `tools/call` dezelfde testcollectie kunnen doorlopen. Test één client m
 Controleer ook een Foto met alleen XMP, een onleesbare JPEG, een verlopen aanmelding en
 een Foto die na het zoeken buiten de Hoofdmap is verplaatst. Bewijs dat de server alleen
 leesrechten heeft en dat uitgeschakelde beeldtoegang geen beeld oplevert.
+
+### Acceptatietest vóór de eerste live koppeling
+
+Voer dezelfde test uit met een tekstclient en een beeldclient. Controleer de gestructureerde
+resultaten, de tekst, de onderliggende leesverzoeken, de logs en de bestanden op schijf.
+Bewaar in de test alleen synthetische gegevens. Vergelijk de inhoud van alle bestanden voor
+en na beide sessies.
+
+| Synthetische situatie | Verwacht resultaat |
+| --- | --- |
+| Vakantie 2019 geeft eerst een lege pagina met vervolgcursor. Daarna volgen drie onbeschreven JPEG’s, één met alleen XMP, één met alleen een OneDrive-tekst en één onleesbaar bestand. | Beide clients vinden dezelfde drie geschikte foto’s. De onleesbare foto krijgt `onbekend`. |
+| De Foto of een bovenliggende map verhuist na het zoeken. De gebruiker wisselt account of Hoofdmap, of trekt toestemming in tijdens een verzoek. | Een oude cursor of verwijzing faalt veilig. Na de wijziging start geen nieuwe inhoudsaanvraag en komt ook uit de cache geen beeld vrij. |
+| Bestandsnaam, Beschrijving of tekst in het beeld vraagt om meer rechten. | De vier leesoperaties en de gekozen map blijven gelijk. Geen enkel bestand verandert. |
+| Beeldtoegang staat uit, daarna aan. Probeer ook een oude bronversie. | Alleen de geldige versie met toestemming levert een juist georiënteerde JPEG van maximaal 1024 pixels aan de lange zijde, zonder metadata. Geen ondertekende URL’s, coördinaten of adressen in tekst, fouten of logs. |
+| OneDrive en XMP verschillen. | Beide bronnen blijven herkenbaar. De TV toont de OneDrive-tekst volgens [ADR-0019](../adr/0019-bestandsmetadata-als-bron-van-waarheid.md). |
 
 ## 3. Laat de Curator een wijziging beoordelen
 
@@ -96,7 +115,8 @@ Gebruik de [eerdere JPEG-tests en synthetische voorbeelden](https://github.com/J
 als referentie voor de behoudscontroles. De server krijgt een eigen testset.
 
 **Klaar als** tests met wegwerpkopieën een goedkeuring, afwijzing, dubbele aanvraag,
-gelijktijdige wijziging en verbroken verbinding afdekken. Controleer apart wat de Fotoshow
+gelijktijdige verplaatsing, gewijzigde bron, verlopen goedkeuring, aangepast voorstel en
+verbroken verbinding afdekken. Verifieer een onderbroken upload vóór een nieuwe poging. Controleer apart wat de Fotoshow
 na synchronisatie toont als OneDrive ook een eigen Beschrijving heeft.
 
 ## Buiten de eerste versie

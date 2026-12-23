@@ -34,7 +34,11 @@ file’s metadata when it displays the photo.
 
 The app has read-only access to your OneDrive files. If you need to sign in
 again, Throwback resumes the slideshow when OneDrive confirms it’s the same
-account. Otherwise, you’ll be asked to choose a folder.
+account and drive. Otherwise, you’ll be asked to choose a folder.
+
+Upgrading from a version that stored a plain refresh token requires signing
+in and selecting a folder once. Throwback rebuilds the index and protects
+the new token with Android Keystore. Neither is included in Android backups.
 
 <details>
 <summary>Install from your computer using ADB</summary>
@@ -43,7 +47,7 @@ Connect your TV to your computer using ADB. With `uv` and the GitHub CLI (`gh`)
 installed, run this command from the repository root.
 
 ```sh
-uv run scripts/install_to_tv.py --no-scan
+uv run scripts/install_to_tv.py --install --no-scan
 ```
 
 The [install script](scripts/install_to_tv.py) downloads the latest APK and
@@ -81,28 +85,27 @@ use Throwback as a **screensaver**. Open **Instellingen → Screensaver instelle
 
 ## Build from source
 
-Use **JDK 21** and **Android SDK Platform 37.2**. The app targets API 37
-and supports Android 8.0 (API 26) and later.
+The app targets API 37 and supports Android 8.0 (API 26) and later.
+Use **JDK 21** and **Android SDK Platform 37.2**. A JDK 17 launcher also
+works if Gradle can find or provision the JDK 21 daemon. Install Python 3.9+
+for the repository checks. From the repository root, run the same checks as
+[CI](.github/workflows/ci.yml).
 
 ```sh
-cd android
-./gradlew test lintDebug assembleDebug \
-  -PsentryUpload=false
+./scripts/check.sh
 ```
 
-The debug APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
-Run `./gradlew installDebug` from the `android` directory to install it on a
-connected device. Run `./gradlew connectedDebugAndroidTest` on an Android TV
-device or emulator to test the database migration, playback, rendering, and
-account changes.
+This checks documentation, backup rules, live script safeguards and release
+selection. It runs unit tests and Android lint and builds both debug APKs.
+It does not sign a release, contact OneDrive or install anything on your TV.
 
-`-PsentryUpload=false` skips source code and mapping file uploads during the
-build. The app still reports errors and performance data to
-[Sentry](docs/adr/0007-observability-met-sentry.md).
+The app APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
+For remote-control and Room tests, follow the [isolated TV test guide](docs/tv-testing.md).
+For signed APKs, follow the [release guide](docs/release.md).
 
 ## Further reading
 
-The project documentation is in Dutch.
+Most design documents are in Dutch.
 
 [Requirements](docs/PRD.md) · [Glossary](docs/CONTEXT.md) · [Architecture](docs/adr/README.md)
 

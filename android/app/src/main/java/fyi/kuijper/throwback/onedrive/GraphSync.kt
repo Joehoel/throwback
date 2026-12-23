@@ -1,22 +1,33 @@
 package fyi.kuijper.throwback.onedrive
 
+import org.json.JSONObject
+
 /**
  * Enumerate only metadata. Embedded captions are fetched for photos actually displayed.
  * A missing child can disappear mid-scan. A missing root must surface to the picker.
  */
 class GraphSync(private val http: GraphHttp) {
-    private val select = "id,name,description,folder,file,photo,location,parentReference"
+    data class Changes(
+        val upserts: List<PhotoRow>,
+        val deletedIds: List<String>,
+        val newDeltaLink: String,
+        val foldersChanged: Boolean = false,
+        val untypedDeletions: Set<String> = emptySet(),
+    )
 
-    data class Changes(val upserts: List<PhotoRow>, val deletedIds: List<String>, val newDeltaLink: String)
-
-    suspend fun crawl(folderId: String, onBatch: suspend (List<PhotoRow>) -> Unit) {
+    suspend fun crawl(root: LibraryRoot, onBatch: suspend (List<PhotoRow>) -> Unit) {
+        val access = GraphAccess(http, root)
+        val folderId = root.folderId
+        val visited = mutableSetOf<String>()
         val queue = ArrayDeque<String>()
         queue.add(folderId)
         while (queue.isNotEmpty()) {
             val id = queue.removeFirst()
+            if (!visited.add(id)) continue
+            if (id != folderId && !access.folder(id)) continue
             try {
-                http.paginate("/me/drive/items/$id/children?%24select=$select&%24top=200") { page ->
-                    val children = page.driveItems()
+                http.paginate("/me/drive/items/$id/children?%24select=$ITEM_FIELDS&%24top=200") { page ->
+                    val children = page.driveItems().filter { root.directChild(it, id) }
                     for (child in children) {
                         if (GraphSchema.isFolder(child)) queue.add(child.getString("id"))
                     }
@@ -41,32 +52,29 @@ class GraphSync(private val http: GraphHttp) {
     }
 
     /** A failed detail read aborts this tick. Only a complete refresh can advance the stored link. */
-    suspend fun refresh(deltaLink: String): Changes {
-        val changed = linkedSetOf<String>()
-        val deleted = linkedSetOf<String>()
+    suspend fun refresh(root: LibraryRoot, deltaLink: String): Changes {
+        // An item can occur on several pages. Only its last occurrence counts.
+        val latest = linkedMapOf<String, JSONObject>()
         val last = http.paginate(deltaLink) { page ->
-            for (item in page.driveItems()) {
-                val id = item.getString("id")
-                // An item can occur on several pages. Only its last occurrence counts.
-                changed.remove(id)
-                deleted.remove(id)
-                when {
-                    item.optJSONObject("deleted") != null -> deleted.add(id)
-                    GraphSchema.isMediaItem(item) -> changed.add(id)
-                }
-            }
+            for (item in page.driveItems()) latest[item.getString("id")] = item
         }
         val link = last.optStringOrNull("@odata.deltaLink") ?: throw GraphFailure(502)
-        val rows = changed.mapNotNull { id ->
-            val full = http.getJsonOrNull("/me/drive/items/$id?%24select=$select")
-            if (full == null) {
-                deleted.add(id)
-                return@mapNotNull null
-            }
-            if (full.optStringOrNull("id") != id) throw GraphFailure(502)
-            val path = full.optJSONObject("parentReference")?.optStringOrNull("path").orEmpty()
-            PhotoParser.toPhotoRow(path, full) ?: throw GraphFailure(502)
+        if (latest.remove(root.folderId)?.isNull("deleted") == false) throw GraphFailure(404)
+        // Graph need not replay the descendants of a moved or renamed folder.
+        if (latest.values.any(GraphSchema::isFolder)) {
+            return Changes(emptyList(), emptyList(), link, foldersChanged = true)
         }
-        return Changes(rows, deleted.toList(), link)
+        val access = GraphAccess(http, root)
+        val rows = latest.values.mapNotNull { item ->
+            when {
+                !item.isNull("deleted") || !item.isNull("remoteItem") -> null
+                !item.isNull("file") && !GraphSchema.isMediaItem(item) -> null
+                // A sparse delta can contain only the ID. Resolve it before deciding it is gone.
+                else -> access.photo(item.getString("id"))
+            }
+        }
+        val removed = latest.keys - rows.map { it.id }.toSet()
+        val untyped = latest.filterValues { !it.isNull("deleted") && it.isNull("file") && it.isNull("photo") }
+        return Changes(rows, removed.toList(), link, untypedDeletions = untyped.keys)
     }
 }

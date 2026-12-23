@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -61,10 +62,10 @@ fun FolderPickerScreen(
     onCancel: () -> Unit,
 ) {
     val canActOnFolder = state.path.size > 1
-    // Back: ignored while preparing; else go up in the path, or (from the show) cancel back to it.
+    // Back cancels a pending selection or moves up one level.
     BackHandler(enabled = state.preparing || canActOnFolder || state.canCancel) {
         when {
-            state.preparing -> {} // the show appears as soon as the first photos arrive
+            state.preparing -> onCancel()
             canActOnFolder -> onBack()
             else -> onCancel()
         }
@@ -77,6 +78,7 @@ fun FolderPickerScreen(
     LaunchedEffect(state.path, state.loading, state.folders, state.suggestions, state.preparing) {
         if (state.loading) return@LaunchedEffect
         val target = if (canActOnFolder || state.preparing) chooseFocus else listFirstFocus
+        withFrameNanos { } // Let the lazy list attach the new focus target.
         target.requestWhenAttached()
     }
     // horizontalPadding = 0: the LazyColumn fills the full width and clips there; rows are capped at

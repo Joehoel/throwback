@@ -48,6 +48,8 @@ class DescriptionResolver(
         throw e
     } catch (e: OneDriveAuth.ReauthRequired) {
         throw e
+    } catch (e: OutsideLibrary) {
+        throw e
     } catch (_: Exception) {
         null // Optional metadata. A later display can retry.
     }

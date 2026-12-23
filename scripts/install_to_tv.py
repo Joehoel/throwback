@@ -13,9 +13,9 @@ Agent-vriendelijk: elke invoer heeft een flag. Er wordt alléén interactief gev
 aan een TTY zit én nog geen doel heeft opgegeven. Met flags / zonder TTY / met --json blijft het
 volledig non-interactief.
 
-    uv run scripts/install_to_tv.py                 # laatste release -> vind de TV -> installeer
-    uv run scripts/install_to_tv.py --build -y      # bouw debug-APK, pak het enige toestel
-    uv run scripts/install_to_tv.py --device 192.168.1.50:5555
+    uv run scripts/install_to_tv.py --install                 # laatste release -> vind de TV -> installeer
+    uv run scripts/install_to_tv.py --install --build -y      # bouw debug-APK, pak het enige toestel
+    uv run scripts/install_to_tv.py --install --device 192.168.1.50:5555
     uv run scripts/install_to_tv.py --list --json   # toestellen enumereren (agent-discovery)
 
 Exit codes: 0 ok · 2 ontbrekende tool · 3 geen toestel · 4 dubbelzinnig doel (non-interactief,
@@ -210,6 +210,7 @@ def device_models(adb: str, targets: list[str]) -> dict[str, str]:
 
 @app.command()
 def main(
+    install: bool = typer.Option(False, "--install", help="Sta installatie op de gekozen TV toe."),
     tag: Optional[str] = typer.Option(None, "--tag", "-t", help="Release-tag (default: laatste release)."),
     apk: Optional[Path] = typer.Option(None, "--apk", help="Installeer deze lokale APK i.p.v. een release te halen."),
     build: bool = typer.Option(False, "--build", help="Bouw eerst de debug-APK en installeer die."),
@@ -226,6 +227,8 @@ def main(
     as_json: bool = typer.Option(False, "--json", help="Resultaat als JSON op stdout (impliceert geen prompts)."),
 ):
     """Download de release-APK (of bouw/gebruik een lokale) en installeer op de gekozen TV('s)."""
+    if not install and not list_only:
+        die("Kies --list of bevestig de installatie met --install.", 2)
     adb = find_adb()
     non_interactive = as_json or yes or not sys.stdin.isatty()
 

@@ -25,8 +25,8 @@ class FolderPickerTest {
     private class FakeGraphHttp(private val pages: Map<String, JSONObject>) : GraphHttp {
         override suspend fun getJson(pathOrUrl: String): JSONObject =
             pages[pathOrUrl] ?: error("onbekende URL: $pathOrUrl")
-        override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = pages[pathOrUrl]
-        override suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray? = null
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? = pages[pathOrUrl]
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? = null
     }
 
     private fun json(s: String) = JSONObject(s.trimIndent())
@@ -58,7 +58,7 @@ class FolderPickerTest {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun `trage en geweigerde suggesties laten de gewone mappen bruikbaar`() = runTest {
         val http = object : GraphHttp by fake {
-            override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = when {
+            override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? = when {
                 "/cameraroll?" in pathOrUrl -> throw GraphFailure(403)
                 "/photos?" in pathOrUrl -> awaitCancellation()
                 else -> fake.getJsonOrNull(pathOrUrl)

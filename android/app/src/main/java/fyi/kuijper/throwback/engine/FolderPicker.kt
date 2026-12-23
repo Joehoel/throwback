@@ -48,6 +48,15 @@ class FolderPicker(
 
     fun cancel() { loadJob?.cancel() }
 
+    fun reset() {
+        cancel()
+        _state.value = State()
+    }
+
+    fun cancelPreparing() {
+        _state.value = state.value.copy(preparing = false)
+    }
+
     /** Keep the picker visible while the first photos arrive. */
     fun markPreparing() {
         cancel()

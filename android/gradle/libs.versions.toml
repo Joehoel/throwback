@@ -19,8 +19,6 @@ metadataExtractor = "2.22.0"
 ksp = "2.3.16"
 room = "2.8.5"
 testRunner = "1.7.0"
-sentry = "8.69.1"
-sentryGradlePlugin = "6.30.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -54,16 +52,10 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }
-# Sentry: BOM pins every io.sentry:* module; the rest omit versions so the BOM resolves them.
-sentry-bom = { group = "io.sentry", name = "sentry-bom", version.ref = "sentry" }
-sentry-android = { group = "io.sentry", name = "sentry-android" }
-sentry-okhttp = { group = "io.sentry", name = "sentry-okhttp" }
-sentry-kotlin-extensions = { group = "io.sentry", name = "sentry-kotlin-extensions" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "room" }
-sentry-android-gradle = { id = "io.sentry.android.gradle", version.ref = "sentryGradlePlugin" }
 

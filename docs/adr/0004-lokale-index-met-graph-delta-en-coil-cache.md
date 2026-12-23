@@ -116,3 +116,22 @@ scan verwerkt iedere pagina direct, zonder aparte telronde. Alleen een voltooide
 scan mag ontbrekende foto’s opruimen en de nieuwe deltalink vastleggen. De app
 leest ontbrekende beschrijvingen bij het tonen van de foto volgens
 [ADR-0019](0019-bestandsmetadata-als-bron-van-waarheid.md).
+
+## Update 6 — toegang, opslag en herstel
+
+De TV bewaart één geverifieerde persoonlijke drive per installatie. Een nieuwe koppeling
+mag de oude index alleen hergebruiken als de drive en de bekende eigenaar overeenkomen.
+Room-schema 2 bewaart per Hoofdmap en item-id een rij. Bij de overstap vervalt de oude
+cache en is eenmalig opnieuw koppelen nodig. De sleutel voor het refresh-token blijft in
+Android Keystore. Android-back-ups en apparaatoverdracht sluiten de koppeling en de index uit.
+
+Vraag vóór de recursieve scan een checkpoint voor de Hoofdmap. Verwerk daarna de wijzigingen
+sinds dat moment. Bewaar het volgende checkpoint pas na de indexwijzigingen. Een verlopen
+checkpoint, mapwijziging of onbekende verwijdering leidt tot een nieuwe scan van de gekozen tak.
+Als [delta op een specifieke map](../research/graph-delta-scope.md) ontbreekt, blijft de scan
+bruikbaar en probeert de TV het later opnieuw. Bij gelijktijdige wijzigingen kan in die situatie
+een volgende scan nodig zijn. De TV vraagt nooit stilzwijgend een feed voor de hele drive aan.
+
+Controleer de actuele ouderketen bij indexeren, vooruitladen en tonen. Toon alleen een
+geslaagd gedecodeerde foto met het bijbehorende onderschrift. Beide renderers delen
+een begrensde geheugencache. Er is geen permanente beeldcache of externe foutregistratie.

@@ -28,8 +28,9 @@ fun ShowCanvas(state: UiState.Show, paused: Boolean, modifier: Modifier = Modifi
     val fade = if (state.userInitiated) 200 else 1500
     val image = state.frame?.image
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        if (image == null && state.hint == null) {
-            LoadingScreen()
+        if (image == null) {
+            // Detach both renderers immediately when access to the current photo is lost.
+            if (state.hint == null) LoadingScreen()
         } else if (state.surfaceRenderer) {
             val context = LocalContext.current
             val view = remember(context) { PhotoSurfaceView(context) }

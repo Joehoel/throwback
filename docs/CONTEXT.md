@@ -86,5 +86,4 @@ en dient als terugval.
 
 ### Foutmeldingen
 
-De TV-app meldt fouten en de duur van zware bewerkingen via `Telemetry` aan Sentry.
-[ADR-0007](adr/0007-observability-met-sentry.md) beschrijft de privacymaatregelen.
+De TV-app toont fouten lokaal. Foutmeldingen bevatten geen bestandsnamen, Graph-paden of tokens.

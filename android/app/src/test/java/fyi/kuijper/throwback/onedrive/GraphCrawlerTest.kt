@@ -8,13 +8,22 @@ import org.junit.Test
 
 class GraphCrawlerTest {
 
+    private val root = LibraryRoot("drive", "root")
+
     private fun crawler(tree: Map<String, List<JSONObject>>) = GraphSync(object : GraphHttp {
-        override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? {
-            val id = pathOrUrl.substringAfter("/items/").substringBefore('/')
-            return tree[id]?.let { JSONObject().put("value", JSONArray(it)) }
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? {
+            val path = pathOrUrl.substringAfter("/items/").substringBefore('?')
+            val id = path.substringBefore('/')
+            if (!path.endsWith("/children")) return tree.values.flatten().find { it.getString("id") == id }
+            val items = tree[id] ?: return null
+            for (child in items) {
+                val parent = child.optJSONObject("parentReference") ?: JSONObject()
+                child.put("parentReference", parent.put("driveId", "drive").put("id", id))
+            }
+            return JSONObject().put("value", JSONArray(items))
         }
 
-        override suspend fun getBytes(pathOrUrl: String, byteCount: Int) = error("Scan should only list metadata")
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) = error("Scan should only list metadata")
     })
 
     private fun item(json: String) = JSONObject(json.trimIndent())
@@ -35,7 +44,7 @@ class GraphCrawlerTest {
         val crawler = crawler(tree)
 
         val rows = ArrayList<PhotoRow>()
-        crawler.crawl("root") { rows.addAll(it) }
+        crawler.crawl(root) { rows.addAll(it) }
 
         assertEquals(1, rows.size)
         assertEquals("p1", rows[0].id)
@@ -60,7 +69,7 @@ class GraphCrawlerTest {
         val crawler = crawler(tree)
 
         val rows = ArrayList<PhotoRow>()
-        crawler.crawl("root") { rows.addAll(it) }
+        crawler.crawl(root) { rows.addAll(it) }
 
         assertEquals(2, rows.size)
         assertEquals(setOf("Kerst", "Zomer"), rows.map { it.event }.toSet())
@@ -69,23 +78,23 @@ class GraphCrawlerTest {
 
     @Test(expected = GraphFailure::class)
     fun `ontbrekende hoofdmap is wel een fout`() = runBlocking {
-        crawler(emptyMap()).crawl("root") { error("unexpected data") }
+        crawler(emptyMap()).crawl(root) { error("unexpected data") }
     }
 
     @Test
     fun `eerste pagina wordt getoond voordat de tweede wordt opgehaald, zonder bestandsdownloads`() = runBlocking {
         val batches = mutableListOf<String>()
         val graph = GraphSync(object : GraphHttp {
-            override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject {
+            override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject {
                 if (pathOrUrl == "next") {
                     assertEquals(listOf("a"), batches)
-                    return item("""{"value":[{"id":"b","photo":{}}]}""")
+                    return item("""{"value":[{"id":"b","photo":{},"parentReference":{"driveId":"drive","id":"root"}}]}""")
                 }
-                return item("""{"value":[{"id":"a","photo":{}}],"@odata.nextLink":"next"}""")
+                return item("""{"value":[{"id":"a","photo":{},"parentReference":{"driveId":"drive","id":"root"}}],"@odata.nextLink":"next"}""")
             }
-            override suspend fun getBytes(pathOrUrl: String, byteCount: Int) = error("unexpected content GET")
+            override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) = error("unexpected content GET")
         })
-        graph.crawl("root") { batches.add(it.single().id) }
+        graph.crawl(root) { batches.add(it.single().id) }
         assertEquals(listOf("a", "b"), batches)
     }
 }

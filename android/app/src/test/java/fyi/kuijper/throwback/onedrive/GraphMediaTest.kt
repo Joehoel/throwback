@@ -13,15 +13,18 @@ class GraphMediaTest {
     private class FakeGraphHttp(private val onGet: (String) -> JSONObject?) : GraphHttp {
         override suspend fun getJson(pathOrUrl: String): JSONObject =
             onGet(pathOrUrl) ?: error("404 — $pathOrUrl")
-        override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = onGet(pathOrUrl)
-        override suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray? = null
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? =
+            if (pathOrUrl.startsWith("/me/drive/items/p1?")) {
+                JSONObject("""{"id":"p1","photo":{},"parentReference":{"driveId":"D","id":"root"}}""")
+            } else onGet(pathOrUrl)
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? = null
     }
 
     @Test
     fun `geeft de thumbnail-URL terug`() = runBlocking {
         // Custom sizes come back as a property named after the size, not a bare top-level `url`.
         val media = GraphMedia(FakeGraphHttp { JSONObject("""{"c1920x1920":{"url":"https://cdn/x.jpg"}}""") })
-        assertEquals("https://cdn/x.jpg", media.thumbnailUrl("p1"))
+        assertEquals("https://cdn/x.jpg", media.thumbnailUrl(LibraryRoot("D", "root"), "p1"))
     }
 
     @Test
@@ -34,7 +37,7 @@ class GraphMediaTest {
             requested = path
             JSONObject("""{"c1920x1920":{"url":"https://cdn/x.jpg"}}""")
         })
-        media.thumbnailUrl("p1")
+        media.thumbnailUrl(LibraryRoot("D", "root"), "p1")
         assertEquals("/me/drive/items/p1/thumbnails/0?\$select=c1920x1920", requested)
     }
 
@@ -42,7 +45,7 @@ class GraphMediaTest {
     fun `geeft null als de thumbnail (nog) niet bestaat`() = runBlocking {
         // 404 → getJsonOrNull returns null; legitimately absent, not an error.
         val media = GraphMedia(FakeGraphHttp { null })
-        assertNull(media.thumbnailUrl("p1"))
+        assertNull(media.thumbnailUrl(LibraryRoot("D", "root"), "p1"))
     }
 
     @Test
@@ -51,12 +54,12 @@ class GraphMediaTest {
         // (SlideshowEngine) can deliberately decide to degrade.
         val media = GraphMedia(object : GraphHttp {
             override suspend fun getJson(pathOrUrl: String) = error("Graph-fout 503")
-            override suspend fun getJsonOrNull(pathOrUrl: String): JSONObject? = error("Graph-fout 503")
-            override suspend fun getBytes(pathOrUrl: String, byteCount: Int): ByteArray? = null
+            override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? = error("Graph-fout 503")
+            override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? = null
         })
         var threw = false
         try {
-            runBlocking { media.thumbnailUrl("p1") }
+            runBlocking { media.thumbnailUrl(LibraryRoot("D", "root"), "p1") }
         } catch (e: IllegalStateException) {
             threw = true
         }

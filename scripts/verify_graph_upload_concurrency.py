@@ -9,7 +9,7 @@ tests against one synthetic JPEG, prints a content-free JSON report, and deletes
 the complete folder in a finally block.
 
 Run with:
-    uv run scripts/verify_graph_upload_concurrency.py
+    uv run scripts/verify_graph_upload_concurrency.py --live-write --test-drive-id "$TEST_DRIVE_ID"
 """
 
 from __future__ import annotations
@@ -20,50 +20,21 @@ import io
 import json
 import os
 import random
-import sys
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-import msal
 import requests
 from PIL import Image
 
-GRAPH = "https://graph.microsoft.com/v1.0"
-AUTHORITY = "https://login.microsoftonline.com/consumers"
-SCOPES = ["Files.ReadWrite"]
-TOKEN_CACHE_PATH = Path.home() / ".throwback_token.json"
+from live_graph import GRAPH, run_probe, test_drive_token
+
 DEFAULT_CLIENT_ID = "0bb9b8c8-a9e6-475d-b44f-74521e46aaf1"
 CHUNK_SIZE = 320 * 1024
 TIMEOUT_SECONDS = 90
 SELECT = "id,name,size,eTag,cTag,lastModifiedDateTime,file,parentReference"
-
-
-def get_token(client_id: str, relogin: bool) -> str:
-    cache = msal.SerializableTokenCache()
-    if TOKEN_CACHE_PATH.exists() and not relogin:
-        cache.deserialize(TOKEN_CACHE_PATH.read_text())
-    elif relogin:
-        TOKEN_CACHE_PATH.unlink(missing_ok=True)
-
-    app = msal.PublicClientApplication(client_id, authority=AUTHORITY, token_cache=cache)
-    accounts = app.get_accounts()
-    result = app.acquire_token_silent(SCOPES, account=accounts[0]) if accounts else None
-
-    if not result:
-        flow = app.initiate_device_flow(scopes=SCOPES)
-        if "user_code" not in flow:
-            raise RuntimeError(f"Could not start device flow: {flow}")
-        print(flow["message"], file=sys.stderr)
-        result = app.acquire_token_by_device_flow(flow)
-
-    if "access_token" not in result:
-        raise RuntimeError(result.get("error_description", "Microsoft login failed"))
-    if cache.has_state_changed:
-        TOKEN_CACHE_PATH.write_text(cache.serialize())
-    return result["access_token"]
 
 
 def synthetic_jpeg(seed: int) -> bytes:
@@ -90,17 +61,7 @@ def fingerprint(value: str | None) -> str | None:
 
 
 def response_error(response: requests.Response) -> dict[str, Any] | None:
-    if response.ok:
-        return None
-    try:
-        body = response.json()
-    except requests.JSONDecodeError:
-        return {"body": response.text[:160]}
-    error = body.get("error", body)
-    return {
-        "code": error.get("code"),
-        "message": error.get("message"),
-    }
+    return None if response.ok else {"status": response.status_code}
 
 
 class Probe:
@@ -370,8 +331,8 @@ def simple_upload_cases(
     return results
 
 
-def run(client_id: str, relogin: bool) -> dict[str, Any]:
-    probe = Probe(get_token(client_id, relogin))
+def run(client_id: str, expected_drive: str) -> dict[str, Any]:
+    probe = Probe(test_drive_token(client_id, expected_drive))
     folder_id: str | None = None
     folder_name = f"throwback-concurrency-spike-{uuid.uuid4().hex[:10]}"
     payloads = [synthetic_jpeg(seed) for seed in range(10, 22)]
@@ -440,11 +401,13 @@ def main() -> None:
         default=os.environ.get("BU_CLIENT_ID", DEFAULT_CLIENT_ID),
         help="Microsoft public-client application id",
     )
-    parser.add_argument("--relogin", action="store_true")
+    parser.add_argument("--live-write", required=True, action="store_true",
+                        help="Create, replace and delete test data in a disposable OneDrive account")
+    parser.add_argument("--test-drive-id", required=True, help="Expected disposable drive ID")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
 
-    report = run(args.client_id, args.relogin)
+    report = run(args.client_id, args.test_drive_id)
     rendered = json.dumps(report, indent=2, sort_keys=True)
     print(rendered)
     if args.output is not None:
@@ -455,4 +418,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_probe(main)

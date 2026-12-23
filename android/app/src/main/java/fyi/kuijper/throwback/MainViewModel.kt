@@ -7,7 +7,7 @@ import fyi.kuijper.throwback.engine.FolderPicker
 import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.engine.SyncEngine
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
-import io.sentry.SentryLevel
+import fyi.kuijper.throwback.onedrive.Session
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +24,11 @@ import kotlinx.coroutines.launch
  * in the engines from [AppContainer], not here, so all mutable state sits with its owner and nothing
  * has to be synced by hand.
  */
-class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val container = (app as ThrowbackApp).container
+class MainViewModel(app: Application, private val container: AppContainer) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, (app as ThrowbackApp).container)
+
     private val store = container.store
     private val session = container.session
-    private val db = container.db
     private val graph = container.graph
     private val settings = container.settings
     private val slideshow: SlideshowEngine = container.slideshow
@@ -45,7 +45,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private var connectJob: Job? = null
-    private var identityJob: Job? = null
+    private var previousFolder: String? = null
 
     // The single in-flight "wait for the first photos, then start the show" waiter (the boot handshake).
     // A new folder choice / retry cancels it, so at most one runs and the show starts exactly once.
@@ -76,7 +76,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             pick.path, pick.folders, pick.suggestions, pick.loading,
             canCancel = store.hasFolder, preparing = pick.preparing,
         )
-        is Nav.Showing -> if (slide.frame == null && !syncS.syncing && !slideshow.hasPhotos) {
+        is Nav.Showing -> if (syncS.rootMissing || (!syncS.syncing && !slide.hasPhotos)) {
             UiState.Error(syncS.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER, canChangeFolder = true)
         } else UiState.Show(
             frame = slide.frame,
@@ -105,74 +105,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            combine(sync.state, slideshow.state) { index, show ->
-                (index.failure as? OneDriveAuth.ReauthRequired) ?: (show.failure as? OneDriveAuth.ReauthRequired)
-            }.collect { expired ->
-                if (expired != null && store.isConnected) handleError(expired)
+            session.status.collect { status ->
+                when (status) {
+                    Session.Status.Connected -> if (store.hasFolder) startShow() else openRootFolder()
+                    Session.Status.Expired, Session.Status.Disconnected -> {
+                        firstPhotosJob?.cancel()
+                        picker.reset()
+                        previousFolder = null
+                        navFlow.value = if (status == Session.Status.Expired) Nav.Failed(Errors.EXPIRED) else Nav.Connect
+                    }
+                }
             }
         }
-        when {
-            store.isConnected && store.hasFolder -> startShow()
-            store.isConnected -> openRootFolder()
-            else -> {} // navFlow is already on Connect
-        }
-        if (store.isConnected) identifyUser()
     }
 
     fun connect() {
         connectJob?.cancel()
         connectJob = viewModelScope.launch {
-            Telemetry.breadcrumb("connect: start device-code login", "user")
             try {
                 val dc = session.startDeviceCode()
                 navFlow.value = Nav.ShowingCode(dc)
-                session.completeLogin(dc, ::lookupOwner)
-                identifyUser()
-                if (store.hasFolder) startShow() else openRootFolder()
+                session.completeLogin(dc)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                handleError(e)
+                navFlow.value = Nav.Failed(Errors.message(e))
             }
         }
     }
 
-    private suspend fun lookupOwner(): String? = try {
-        graph.driveOwnerId()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Telemetry.captureHandled(e, "auth.identify", SentryLevel.INFO)
-        null
-    }
-
-    /** Normal starts use the cached owner. First login can identify in parallel with folder selection. */
-    private fun identifyUser() {
-        store.ownerId?.let { Telemetry.setUser(it); return }
-        identityJob?.cancel()
-        identityJob = viewModelScope.launch {
-            val id = lookupOwner() ?: return@launch
-            store.ownerId = id
-            Telemetry.setUser(id)
-        }
-    }
-
     private fun openRootFolder() {
+        firstPhotosJob?.cancel()
+        slideshow.stop()
         navFlow.value = Nav.PickingFolder
         picker.openRoot()
     }
 
-    /** Open the folder picker without clearing the connection — "Other folder". */
-    fun changeFolder() {
-        Telemetry.breadcrumb("user opened the folder picker", "user")
-        firstPhotosJob?.cancel()
-        slideshow.stop()
-        openRootFolder()
-    }
+    fun changeFolder() = openRootFolder()
 
-    /** Cancel in the picker: back to the show if a folder already exists. */
     fun cancelFolderPick() {
-        if (store.hasFolder) startShow()
+        if (picker.state.value.preparing) {
+            firstPhotosJob?.cancel()
+            sync.reset()
+            slideshow.reset()
+            store.selectFolder(previousFolder)
+            previousFolder = null
+            picker.cancelPreparing()
+        } else if (store.hasFolder) {
+            picker.reset()
+            startShow()
+        }
     }
 
     fun openFolder(crumb: Crumb) = picker.open(crumb)
@@ -187,32 +169,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onFolderChosen(crumb: Crumb) {
         val id = crumb.id ?: return
+        if (!store.isConnected || picker.state.value.preparing) return
+        previousFolder = store.folderId
         picker.markPreparing()
-        if (id != store.folderId || !slideshow.hasPhotos) {
-            sync.reset()
-            slideshow.reset()
-            store.folderId = id
-        }
+        sync.reset()
+        slideshow.reset()
+        store.selectFolder(id)
         startShow()
     }
 
-    /** One cancellable handshake for boot, retry, settings and folder changes (ADR-0006). */
+    /** Single boot handshake for both hosts. Empty, failed and expired are terminal UI outcomes. */
     private fun startShow() {
+        val root = store.root ?: return
         firstPhotosJob?.cancel()
-        picker.cancel()
-        val root = store.folderId ?: return openRootFolder()
-        if (navFlow.value !is Nav.PickingFolder || !picker.state.value.preparing) navFlow.value = Nav.Booting
+        if (!picker.state.value.preparing) navFlow.value = Nav.Booting
         firstPhotosJob = viewModelScope.launch {
             try {
                 slideshow.open(root, settings.shuffle)
+                if (root != store.root) return@launch
                 sync.ensure(root)
                 if (!slideshow.hasPhotos) {
-                    val result = sync.state.first { it.indexed > 0 || !it.syncing }
+                    val result = combine(sync.state, slideshow.state) { index, show ->
+                        index.takeIf { show.hasPhotos || !it.syncing }
+                    }.first { it != null }
+                    if (root != store.root) return@launch
                     if (!slideshow.hasPhotos) {
-                        navFlow.value = Nav.Failed(result.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER)
+                        picker.reset()
+                        navFlow.value = Nav.Failed(result?.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER)
                         return@launch
                     }
                 }
+                picker.reset()
+                previousFolder = null
                 navFlow.value = Nav.Showing
             } catch (e: CancellationException) {
                 throw e
@@ -239,57 +227,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeSettings() = startShow()
 
-    /** Central error handling: an expired connection also tears down the session so 'Retry' re-logs in. */
     private fun handleError(e: Throwable) {
-        if (e is OneDriveAuth.ReauthRequired) {
-            // Routine (refresh token expired) → INFO, not a warning; useful to see how often it happens.
-            Telemetry.captureHandled(e, "auth.reauth", SentryLevel.INFO)
-            session.invalidate() // forces NeedsConnect on 'Retry'
-            Telemetry.clearUser()
-            connectJob?.cancel()
-            firstPhotosJob?.cancel()
-            identityJob?.cancel()
-            picker.cancel()
-            slideshow.reset()
-            sync.reset()
-        } else {
-            Telemetry.captureHandled(e, "load")
-        }
-        navFlow.value = Nav.Failed(Errors.message(e))
+        if (e is OneDriveAuth.ReauthRequired) container.expire()
+        else navFlow.value = Nav.Failed(Errors.message(e))
     }
 
     fun retry() {
-        Telemetry.breadcrumb("user tapped retry", "user")
         connectJob?.cancel()
         firstPhotosJob?.cancel()
         sync.reset()
+        slideshow.reset()
         when {
-            store.isConnected && store.hasFolder -> startShow()
+            store.root != null -> startShow()
             store.isConnected -> openRootFolder()
             else -> navFlow.value = Nav.Connect
         }
     }
 
-    /** Disconnect: wipes token + folder and returns to the connect screen (only from Settings). */
     fun disconnect() {
-        Telemetry.breadcrumb("user disconnected OneDrive", "user")
         connectJob?.cancel()
         firstPhotosJob?.cancel()
-        identityJob?.cancel()
-        picker.cancel()
-        slideshow.reset()
-        sync.reset()
         session.clear()
-        Telemetry.clearUser()
-        navFlow.value = Nav.Connect
-        viewModelScope.launch {
-            try {
-                db.clearAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Telemetry.captureHandled(e, "index.clear")
-            }
-        }
+        viewModelScope.launch { container.clearIndex() }
     }
 }
