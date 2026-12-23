@@ -1,15 +1,22 @@
 package fyi.kuijper.throwback.onedrive
 
-import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.PhotoUnavailable
 import org.json.JSONObject
 
-internal data class DriveIdentity(val id: String, val ownerId: String?) {
+data class DriveIdentity(val id: String, val ownerId: String?) {
     init { require(id.isNotBlank()) }
 }
 
+suspend fun GraphHttp.driveIdentity(): DriveIdentity {
+    val drive = getJson("/me/drive?%24select=id,owner")
+    return DriveIdentity(
+        checkNotNull(drive.optStringOrNull("id")),
+        drive.optJSONObject("owner")?.optJSONObject("user")?.optStringOrNull("id"),
+    )
+}
+
 /** A root is always bound to the verified personal drive used to read /me/drive. */
-internal data class LibraryRoot(val driveId: String, val folderId: String, val scopeId: String = folderId) {
+data class LibraryRoot(val driveId: String, val folderId: String, val scopeId: String = folderId) {
     init { require(driveId.isNotBlank() && folderId.isNotBlank()) }
 
     fun directChild(item: JSONObject, folder: String): Boolean {
@@ -22,15 +29,10 @@ internal data class LibraryRoot(val driveId: String, val folderId: String, val s
     }
 }
 
-internal const val ITEM_FIELDS = "id,name,description,folder,file,photo,location,parentReference,remoteItem,deleted,cTag,eTag"
+const val ITEM_FIELDS = "id,name,description,folder,file,photo,location,parentReference,remoteItem,deleted,cTag,eTag"
 
 /** IDs survive moves. Resolve the current chain, including for previously indexed photos and URLs. */
-internal class GraphAccess(private val http: GraphHttp, private val root: LibraryRoot) {
-    suspend fun photo(id: String): PhotoRow? {
-        val item = authorized(id) ?: return null
-        return PhotoParser.toPhotoRow(item.getJSONObject("parentReference").optString("path"), item)
-    }
-
+class GraphAccess(private val http: GraphHttp, private val root: LibraryRoot) {
     suspend fun authorized(id: String, fields: String = ITEM_FIELDS): JSONObject? {
         val item = current(id, fields) ?: return null
         // An incomplete detail response must not be mistaken for a deletion and advance delta.
@@ -40,12 +42,17 @@ internal class GraphAccess(private val http: GraphHttp, private val root: Librar
         return item.takeIf { inside(it) }
     }
 
-    suspend fun rootPath(): String? {
+    suspend fun rootFolder(): JSONObject? {
         val item = current(root.folderId, "id,name,folder,parentReference,remoteItem,deleted") ?: return null
         val parent = item.optJSONObject("parentReference") ?: return null
         if (!GraphSchema.isFolder(item) || parent.optString("driveId") != root.driveId) return null
+        return item
+    }
+
+    suspend fun rootPath(): String? {
+        val item = rootFolder() ?: return null
         val name = item.optStringOrNull("name") ?: return null
-        val path = parent.optStringOrNull("path") ?: return null
+        val path = item.getJSONObject("parentReference").optStringOrNull("path") ?: return null
         if ("root:" !in path) return null
         return (path.substringAfter("root:").trim('/') + "/" + name).trimStart('/')
     }
@@ -73,4 +80,4 @@ internal class GraphAccess(private val http: GraphHttp, private val root: Librar
     }
 }
 
-internal class OutsideLibrary : PhotoUnavailable()
+class OutsideLibrary : PhotoUnavailable()

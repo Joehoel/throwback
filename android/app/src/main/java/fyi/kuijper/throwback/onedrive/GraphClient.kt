@@ -47,13 +47,7 @@ internal class GraphClient(private val http: GraphHttp) : FolderBrowser {
         )
     }
 
-    suspend fun identity(): DriveIdentity {
-        val drive = http.getJson("/me/drive?%24select=id,owner")
-        return DriveIdentity(
-            checkNotNull(drive.optStringOrNull("id")),
-            drive.optJSONObject("owner")?.optJSONObject("user")?.optStringOrNull("id"),
-        )
-    }
+    suspend fun identity() = http.driveIdentity()
 
     override suspend fun listFolders(folderId: String?): List<Folder> {
         val first = if (folderId == null) {

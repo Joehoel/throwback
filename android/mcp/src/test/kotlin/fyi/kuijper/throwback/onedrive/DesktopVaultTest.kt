@@ -1,0 +1,41 @@
+package fyi.kuijper.throwback.onedrive
+
+import fyi.kuijper.throwback.library.SourceId
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import javax.crypto.AEADBadTagException
+
+class DesktopVaultTest {
+    @get:Rule val dir = TemporaryFolder()
+    private val source = SourceId("onedrive", "owner", "drive")
+    private fun password() = "synthetic passphrase".toCharArray()
+
+    @Test fun tokensAreEncryptedAndOldProcessesCannotReinstateTheirGrant() {
+        val file = dir.root.toPath().resolve("test.bin")
+        val store = DesktopVault(file)
+        val password = password()
+        store.configure(source, "album", false, false, "refresh-secret", password)
+        assertTrue(password.all { it == '\u0000' })
+        assertFalse(Files.readAllBytes(file).decodeToString().contains("refresh-secret"))
+        assertThrows(AEADBadTagException::class.java) { store.unlock("wrong".toCharArray()) }
+        val first = store.unlock(password())
+        assertEquals(source, first.id)
+        assertFalse(first.images || first.writable)
+        first.rotate("refresh-secret", "fresh")
+        first.rotate("refresh-secret", "stale")
+        assertEquals("fresh", first.refreshToken())
+        store.configure(source, "other", true, true, "new", password())
+        assertThrows(AEADBadTagException::class.java) { first.rotate("fresh", "old") }
+        val second = store.unlock(password())
+        assertEquals("other", second.root)
+        assertTrue(second.images && second.writable)
+        assertEquals("new", second.refreshToken())
+        store.disconnect()
+        assertThrows(NoSuchFileException::class.java) { second.rotate("new", "stale") }
+        assertFalse(Files.exists(file))
+    }
+}

@@ -19,14 +19,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Status only. Continuation URLs and response bodies may contain private data. */
-internal class GraphFailure(val code: Int) : SourceFailure(when (code) {
+class GraphFailure(val code: Int) : SourceFailure(when (code) {
     403 -> Failure.Forbidden
     404 -> Failure.Missing
     429, 503 -> Failure.Busy
     else -> Failure.Unavailable
 })
 
-internal interface GraphHttp {
+interface GraphHttp {
     suspend fun getJson(pathOrUrl: String): JSONObject = getJsonOrNull(pathOrUrl) ?: throw GraphFailure(404)
     suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit = {}): JSONObject?
     suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit = {}): ByteArray?
@@ -45,20 +45,20 @@ internal interface GraphHttp {
     }
 }
 
-internal val oneDriveHttp = OkHttpClient.Builder()
+val oneDriveHttp = OkHttpClient.Builder()
     .followSslRedirects(false)
     .callTimeout(30, TimeUnit.SECONDS)
     .build()
 
 /** A JSON error message may include part of a login response or a private download link. */
-internal fun Response.readJson(): JSONObject = try {
+fun Response.readJson(): JSONObject = try {
     JSONObject(body.string())
 } catch (_: JSONException) {
     throw GraphFailure(502)
 }
 
 /** Cancels the socket as well as the coroutine on a folder change or remote-control step. */
-internal suspend fun <T> Call.read(block: (Response) -> T): T = withContext(Dispatchers.IO) {
+suspend fun <T> Call.read(block: (Response) -> T): T = withContext(Dispatchers.IO) {
     suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { cancel() }
         try {
@@ -69,7 +69,7 @@ internal suspend fun <T> Call.read(block: (Response) -> T): T = withContext(Disp
     }
 }
 
-internal class OkHttpGraphHttp(
+class OkHttpGraphHttp(
     private val accessToken: suspend () -> String,
     private val base: String = "https://graph.microsoft.com/v1.0",
     private val http: OkHttpClient = oneDriveHttp,

@@ -11,10 +11,10 @@ import org.json.JSONObject
  * OAuth 2.0 device authorization grant against the personal Microsoft account. No MSAL SDK needed —
  * two HTTP calls (devicecode + token) plus refresh.
  */
-internal object OneDriveAuth {
+object OneDriveAuth {
     const val CLIENT_ID = "0bb9b8c8-a9e6-475d-b44f-74521e46aaf1"
     private const val AUTHORITY = "https://login.microsoftonline.com/consumers/oauth2/v2.0"
-    private const val SCOPE = "Files.Read offline_access"
+    private fun scope(write: Boolean) = if (write) "Files.ReadWrite offline_access" else "Files.Read offline_access"
 
     data class DeviceCode(
         val deviceCode: String,
@@ -38,8 +38,8 @@ internal object OneDriveAuth {
         else -> Failure.Login
     })
 
-    suspend fun startDeviceCode(): DeviceCode {
-        val json = post("devicecode", "scope" to SCOPE)
+    suspend fun startDeviceCode(write: Boolean = false): DeviceCode {
+        val json = post("devicecode", "scope" to scope(write))
         return DeviceCode(
             deviceCode = json.getString("device_code"),
             userCode = json.getString("user_code"),
@@ -65,8 +65,8 @@ internal object OneDriveAuth {
         }
     }
 
-    suspend fun refresh(refreshToken: String): Tokens =
-        post("token", "grant_type" to "refresh_token", "scope" to SCOPE, "refresh_token" to refreshToken).toTokens()
+    suspend fun refresh(refreshToken: String, write: Boolean = false): Tokens =
+        post("token", "grant_type" to "refresh_token", "scope" to scope(write), "refresh_token" to refreshToken).toTokens()
 
     private suspend fun post(endpoint: String, vararg fields: Pair<String, String>): JSONObject {
         val body = FormBody.Builder().add("client_id", CLIENT_ID)

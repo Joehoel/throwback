@@ -47,10 +47,6 @@ data class SourceStatus(
     val rootMissing: Boolean = false,
 )
 
-enum class Failure { SignIn, CodeExpired, Declined, Login, Forbidden, Missing, Busy, Unavailable }
-open class SourceFailure(val reason: Failure) : Exception(reason.name)
-open class PhotoUnavailable : Exception()
-
 typealias SourceId = fyi.kuijper.throwback.library.SourceId
 
 interface PhotoSource {

@@ -7,7 +7,7 @@ import org.json.JSONObject
 fun JSONObject.optStringOrNull(key: String): String? = (opt(key) as? String)?.trimToNull()
 
 /** Only an explicit empty array represents an empty folder. A partial response must never prune the index. */
-internal fun JSONObject.driveItems(): List<JSONObject> {
+fun JSONObject.driveItems(): List<JSONObject> {
     val items = optJSONArray("value") ?: throw GraphFailure(502)
     return List(items.length()) { index ->
         items.optJSONObject(index)?.takeIf { it.optStringOrNull("id") != null } ?: throw GraphFailure(502)
