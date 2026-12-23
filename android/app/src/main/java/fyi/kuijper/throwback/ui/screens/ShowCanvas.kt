@@ -45,15 +45,13 @@ import java.time.format.DateTimeFormatter
 /** The Activity and DreamService observe the same clock, including while controls are visible. */
 @Composable
 fun ShowCanvas(state: UiState.Show, modifier: Modifier = Modifier, showPauseBadge: Boolean = true) {
-    val image = state.frame?.image
+    val frame = state.frame
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        if (image != null) {
-            PhotoSurface(image, state.clock)
+        if (frame != null) {
+            PhotoSurface(frame.image, state.clock)
+            if (state.captionEnabled) Caption(frame.photo, Modifier.align(Alignment.BottomStart))
         } else if (state.hint == null) {
             LoadingScreen()
-        }
-        if (state.captionEnabled) state.frame?.let {
-            Caption(it.photo, Modifier.align(Alignment.BottomStart))
         }
         state.hint?.let { StatusBadge(it, Icons.Default.CloudOff, Modifier.align(Alignment.TopEnd)) }
         if (showPauseBadge && state.clock.paused) StatusBadge("Gepauzeerd", Icons.Default.Pause, Modifier.align(Alignment.TopStart))
@@ -61,31 +59,30 @@ fun ShowCanvas(state: UiState.Show, modifier: Modifier = Modifier, showPauseBadg
 }
 
 @Composable
-private fun Caption(p: PhotoRow, modifier: Modifier = Modifier) {
-    Box(
+private fun Caption(p: PhotoRow, modifier: Modifier) {
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.86f))))
             .padding(start = 48.dp, end = 48.dp, bottom = 32.dp, top = 64.dp),
+        verticalArrangement = Arrangement.spacedBy(SpaceXs),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(SpaceXs)) {
-            p.description?.let {
-                Text(it, style = MaterialTheme.typography.titleLarge, color = Color.White)
-            }
-            takenDateLabel(p.taken, p.year)?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            }
-            p.place?.let { place ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Place,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(SpaceXs))
-                    Text(place, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                }
+        p.description?.let {
+            Text(it, style = MaterialTheme.typography.titleLarge, color = Color.White)
+        }
+        takenDateLabel(p.taken, p.year)?.let {
+            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+        p.place?.let { place ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Place,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(SpaceXs))
+                Text(place, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }

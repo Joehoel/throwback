@@ -10,8 +10,9 @@ import kotlin.random.Random
 
 /** Prepare once on the decode worker. Both displays can use the same immutable photo. */
 class SlideImage(private val photo: Bitmap, id: String) {
-    private val portrait = photo.width < photo.height
-    private val backdrop = if (portrait) blurredBackground(photo).apply { prepareToDraw() } else null
+    private val transparent = photo.hasAlpha()
+    private val backdrop = if (photo.width < photo.height) blurredBackground(photo).apply { prepareToDraw() } else null
+    private val portrait get() = backdrop != null
     internal val bytes = photo.allocationByteCount.toLong() + (backdrop?.allocationByteCount ?: 0)
 
     // One deterministic Ken Burns move per photo. Never pan a portrait horizontally.
@@ -47,7 +48,6 @@ class SlideImage(private val photo: Bitmap, id: String) {
 
         // Translucent files need a black base and a single group fade. Opaque photos can
         // dissolve directly into the surface, without another screen-sized render target.
-        val transparent = photo.hasAlpha()
         val layer = if (transparent && alpha < 255) canvas.saveLayerAlpha(0f, 0f, w, h, alpha) else -1
         if (transparent) canvas.drawColor(Color.BLACK)
         paint.alpha = if (transparent) 255 else alpha

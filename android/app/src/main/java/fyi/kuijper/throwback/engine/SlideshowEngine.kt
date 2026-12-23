@@ -242,7 +242,7 @@ class SlideshowEngine(
                         frame = frame, failure = null, hasPhotos = true,
                         clock = state.value.clock.start(nanoTime(), slideMillis(), manual),
                     )
-                    if (!photo.metadataRead) launch { enrich(selection, member, photo, frame) } else null
+                    if (!photo.metadataRead) launch { enrich(selection, member, frame) } else null
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: PhotoUnavailable) {
@@ -290,7 +290,7 @@ class SlideshowEngine(
                 for ((id, member) in selection.pending.toMap()) {
                     if (selection.pending[id] != member) continue
                     try {
-                        enrich(selection, member, row(member), null)
+                        enrich(selection, member, frame = null)
                     } catch (_: PhotoUnavailable) {
                         discard(member)
                     }
@@ -303,7 +303,8 @@ class SlideshowEngine(
         }
     }
 
-    private suspend fun enrich(selection: Selection, member: Selection.Member, photo: PhotoRow, frame: Frame?) {
+    private suspend fun enrich(selection: Selection, member: Selection.Member, frame: Frame?) {
+        val photo = frame?.photo ?: row(member)
         try {
             val metadata = member.source.metadata(photo) ?: return
             currentCoroutineContext().ensureActive()

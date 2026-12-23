@@ -12,39 +12,31 @@ internal fun blurredBackground(input: Bitmap): Bitmap {
     val pixels = IntArray(w * h)
     input.scale(w, h).getPixels(pixels, 0, w, 0, 0, w, h)
     val scratch = IntArray(pixels.size)
-    repeat(2) { boxBlur(pixels, scratch, w, h, 3) }
+    repeat(2) {
+        blurRows(pixels, scratch, w, h)
+        blurRows(scratch, pixels, h, w)
+    }
     return createBitmap(w, h).apply { setPixels(pixels, 0, w, 0, 0, w, h) }
 }
 
-/** Separable box-blur (horizontal then vertical) over an [r]-window per channel. */
-private fun boxBlur(p: IntArray, tmp: IntArray, w: Int, h: Int, r: Int) {
+/** Write transposed rows so the same pass blurs columns and restores the original orientation. */
+private fun blurRows(input: IntArray, output: IntArray, w: Int, h: Int) {
+    val radius = 3
     for (y in 0 until h) {
         val row = y * w
         for (x in 0 until w) {
-            var a = 0; var rr = 0; var g = 0; var b = 0; var n = 0
-            for (xi in maxOf(0, x - r)..minOf(w - 1, x + r)) {
-                val c = p[row + xi]
+            val start = maxOf(0, x - radius)
+            val end = minOf(w, x + radius + 1)
+            var a = 0; var r = 0; var g = 0; var b = 0
+            for (i in start until end) {
+                val c = input[row + i]
                 a += (c ushr 24) and 0xff
-                rr += (c ushr 16) and 0xff
+                r += (c ushr 16) and 0xff
                 g += (c ushr 8) and 0xff
                 b += c and 0xff
-                n++
             }
-            tmp[row + x] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
-        }
-    }
-    for (x in 0 until w) {
-        for (y in 0 until h) {
-            var a = 0; var rr = 0; var g = 0; var b = 0; var n = 0
-            for (yi in maxOf(0, y - r)..minOf(h - 1, y + r)) {
-                val c = tmp[yi * w + x]
-                a += (c ushr 24) and 0xff
-                rr += (c ushr 16) and 0xff
-                g += (c ushr 8) and 0xff
-                b += c and 0xff
-                n++
-            }
-            p[y * w + x] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
+            val n = end - start
+            output[x * h + y] = ((a / n) shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
         }
     }
 }

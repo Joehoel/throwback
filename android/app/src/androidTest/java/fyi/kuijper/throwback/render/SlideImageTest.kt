@@ -14,6 +14,19 @@ class SlideImageTest {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val bounds = RectF()
 
+    @Test fun narrowPortraitBlursBothAxesWithoutSwappingThem() {
+        val photo = createBitmap(2, 9)
+        for (y in 0..8) {
+            photo.setPixel(0, y, Color.rgb(0, y * 20, 0))
+            photo.setPixel(1, y, Color.rgb(200, y * 20, 0))
+        }
+        val blur = blurredBackground(photo)
+        for (x in 0..1) {
+            assertEquals(Color.rgb(100, 45, 0), blur.getPixel(x, 0))
+            assertEquals(Color.rgb(100, 115, 0), blur.getPixel(x, 8))
+        }
+    }
+
     @Test fun halfDissolveMixesPortraitAndBackdropOnlyOnce() {
         for (alpha in listOf(false, true)) {
             val bitmap = createBitmap(90, 160).apply {

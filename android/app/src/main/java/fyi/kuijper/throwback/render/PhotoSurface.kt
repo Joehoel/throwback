@@ -65,26 +65,20 @@ private class PhotoView(context: Context) : SurfaceView(context), SurfaceHolder.
             } catch (_: IllegalStateException) {
                 null
             }
-            if (canvas == null) {
-                // Retry a transient lock failure even on pause. Don't insist on a UHD buffer.
-                if (monitor != null) {
-                    monitor = null
-                    post(reduceSize)
-                }
-                return@RenderLoop true
-            }
-            val moving = try {
+            // Retry a transient lock failure even on pause.
+            val needsFrame = if (canvas == null) true else try {
                 dissolve.draw(target.image, target.clock, now) { image, progress, alpha ->
                     image.draw(canvas, progress, alpha, paint, bounds)
                 }
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
-            if (monitor?.overloaded(now, moving) == true) {
+            val active = monitor
+            if (active != null && (canvas == null || active.overloaded(now, needsFrame))) {
                 monitor = null
                 post(reduceSize)
             }
-            moving
+            needsFrame
         }
     }
 
