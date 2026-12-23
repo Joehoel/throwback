@@ -48,12 +48,16 @@ class PlaceResolver internal constructor(
     fun clear() = cache.clear()
 
     /** Reverse-geocode a batch; returns id -> place label for the photos it could place. */
-    suspend fun resolve(photos: List<PhotoRow>): Map<String, String> {
+    suspend fun resolve(
+        photos: List<PhotoRow>, onProgress: suspend (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Map<String, String> {
         val clusters = photos.filter { it.lat != null && it.lon != null && it.place == null }
             .groupBy { GeoCluster.keyOf(it.event, it.lat!!, it.lon!!) }
         val labels = mutableMapOf<String, String>()
         coroutineScope {
+            var processed = 0
             for (batch in clusters.values.chunked(MAX_CONCURRENT_LOOKUPS)) {
+                onProgress(processed, clusters.size)
                 val results = batch.map { group ->
                     val photo = group.first()
                     async { cachedLabel(photo.lat!!, photo.lon!!) }
@@ -61,6 +65,7 @@ class PlaceResolver internal constructor(
                 for ((i, label) in results.withIndex()) {
                     if (label != null) for (photo in batch[i]) labels[photo.id] = label
                 }
+                processed += batch.size
             }
         }
         return labels

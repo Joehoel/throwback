@@ -2,6 +2,8 @@ package fyi.kuijper.throwback.ui.screens
 
 import fyi.kuijper.throwback.Errors
 import fyi.kuijper.throwback.engine.Failure
+import fyi.kuijper.throwback.engine.IndexPhase
+import fyi.kuijper.throwback.engine.Progress
 import fyi.kuijper.throwback.engine.SourceFailure
 import fyi.kuijper.throwback.engine.SourceStatus
 import org.junit.Assert.*
@@ -18,40 +20,70 @@ class IndexStatusTextTest {
     @Test fun noInventedSuccessfulCheckOrGpsCount() {
         val text = indexStatusText(idle)
         assertNull(text.status.detail)
-        assertNull(text.places)
+        assertNull(text.third)
+        assertNull(text.bar)
         assertEquals("Foto-index", text.status.title)
     }
 
     @Test fun successfulCheckShowsLocalCountAndGpsCoverage() {
         val text = indexStatusText(idle.copy(indexed = 1234, located = 480, geocoded = 312, lastCheckedAt = last))
         assertEquals("Index bijgewerkt", text.status.title)
-        assertEquals("1.234 foto’s", text.count?.title)
-        assertEquals("Bij 312 van 480 foto’s met gps", text.places?.detail)
+        assertEquals("1.234 foto’s", text.second?.title)
+        assertEquals("312 van 480 foto’s met gps", text.third?.detail)
+        assertEquals("0 van 1 foto met gps", indexStatusText(idle.copy(located = 1)).third?.detail)
+        assertNull(text.bar)
     }
 
-    @Test fun progressIsNeverDividedByAPreviousScanSize() {
-        val scan = idle.copy(syncing = true, scanningFolder = "Vakantie/Texel", indexed = 480, processed = 120)
+    @Test fun currentFolderAndProcessedCountDoNotImplyATotal() {
+        val scan = idle.copy(phase = IndexPhase.Scanning("Vakantie/Texel", 120), indexed = 480)
         val text = indexStatusText(scan)
-        assertEquals("120 foto’s verwerkt", text.count?.title)
-        assertEquals("Vakantie › Texel", text.status.detail)
-        assertEquals("1 foto verwerkt", indexStatusText(scan.copy(processed = 1)).count?.title)
-        assertEquals("Index bijwerken…", indexStatusText(idle.copy(syncing = true)).status.title)
+        assertEquals("120 foto’s verwerkt", text.status.detail)
+        assertEquals("Vakantie › Texel", text.second?.detail)
+        assertEquals(IndexBar.Moving, text.bar)
+        val root = indexStatusText(scan.copy(phase = IndexPhase.Scanning("", 1)))
+        assertEquals("Gekozen fotomap", root.second?.detail)
+        assertEquals("1 foto verwerkt", root.status.detail)
+    }
+
+    @Test fun everyPercentageNamesItsOwnDenominator() {
+        fun check(phase: IndexPhase, detail: String, percent: Int) {
+            val text = indexStatusText(idle.copy(phase = phase, indexed = 780))
+            assertEquals(detail, text.status.detail)
+            assertEquals(percent, (text.bar as IndexBar.Measured).percent)
+        }
+        check(IndexPhase.Rescanning("", Progress(3, 4)), "3 van 4 bekende foto’s teruggevonden", 75)
+        check(IndexPhase.ProcessingChanges(Progress(120, 200)), "120 van 200 bestanden gecontroleerd", 60)
+        check(IndexPhase.ResolvingPlaces(Progress(6, 8)), "6 van 8 locaties verwerkt", 75)
+        check(IndexPhase.ProcessingChanges(Progress(999, 1000)), "999 van 1.000 bestanden gecontroleerd", 99)
+        for (phase in listOf(IndexPhase.CheckingChanges, IndexPhase.Finishing)) {
+            assertEquals(IndexBar.Moving, indexStatusText(idle.copy(phase = phase)).bar)
+        }
+    }
+
+    @Test fun invalidOrFinishedWorkCannotBePresentedAsAnActivePercentage() {
+        for ((done, total) in listOf(0 to 0, -1 to 5, 5 to 5, 6 to 5)) {
+            assertThrows(IllegalArgumentException::class.java) { Progress(done, total) }
+        }
     }
 
     @Test fun failedUpdateKeepsLastSuccessAndIndexedCount() {
-        val offline = IOException("private response")
-        val text = indexStatusText(idle.copy(indexed = 480, processed = 25, failure = offline, lastCheckedAt = last))
-        assertEquals(StatusLine("Bijwerken mislukt", Errors.message(offline)), text.status)
-        assertEquals("480 foto’s", text.count?.title)
-        assertTrue(text.count?.detail.orEmpty().contains(checkedAt(last)))
+        val failure = IndexPhase.Failed(IOException("private url"))
+        val text = indexStatusText(idle.copy(phase = failure, indexed = 480, lastCheckedAt = last))
+        assertEquals("Bijwerken mislukt", text.status.title)
+        assertEquals("Geen verbinding. We proberen het opnieuw.", text.status.detail)
+        assertEquals("480 foto’s", text.second?.title)
+        assertEquals(checkedAt(last), text.third?.detail)
+        assertNull(text.bar)
     }
 
     @Test fun missingFolderDoesNotImplyAnEmptyIndex() {
         val missing = SourceFailure(Failure.Missing)
-        val text = indexStatusText(idle.copy(rootMissing = true, failure = missing, lastCheckedAt = last))
-        assertNull(text.count)
-        assertTrue(text.status.detail.orEmpty().contains(Errors.message(missing)))
-        assertTrue(text.status.detail.orEmpty().contains(checkedAt(last)))
+        val phase = IndexPhase.Failed(missing, rootMissing = true)
+        val text = indexStatusText(idle.copy(phase = phase, lastCheckedAt = last))
+        assertEquals(Errors.message(missing), text.status.detail)
+        assertEquals(checkedAt(last), text.second?.detail)
+        assertNull(text.third)
+        assertNull(indexStatusText(idle.copy(phase = phase)).second)
     }
 
     @Test fun checkTimeUsesTheTvTimeZoneAndLocalDay() {

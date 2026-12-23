@@ -14,6 +14,7 @@ import fyi.kuijper.throwback.ui.screens.CodeScreen
 import fyi.kuijper.throwback.ui.screens.ConnectScreen
 import fyi.kuijper.throwback.ui.screens.ScreensaverHintScreen
 import fyi.kuijper.throwback.ui.screens.SettingsScreen
+import fyi.kuijper.throwback.ui.screens.indexStatusText
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
 import org.junit.Rule
 import org.junit.Test
@@ -49,7 +50,9 @@ class SetupScreensTest {
         val state = UiState.Settings(
             playback = SettingsSnapshot(slideSeconds = 8, shuffle = true, captionEnabled = true),
             folderPath = "OneDrive/Foto’s/Familie",
-            index = SourceStatus(indexed = 12486, located = 4010, geocoded = 3812, lastCheckedAt = System.currentTimeMillis()),
+            index = indexStatusText(
+                SourceStatus(indexed = 12486, located = 4010, geocoded = 3812, lastCheckedAt = System.currentTimeMillis()),
+            ),
         )
         show {
             SettingsScreen(
@@ -59,7 +62,7 @@ class SetupScreensTest {
             )
         }
         ui.onNodeWithText("Fotomap").assertIsFocused()
-        ui.onNodeWithText("Bij 3.812 van 4.010 foto’s met gps").assertIsDisplayed()
+        ui.onNodeWithText("3.812 van 4.010 foto’s met gps").assertIsDisplayed()
         ui.onNodeWithText("Screensaver instellen").assertIsDisplayed()
         ui.onNodeWithText("OneDrive loskoppelen").assertIsDisplayed()
     }

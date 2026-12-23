@@ -9,6 +9,8 @@ import fyi.kuijper.throwback.remote.IndexSummary
 
 data class IndexStats(val indexed: Int, val located: Int, val geocoded: Int)
 
+data class UpsertResult(val changed: List<PhotoRow>, val inserted: Int)
+
 @Dao
 interface PhotoDao {
     @Query(
@@ -63,29 +65,32 @@ interface PhotoDao {
 
     /** Return exactly what became visible. A replay of unchanged metadata is a no-op. */
     @Transaction
-    suspend fun upsertAll(rootId: String, rows: List<PhotoRow>): List<PhotoRow> {
+    suspend fun upsertAll(rootId: String, rows: List<PhotoRow>): UpsertResult {
+        var inserted = 0
         val changed = mutableListOf<PhotoRow>()
         for (page in rows.chunked(900)) {
-            val old = existing(rootId, page.map { it.id }).associateBy { it.id }
-            val updates = page.mapNotNull { incoming ->
+            val unique = page.associateBy { it.id }
+            val old = existing(rootId, unique.keys.toList()).associateBy { it.id }
+            inserted += unique.size - old.size
+            val updates = unique.values.mapNotNull { incoming ->
                 val previous = old[incoming.id]
                 incoming.copy(rootId = rootId).merge(previous).takeUnless { it == previous }
             }
             if (updates.isNotEmpty()) saveRows(updates)
             changed.addAll(updates)
         }
-        return changed
+        return UpsertResult(changed, inserted)
     }
 
     /** Delta and its opaque checkpoint become durable together, even across a process crash. */
     @Transaction
     suspend fun commit(
         rootId: String, rows: List<PhotoRow>, removed: List<String>, checkpoint: String?,
-    ): List<PhotoRow> {
+    ): UpsertResult {
         for (batch in removed.chunked(900)) deleteIds(rootId, batch)
-        val changed = upsertAll(rootId, rows)
+        val result = upsertAll(rootId, rows)
         if (checkpoint != null) setDeltaLink(rootId, checkpoint)
-        return changed
+        return result
     }
 
     @Transaction

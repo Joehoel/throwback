@@ -33,19 +33,33 @@ interface FolderBrowser {
     suspend fun suggestions(): List<FolderSuggestion>
 }
 
+/** Only work with a fixed set of items has a denominator. The next phase replaces a finished batch. */
+data class Progress(val done: Int, val total: Int) {
+    init { require(done in 0 until total) }
+}
+
+sealed interface IndexPhase {
+    data object Idle : IndexPhase
+    data object CheckingChanges : IndexPhase
+    data class Scanning(val folder: String, val processed: Int) : IndexPhase
+    data class Rescanning(val folder: String, val knownPhotos: Progress) : IndexPhase
+    data class ProcessingChanges(val files: Progress) : IndexPhase
+    data class ResolvingPlaces(val locations: Progress) : IndexPhase
+    data object Finishing : IndexPhase
+    data class Failed(val cause: Exception, val rootMissing: Boolean = false) : IndexPhase
+}
+
 data class SourceStatus(
-    val syncing: Boolean = false,
+    val phase: IndexPhase = IndexPhase.Idle,
     val indexed: Int = 0,
-    val processed: Int = 0,
-    /** Wall-clock milliseconds of the last successful check of this selection. */
     val lastCheckedAt: Long? = null,
-    /** Relative path during a full scan. Empty at the root, null outside the crawl. */
-    val scanningFolder: String? = null,
     val located: Int = 0,
     val geocoded: Int = 0,
-    val failure: Exception? = null,
-    val rootMissing: Boolean = false,
-)
+) {
+    val syncing get() = phase != IndexPhase.Idle && phase !is IndexPhase.Failed
+    val failure get() = (phase as? IndexPhase.Failed)?.cause
+    val rootMissing get() = (phase as? IndexPhase.Failed)?.rootMissing == true
+}
 
 enum class Failure { SignIn, CodeExpired, Declined, Login, Forbidden, Missing, Busy, Unavailable }
 open class SourceFailure(val reason: Failure) : Exception(reason.name)

@@ -19,6 +19,9 @@ fake Graph transport, and generates its own bitmaps. It needs no Microsoft accou
 uses the real Room database and Android Keystore. It drives the picker with D-pad events
 and checks Back while indexing, empty-folder recovery, an expired login, a change of
 account, overlapping roots, a failed image download and removal of the displayed photo.
+In **Instellingen**, it checks that the first scan shows progress without a percentage,
+a rescan shows 75% when six of eight known photos have been found, and focus stays
+on the selected setting as the index updates.
 Two coordinators exercise the session shared by the Activity and the screensaver.
 
 For an OS-level check on a dedicated test device, use only a disposable account with
