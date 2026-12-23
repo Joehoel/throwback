@@ -1,51 +1,90 @@
-# Throwback
+# ![Throwback](artwork/readme-banner.webp)
 
-Een Android TV-app die de familiefotobibliotheek uit OneDrive als schermvullende
-slideshow op de TV toont, met de gebeurtenis en het jaar in beeld. Gemaakt voor
-de zondagse borrel op de Google TV.
+<p align="center">
+  <strong>Je familiefoto’s uit OneDrive, schermvullend op Android TV en Google TV.</strong>
+</p>
 
-Foto's blijven in OneDrive staan (de bron van waarheid). De app indexeert een
-gekozen map lokaal via Microsoft Graph delta, cachet thumbnails en speelt ze af
-als doorlopende slideshow met onderschrift.
+<p align="center">
+  <a href="https://github.com/Joehoel/throwback/releases/latest"><strong>Download de APK</strong></a> ·
+  <a href="#afstandsbediening">Bediening</a> ·
+  <a href="#zelf-bouwen">Zelf bouwen</a>
+</p>
 
-## Fotobeheer via een AI-agent
+Throwback is gemaakt voor de zondagse borrel. Kies een fotomap en laat de jaren
+voorbijkomen. Was die strandvakantie nou op Texel of op Terschelling? Druk op
+**OK** om de foto even stil te zetten. Bij elke foto zie je de plaats, de datum
+en het bijschrift, voor zover bekend.
 
-Het [plan voor de MCP-server](docs/design/mcp-server.md) staat in
-[issue #62](https://github.com/Joehoel/throwback/issues/62). De eerste versie moet een eigen
-AI-agent foto's in één gekozen OneDrive-map laten vinden en bekijken. De agent doet suggesties.
-Bestanden wijzigen komt pas later, met expliciete goedkeuring per foto.
+## Aan de slag
 
-De server is nog niet gebouwd. De TV-app werkt zelfstandig.
+Je hebt **Android 8.0 of hoger** en een **persoonlijk Microsoft-account** nodig.
 
-## Android TV bouwen en draaien
+1. Zet de gedownloade APK op je tv en open het bestand met een bestandsbeheerder
+   om Throwback te installeren.
+2. Open Throwback en kies **OneDrive koppelen**. Scan de QR-code met je telefoon,
+   voer de code van de tv in en meld je aan bij Microsoft.
+3. Open je fotomap en druk op **Kies deze map**.
 
-Vereist een JDK 17+ en de Android SDK (compileSdk 36, minSdk 26).
+De fotoshow start zodra de eerste foto’s binnen zijn. Ondertussen indexeert
+Throwback de rest van de map en alle submappen op je tv. De app heeft alleen
+leestoegang tot je bestanden in OneDrive.
 
-```bash
+<details>
+<summary>Installeren vanaf je computer met ADB</summary>
+
+Verbind je tv met ADB en zorg dat `uv` en de GitHub CLI (`gh`) op je computer
+staan. Voer dit commando uit vanuit de projectmap.
+
+```sh
+uv run scripts/install_to_tv.py --no-scan
+```
+
+Het [installatiescript](scripts/install_to_tv.py) downloadt de nieuwste APK en
+installeert die op het verbonden toestel. Bij meerdere toestellen krijg je een keuzelijst.
+
+</details>
+
+> [!TIP]
+> Geen opnamedatum bij een ingescande foto? Zet die bijvoorbeeld in
+> `Familiefoto’s/1998/Texel/`. Throwback toont dan **1998** uit de mapnaam.
+
+## Afstandsbediening
+
+| Toets | Tijdens de fotoshow |
+| --- | --- |
+| <kbd>←</kbd> <kbd>→</kbd> | Vorige of volgende foto |
+| <kbd>OK</kbd> | Pauzeren of hervatten |
+| <kbd>↓</kbd> | De knoppenbalk openen of sluiten |
+| <kbd>Terug</kbd> | De knoppenbalk sluiten of de app verlaten als de balk al dicht is |
+
+Via de knoppenbalk wissel je van map. Onder **Instellingen** bepaal je het aantal
+seconden per foto, kies je tussen shuffle en chronologische volgorde en zet je
+bijschriften aan of uit.
+
+Op [tv’s die dit ondersteunen](docs/adr/0003-gewone-app-geen-screensaver.md) kun je
+Throwback ook als **screensaver** gebruiken. Open **Instellingen → Screensaver
+instellen** en kies Throwback op je tv.
+
+## Zelf bouwen
+
+Gebruik **JDK 17 of hoger** en **Android SDK Platform 36.1**. De [CI](.github/workflows/ci.yml)
+draait op JDK 21.
+
+```sh
 cd android
-./gradlew assembleDebug          # APK bouwen
-./gradlew installDebug           # installeren op een gekoppeld toestel/box
-./gradlew test                   # unit tests
+./gradlew test lintDebug assembleDebug \
+  -PsentryUpload=false
 ```
 
-Bij de eerste start koppel je een OneDrive-account (device-code login) en kies je
-de **hoofdmap** binnen de bibliotheek; vanaf dan indexeert en toont de app alleen
-die tak.
+De APK staat in `android/app/build/outputs/apk/debug/app-debug.apk`. Met
+`./gradlew installDebug` installeer je de debugversie op een gekoppeld toestel.
 
-## Observability (optioneel)
+`-PsentryUpload=false` voorkomt dat de build broncode en mappings uploadt.
+De app zelf meldt fouten en prestatiegegevens aan [Sentry](docs/adr/0007-observability-met-sentry.md).
 
-De app meldt afgehandelde fouten en de duur van zware operaties aan Sentry via de
-`Telemetry`-façade. Zonder DSN is alles een no-op, dus bouwen werkt zonder setup.
-Voor het uploaden van source context en ProGuard-mappings bij een release-build
-leest de Sentry Gradle-plugin een secret uit de omgeving (nooit in de repo):
+## Verder lezen
 
-```bash
-export SENTRY_AUTH_TOKEN=…        # of `sentryAuthToken` in ~/.gradle/gradle.properties
-./gradlew assembleRelease         # of -PsentryUpload=false om upload over te slaan
-```
+[Productplan](docs/PRD.md) · [Begrippenlijst](docs/CONTEXT.md) · [Architectuurbesluiten](docs/adr/README.md)
 
-## Documentatie
-
-- [CONTEXT.md](./docs/CONTEXT.md) — de domeintaal (Bibliotheek, Gebeurtenis, Onderschrift, …)
-- [PRD.md](./docs/PRD.md) — wat de TV-app moet doen
-- [docs/adr/](./docs/adr/) — de dragende ontwerpbeslissingen
+[Fotobeheer via MCP](docs/design/mcp-server.md) staat op de planning in
+[issue #62](https://github.com/Joehoel/throwback/issues/62). De tv-app werkt zelfstandig.
