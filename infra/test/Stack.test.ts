@@ -46,3 +46,17 @@ it.effect("the whole plan fails before apply if the other app is missing", () =>
     if (path.includes(mcp)) return missing()
     return Response.json({ appId: tv, id: guid(3), signInAudience: "PersonalMicrosoftAccount" })
   })))
+
+it.effect("never adds MCP scopes when a recovered registration resolves to the pinned TV ID", () => {
+  const writes: string[] = []
+  return Effect.gen(function* () {
+    const mixed = applications(Redacted.make("test"), { appId: tv }, { uniqueName: "fork-mcp" })
+    const failure = yield* Effect.flip(preview(mixed, "test"))
+    expect(failure.message).toContain("separate registrations")
+    expect(writes).toEqual([])
+  }).pipe(withGraph((method, path) => {
+    if (method !== "GET") writes.push(method)
+    if (path.startsWith("/servicePrincipals")) return Response.json({ id: guid(9) })
+    return Response.json({ appId: tv, id: guid(3), tags: ["fork-mcp"], signInAudience: "PersonalMicrosoftAccount" })
+  }))
+})

@@ -14,7 +14,8 @@ import { DeploymentAccess, accessProvider, ownedBy } from "./entra/DeploymentAcc
 export const repository = Effect.fn("GitHub.repository")(function* (slug: string) {
   const [owner, repo] = slug.split("/")
   if (!/^[\w.-]+\/[\w.-]+$/.test(slug)) return yield* new SetupError({ message: "Expected owner/repository." })
-  const token = yield* Config.Redacted("GITHUB_TOKEN")
+  const token = yield* Config.Redacted("GITHUB_TOKEN").pipe(Effect.mapError(() =>
+    new SetupError({ message: "Set GITHUB_TOKEN for the selected repository before running setup." })))
   const [info, policy, reviewer] = yield* Effect.all([
     Repos.get({ owner, repo }), Actions.getCustomOidcSubClaimForRepo({ owner, repo }),
     Users.getAuthenticated({}),

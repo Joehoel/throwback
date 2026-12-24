@@ -19,7 +19,8 @@ private const val MAX_BYTES = 50 * 1024 * 1024
 
 internal suspend fun GraphHttp.account(): SourceId {
     val drive = driveIdentity()
-    return SourceId("onedrive", checkNotNull(drive.ownerId), drive.id)
+    checkNotNull(drive.ownerId)
+    return drive.sourceId
 }
 
 /** A page can contain only non-photos. Preserve its continuation even when the result is empty. */

@@ -79,7 +79,7 @@ it.effect("resumes a partial setup at the principal and waits for replication", 
   let attempts = 0
   return Effect.gen(function* () {
     const apply = yield* Effect.forkChild(Alchemist.apply(yield* plan(spec)))
-    yield* TestClock.adjust("1 second")
+    while (!apply.pollUnsafe()) yield* TestClock.adjust("1 second")
     yield* Fiber.join(apply)
     expect(attempts).toBe(2)
   }).pipe(withGraph((method, path) => {

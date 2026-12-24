@@ -18,3 +18,5 @@
 /android/app/src/test/ @Joehoel
 /android/app/src/androidTest/ @Joehoel
 /infra/ @Joehoel
+/package.json @Joehoel
+/android/throwback.properties @Joehoel

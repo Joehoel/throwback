@@ -1,10 +1,14 @@
 package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.engine.PhotoUnavailable
+import fyi.kuijper.throwback.library.SourceId
 import org.json.JSONObject
 
 data class DriveIdentity(val id: String, val ownerId: String?) {
     init { require(id.isNotBlank()) }
+
+    // A photo belongs to the verified drive and account across OAuth clients.
+    val sourceId get() = SourceId("onedrive", ownerId.orEmpty(), id)
 }
 
 suspend fun GraphHttp.driveIdentity(): DriveIdentity {

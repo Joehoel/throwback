@@ -2,6 +2,7 @@ package fyi.kuijper.throwback
 
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
+import fyi.kuijper.throwback.onedrive.OneDriveAuth
 import fyi.kuijper.throwback.onedrive.TokenStore
 import fyi.kuijper.throwback.onedrive.DriveIdentity
 import org.junit.Assert.*
@@ -19,6 +20,37 @@ class TokenStoreTest {
             assertFalse(store.isConnected)
             assertNull(store.folderId)
             assertTrue(prefs.all.isEmpty())
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
+    fun aChangedClientRequiresLoginButKeepsTheVerifiedLibrary() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "test-client-${System.nanoTime()}"
+        val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        try {
+            val store = TokenStore(prefs)
+            val drive = DriveIdentity("drive", "owner")
+            store.connect(drive, "secret")
+            store.selectFolder("photos")
+            assertEquals("secret", TokenStore(prefs).refreshToken())
+            prefs.edit().remove("client_id").apply()
+            val legacy = TokenStore(prefs)
+            if (OneDriveAuth.tv.clientId == OneDriveAuth.originalTvId) {
+                assertEquals("secret", legacy.refreshToken())
+                legacy.connect(drive, "rotated")
+                assertEquals("rotated", TokenStore(prefs).refreshToken())
+            } else {
+                assertFalse(legacy.isConnected)
+            }
+            prefs.edit().putString("client_id", "another-client").apply()
+            val migrated = TokenStore(prefs)
+            assertFalse(migrated.isConnected)
+            assertEquals(drive.sourceId, migrated.sourceId)
+            assertEquals("photos", migrated.folderId)
+            assertFalse(prefs.contains("credential"))
         } finally {
             context.deleteSharedPreferences(name)
         }

@@ -13,6 +13,7 @@ export const graphId = "00000003-0000-0000-c000-000000000000"
 export type Target = { appId: string } | { uniqueName: string }
 export interface Registration {
   target: Target
+  reservedIds?: string[]
   displayName: string
   access: Apps.ResourceAccess[]
   audience: "PersonalMicrosoftAccount" | "AzureADMyOrg"
@@ -81,6 +82,9 @@ const observe = Effect.fn("Entra.observe")(function* (props: Registration, previ
   if (!app.id || !app.appId || (previous && previous.appId !== app.appId) ||
     ("appId" in target ? app.appId !== target.appId : !app.tags?.includes(target.uniqueName))) {
     return yield* new SetupError({ message: `Refusing to take over ${props.displayName}. Check its identity.` })
+  }
+  if (props.reservedIds?.includes(app.appId.toLowerCase())) {
+    return yield* new SetupError({ message: "TV and MCP require separate registrations." })
   }
   const patch = changes(props, app)
   if (patch instanceof SetupError) return yield* patch

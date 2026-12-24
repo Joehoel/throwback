@@ -2,8 +2,7 @@ import { bootstrap } from "../bootstrap.ts"
 import { expect, it } from "@effect/vitest"
 import { inMemoryState, RemovalPolicy, Stack } from "alchemy"
 import * as Alchemist from "alchemy/Alchemist"
-import { TestClock } from "effect/testing"
-import { Effect, Fiber, Layer, Redacted } from "effect"
+import { Effect, Layer, Redacted } from "effect"
 import { DeploymentAccess, accessProvider, ownedBy } from "../entra/DeploymentAccess.ts"
 import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph.ts"
 
@@ -92,13 +91,11 @@ it.effect("plans the bootstrap with a protected environment, access and non-secr
     return missing()
   })))
 
-it.effect("retries a newly created principal before granting permissions", () => {
+it.live("retries a newly created principal before granting permissions", () => {
   const { handle, writes } = directory()
   let pending = true
   return Effect.gen(function* () {
-    const run = yield* Effect.forkChild(Effect.flatMap(plan(), Alchemist.apply))
-    yield* TestClock.adjust("1 second")
-    yield* Fiber.join(run)
+    yield* Alchemist.apply(yield* plan())
     expect(pending).toBe(false)
     expect(writes).toHaveLength(4)
   }).pipe(withGraph((method, path, body, request) => {
