@@ -44,9 +44,9 @@ internal class Reviews(private val source: LibrarySource, directory: Path) {
     private fun load() = file.read()?.let { Json.decodeFromString<List<Review>>(it) }.orEmpty()
 
     suspend fun receive(batch: List<Mark>, acknowledge: (List<String>) -> Unit): Delivery {
-        val accepted = batch.filter { accessible(it) != null }
+        val refs = accessible(batch)
+        val accepted = batch.filter { it.photo in refs }
         if (accepted.isEmpty()) return Delivery(0, 0, batch.size)
-        source.verifyFolder(source.root)
         val added = file.locked {
             val existing = load().associateByTo(linkedMapOf()) { it.mark.id }
             val before = existing.size
@@ -68,12 +68,26 @@ internal class Reviews(private val source: LibrarySource, directory: Path) {
             (reason == null || it.mark.reason == reason) }
     }
 
-    suspend fun accessible(mark: Mark): PhotoDetails? {
-        if (mark.photo.source != source.id) return null
-        return try {
-            source.inspect(mark.photo.item).takeIf { it.ref.photo == mark.photo }
-        } catch (_: PhotoUnavailable) {
-            null // Never acknowledge a moved, inaccessible or unverified photo.
+    /** Check each distinct photo again after looking up the rest of the batch. */
+    suspend fun accessible(batch: List<Mark>): Map<PhotoId, PhotoRef> {
+        val refs = mutableMapOf<PhotoId, PhotoRef>()
+        for (photo in batch.map { it.photo }.distinct()) {
+            if (photo.source != source.id) continue
+            try {
+                val ref = source.inspect(photo.item).ref
+                if (ref.photo == photo) refs[photo] = ref
+            } catch (_: PhotoUnavailable) {
+                // Leave inaccessible photos on the TV. Temporary failures must abort the import.
+            }
+        }
+        source.verifyFolder(source.root)
+        return refs.filterValues { ref ->
+            try {
+                source.verify(ref)
+                true
+            } catch (_: PhotoUnavailable) {
+                false
+            }
         }
     }
 

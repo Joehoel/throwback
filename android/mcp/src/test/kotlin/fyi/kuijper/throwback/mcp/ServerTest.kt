@@ -111,6 +111,14 @@ class ServerTest {
         assertTrue(runCatching { session.call("get_preview", ref(recent, "photoRef")) }.isFailure)
     }
 
+    @Test fun earlierPhotoMovedDuringMarkListingIsNotReturned() = runBlocking {
+        val marks = List(2) { Mark("id-$it", PhotoId(source.id, "item-$it"), Reason.DATE, it.toLong(), null) }
+        Reviews(source, directory).receive(marks) {}
+        source.onInspect = { if (it == "item-1") source.denied += "item-0" }
+        val rows = Session(source, directory).call("list_marks", buildJsonObject {}).data.getValue("marks").jsonArray
+        assertEquals(listOf(JsonPrimitive(1)), rows.map { it.jsonObject["markedAt"] })
+    }
+
     @Test fun previewHandlesAllEightOrientationsAndStripsCameraData() {
         val image = BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB)
         for (i in 0..5) image.setRGB(i % 3, i / 3, i + 1)

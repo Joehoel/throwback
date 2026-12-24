@@ -124,9 +124,10 @@ internal class Session(private val source: LibrarySource, directory: Path) {
             "list_marks" -> {
                 val entries = reviews.entries(reason("reason"), text("resolved") == "true", cursor?.after)
                 val batch = entries.take(limit)
+                val refs = reviews.accessible(batch.map { it.mark })
                 val rows = batch.mapNotNull { review ->
                     val mark = review.mark
-                    val ref = reviews.accessible(mark)?.ref ?: return@mapNotNull null
+                    val ref = refs[mark.photo] ?: return@mapNotNull null
                     buildJsonObject {
                         put("markRef", marks.add(mark to ref))
                         put("photoRef", photos.add(ref))
@@ -135,7 +136,6 @@ internal class Session(private val source: LibrarySource, directory: Path) {
                         put("resolved", review.resolved)
                     }
                 }
-                source.verifyFolder(source.root)
                 page("marks", rows, after = if (entries.size > limit) batch.last().mark.id else null)
             }
             "resolve_mark" -> {

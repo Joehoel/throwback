@@ -35,6 +35,14 @@ class ReviewsTest {
         assertTrue(reviews().entries(null, false).isEmpty())
     }
 
+    @Test fun earlierPhotoMovedDuringImportStaysOnTheTv() = runBlocking {
+        val next = caption.copy(id = "next", photo = PhotoId(source.id, "q"))
+        source.onInspect = { if (it == "q") source.denied += "p" }
+        val result = reviews().receive(listOf(caption, next)) { assertEquals(listOf("next"), it) }
+        assertEquals(Delivery(1, 1, 1), result)
+        assertEquals(listOf(Review(next)), reviews().entries(null, false))
+    }
+
     @Test fun failedLookupDoesNotPretendTheInboxIsEmpty() = runBlocking {
         source.denied += "album"
         assertTrue(runCatching { reviews().receive(listOf(caption)) { fail() } }.isFailure)
