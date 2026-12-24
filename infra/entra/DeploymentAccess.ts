@@ -17,7 +17,7 @@ import { none as noRetry } from "@distilled.cloud/microsoft/Retry"
 import { Resource } from "alchemy"
 import { isResolved } from "alchemy/Diff"
 import { succeed as provideResource } from "alchemy/Provider"
-import { Array, Effect, Option, Result, Schema, Stream } from "effect"
+import { Array, Effect, Option, Record, Result, Schema, Stream } from "effect"
 
 import { audience } from "../Auth.ts"
 import { UnsafeDeployment } from "../Errors.ts"
@@ -72,36 +72,31 @@ const personal = Schema.Struct({
 const clientPair = Schema.decodeUnknownOption(Schema.Tuple([personal, personal]))
 const unsafe = (message: string) => Result.fail(UnsafeDeployment.make({ message }))
 
+const matchesFields =
+  <K extends string>(expected: Record<K, unknown>) =>
+  (actual: Partial<Record<K, unknown>>) =>
+    Record.isSubrecord<string, unknown>(expected, actual)
+
 function changes(props: Target, live: Effect.Success<ReturnType<typeof read>>) {
-  const { principalId } = props
+  const { applicationId, principalId } = props
   const { appOwners, apps, credentials, grants, graph, me, owned, spOwners } = live
 
-  if (!Schema.is(ObjectId)(me.id) || Array.some([...appOwners, ...spOwners], (owner) => owner.id !== me.id)) {
+  const owners = [...appOwners, ...spOwners]
+
+  if (!Schema.is(ObjectId)(me.id) || !Array.every(owners, matchesFields({ id: me.id }))) {
     return unsafe("Review deployment owners before granting permissions.")
   }
 
   const subject = `${props.subject}:environment:${props.environment}`
 
   const credential = {
-    applicationId: props.applicationId,
     audiences: [audience],
     issuer: "https://token.actions.githubusercontent.com",
     name: "throwback-actions",
     subject,
   }
 
-  if (
-    credentials.length > 1 ||
-    Array.some(
-      credentials,
-      (c) =>
-        c.name !== credential.name ||
-        c.issuer !== credential.issuer ||
-        c.subject !== subject ||
-        c.audiences?.length !== 1 ||
-        c.audiences[0] !== audience,
-    )
-  ) {
+  if (credentials.length > 1 || !Array.every(credentials, matchesFields(credential))) {
     return unsafe("Review conflicting deployment credentials in Entra.")
   }
 
@@ -109,43 +104,34 @@ function changes(props: Target, live: Effect.Success<ReturnType<typeof read>>) {
     return unsafe("Cannot resolve the Microsoft Graph service principal.")
   }
 
-  if (
-    Array.some(
-      grants,
-      (g) => g.appRoleId !== ownedBy || g.resourceId !== graph.id || g.principalId !== principalId,
-    )
-  ) {
+  const grant = { appRoleId: ownedBy, principalId, resourceId: graph.id }
+
+  if (!Array.every(grants, matchesFields(grant))) {
     return unsafe("Unexpected application permissions on the deployment identity.")
   }
 
-  const pair = Option.getOrUndefined(clientPair(apps))
+  const pair = clientPair(apps).pipe(
+    Option.filter(([tv, mcp]) => tv.id !== mcp.id),
+    Option.filter((clients) =>
+      Array.every(clients, (app, index) => app.id !== applicationId && app.appId === props.clients[index]),
+    ),
+  )
 
-  if (
-    pair === undefined ||
-    pair[0].id === pair[1].id ||
-    !Array.every(pair, (app, index) => app.id !== props.applicationId && app.appId === props.clients[index])
-  ) {
+  if (Option.isNone(pair)) {
     return unsafe("Expected separate personal-account clients.")
   }
 
-  const clients = Array.map(pair, (app) => app.id)
+  const clientIds = Array.map(pair.value, (app) => app.id)
+  const ownedIds = Array.map(owned, (row) => row.id)
 
-  if (Array.some(owned, (row) => !Array.some(clients, (id) => id === row.id))) {
+  if (Array.difference(ownedIds, clientIds).length > 0) {
     return unsafe("Deployment owns other objects. Review in Entra.")
   }
 
   return Result.succeed({
-    credential: credentials.length > 0 ? undefined : credential,
-    grant:
-      grants.length > 0
-        ? undefined
-        : {
-            appRoleId: ownedBy,
-            principalId,
-            resourceId: graph.id,
-            servicePrincipalId: graph.id,
-          },
-    owners: Array.filter(clients, (id) => !Array.some(owned, (row) => row.id === id)),
+    credential: credentials.length === 0 ? { applicationId, ...credential } : undefined,
+    grant: grants.length === 0 ? { ...grant, servicePrincipalId: graph.id } : undefined,
+    owners: Array.filter(clientIds, (id) => !ownedIds.includes(id)),
     subject,
   })
 }

@@ -77,6 +77,14 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
 
   it.effect.each([
     { bootstrap: false, expected: approved, mode: "local", reads: [], scopes: required },
+    {
+      bootstrap: false,
+      expected: approved,
+      mode: "graph-scoped",
+      reads: [],
+      scopes: required,
+      tokenScope: "https://graph.microsoft.com/Application.ReadWrite.All",
+    },
     { bootstrap: true, expected: approved, mode: "github", reads: [roleEndpoint], scopes: elevated },
     {
       bootstrap: true,
@@ -84,6 +92,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
       mode: "missing-scope",
       reads: [],
       scopes: elevated,
+      tokenScope: "User.Read",
     },
     {
       bootstrap: true,
@@ -97,7 +106,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
     },
   ])(
     "uses PKCE and checks the requested permissions for $mode",
-    ({ bootstrap, expected, mode, reads, scopes }) =>
+    ({ bootstrap, expected, mode, reads, scopes, tokenScope }) =>
       Effect.gen(function* () {
         const ui = makeNonInteractive()
         const queries: Array<string> = []
@@ -138,7 +147,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
               access_token: "access",
               expires_in: 3600,
               refresh_token: "discard",
-              scope: mode === "missing-scope" ? "User.Read" : authorize.get("scope"),
+              scope: tokenScope ?? authorize.get("scope"),
             })
           }),
           Effect.match({

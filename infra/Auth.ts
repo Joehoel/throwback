@@ -5,7 +5,7 @@ import { listTransitiveMemberOfAsDirectoryRole } from "@distilled.cloud/microsof
 import { browserOAuth } from "alchemy/Auth/BrowserOAuth"
 import { makeOAuthClient } from "alchemy/Auth/OAuthFlow"
 import { detectOidcToken } from "alchemy/Auth/OidcToken"
-import { Array, Config, ConfigProvider, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Config, ConfigProvider, Effect, Layer, Option, Schema, Stream } from "effect"
 
 import { ClientId, TenantId } from "./entra/Ids.ts"
 
@@ -23,6 +23,10 @@ const github = Config.Redacted("GITHUB_TOKEN").pipe(
 )
 
 export const audience = "api://AzureADTokenExchange"
+
+const isBootstrapRole = Schema.is(
+  Schema.Literals(["e8611ab8-c189-46e8-94e1-60213ab1f814", "62e90394-69f5-4237-9190-012177145e10"]),
+)
 
 interface Login {
   readonly bootstrap: boolean
@@ -57,13 +61,13 @@ const login = Effect.fn("Entra.login")(function* ({ bootstrap, clientId, tenantI
     url: auth.url,
   })
 
+  const { scopes } = credentials
+
   for (const permission of permissions) {
-    if (
-      !Array.some(
-        credentials.scopes,
-        (s) => s === permission || s === "https://graph.microsoft.com/" + permission,
-      )
-    ) {
+    const granted =
+      scopes.includes(permission) || scopes.includes("https://graph.microsoft.com/" + permission)
+
+    if (!granted) {
       return yield* AccessDenied.make({ message: `Missing delegated permission ${permission}.` })
     }
   }
@@ -80,11 +84,7 @@ const login = Effect.fn("Entra.login")(function* ({ bootstrap, clientId, tenantI
         select: ["roleTemplateId"],
       })
       .pipe(
-        Stream.filter(
-          (role) =>
-            role.roleTemplateId === "e8611ab8-c189-46e8-94e1-60213ab1f814" ||
-            role.roleTemplateId === "62e90394-69f5-4237-9190-012177145e10",
-        ),
+        Stream.filter((role) => isBootstrapRole(role.roleTemplateId)),
         Stream.runHead,
         Effect.provideContext(context),
       )

@@ -1,4 +1,4 @@
-import { Array, Console, Effect, Layer, Option } from "effect"
+import { Array, Console, Context, Effect, Layer, Option } from "effect"
 
 import { Auth } from "./Auth.ts"
 import type { Clients } from "./Clients.ts"
@@ -31,20 +31,18 @@ const configure = Effect.fn("Provisioning.configure")(function* (request: SetupR
 
   const context = yield* Layer.build(Registrations.layer.pipe(Layer.provideMerge(graph)))
 
-  yield* Effect.gen(function* () {
-    const registrations = yield* Registrations.Service
-    const clients = yield* registrations.configure(targets, tenantId)
+  const registrations = Context.get(context, Registrations.Service)
+  const clients = yield* registrations.configure(targets, tenantId)
 
-    if (Option.isNone(clients)) {
-      return
-    }
+  if (Option.isNone(clients)) {
+    return
+  }
 
-    yield* save(clients.value)
+  yield* save(clients.value)
 
-    if (github !== undefined) {
-      yield* github.configure(clients.value)
-    }
-  }).pipe(Effect.provideContext(context))
+  if (github !== undefined) {
+    yield* github.configure(clients.value).pipe(Effect.provideContext(context))
+  }
 })
 
 /** @stability unstable */

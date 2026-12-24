@@ -36,8 +36,12 @@ const repository = Effect.fn("GitHub.repository")(function* (slug: string) {
   const github = yield* Auth.github
   const context = yield* Layer.build(github)
 
-  const [info, policy, reviewer] = yield* Effect.all(
-    [getRepository({ owner, repo }), getCustomOidcSubClaimForRepo({ owner, repo }), getAuthenticated({})],
+  const { info, policy, reviewer } = yield* Effect.all(
+    {
+      info: getRepository({ owner, repo }),
+      policy: getCustomOidcSubClaimForRepo({ owner, repo }),
+      reviewer: getAuthenticated({}),
+    },
     { concurrency: "unbounded" },
   ).pipe(Effect.provideContext(context))
 
