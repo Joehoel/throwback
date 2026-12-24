@@ -2,7 +2,7 @@ import { Credentials as GraphCredentials } from "@distilled.cloud/microsoft/Cred
 import { expect, it } from "@effect/vitest"
 import { layer as alchemistLayer } from "alchemy/Alchemist"
 import { Interaction, makeNonInteractive } from "alchemy/Interaction"
-import { Array, Effect, Layer, Redacted, String as Str } from "effect"
+import { Array, Context, Effect, Layer, Redacted, String as Str } from "effect"
 
 import { Auth } from "./Auth.ts"
 import { ClientId, TenantId } from "./entra/Ids.ts"
@@ -10,13 +10,11 @@ import { http, settings } from "./test/graph.ts"
 
 const tenant = "00000000-0000-0000-0000-000000000001"
 
-const token = GraphCredentials.pipe(
-  Effect.flatten,
-  Effect.map((config) => config.bearerToken),
-)
-
 const accessToken = <E, R>(layer: Layer.Layer<GraphCredentials, E, R>) =>
-  Layer.build(layer).pipe(Effect.flatMap((context) => Effect.provideContext(token, context)))
+  Layer.build(layer).pipe(
+    Effect.flatMap(Context.get(GraphCredentials)),
+    Effect.map((config) => config.bearerToken),
+  )
 
 const login = (vars: Record<string, string>) =>
   accessToken(Auth.githubActions).pipe(
@@ -100,13 +98,21 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
       scopes: required,
       tokenScope: "https://graph.microsoft.com/Application.ReadWrite.All",
     },
-    { bootstrap: true, expected: approved, mode: "github", reads: [roleEndpoint], scopes: elevated },
+    {
+      bootstrap: true,
+      expected: approved,
+      mode: "github",
+      reads: [roleEndpoint],
+      roles: [{ roleTemplateId: "e8611ab8-c189-46e8-94e1-60213ab1f814" }],
+      scopes: elevated,
+    },
     {
       bootstrap: true,
       expected: approved,
       mode: "global-admin",
       port: "9417",
       reads: [roleEndpoint],
+      roles: [{ roleTemplateId: "62e90394-69f5-4237-9190-012177145e10" }],
       scopes: elevated,
     },
     {
@@ -129,7 +135,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
     },
   ])(
     "uses PKCE and checks the requested permissions for $mode",
-    ({ bootstrap, expected, mode, port, reads, scopes, tokenScope }) =>
+    ({ bootstrap, expected, port, reads, roles = [], scopes, tokenScope }) =>
       Effect.gen(function* () {
         const ui = makeNonInteractive()
         const queries: Array<string> = []
@@ -159,12 +165,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
             if (url.origin === "https://graph.microsoft.com") {
               queries.push(url.pathname)
 
-              const roleTemplateId =
-                mode === "global-admin"
-                  ? "62e90394-69f5-4237-9190-012177145e10"
-                  : "e8611ab8-c189-46e8-94e1-60213ab1f814"
-
-              return Response.json({ value: mode === "missing-role" ? [] : [{ roleTemplateId }] })
+              return Response.json({ value: roles })
             }
 
             tokens.push(request)

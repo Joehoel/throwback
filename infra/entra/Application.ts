@@ -167,7 +167,7 @@ export const applicationProvider = provideResource(Application, {
         ),
       )
 
-      const app = yield* getApplicationByUniqueName(news.target).pipe(retryMissing)
+      const app = yield* readApp(news.target).pipe(retryMissing)
 
       live = yield* inspect(news, app)
     } else if (Struct.keys(live.patch).length > 0) {

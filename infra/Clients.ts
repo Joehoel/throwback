@@ -1,4 +1,4 @@
-import { Array, Config, Effect, Schema, String, pipe } from "effect"
+import { Config, Effect, Schema, String } from "effect"
 
 import clientProperties from "./client-properties.json" with { type: "json" }
 import { ClientId } from "./entra/Ids.ts"
@@ -13,18 +13,9 @@ export const Clients = Schema.Struct({
 
 export type Clients = typeof Clients.Type
 
-const propertyOrder = [clientKeys.tv, clientKeys.mcp] as const
-const ClientProperties = Clients.pipe(Schema.encodeKeys(clientKeys))
-
-export const configuredClients = Config.schema(ClientProperties)
+export const configuredClients = Config.schema(Clients.pipe(Schema.encodeKeys(clientKeys)))
 
 export const encodeProperties = (clients: Clients) =>
-  Schema.encodeEffect(ClientProperties)(clients).pipe(
-    Effect.map((ids) =>
-      pipe(
-        propertyOrder,
-        Array.map((name) => `${name}=${ids[name]}\n`),
-        Array.join(""),
-      ),
-    ),
+  Schema.encodeEffect(Clients)(clients).pipe(
+    Effect.map(({ mcp, tv }) => `${clientKeys.tv}=${tv}\n${clientKeys.mcp}=${mcp}\n`),
   )

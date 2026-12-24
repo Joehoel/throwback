@@ -5,7 +5,7 @@ import { listTransitiveMemberOfAsDirectoryRole } from "@distilled.cloud/microsof
 import { browserOAuth } from "alchemy/Auth/BrowserOAuth"
 import { makeOAuthClient } from "alchemy/Auth/OAuthFlow"
 import { detectOidcToken } from "alchemy/Auth/OidcToken"
-import { Config, ConfigProvider, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Config, ConfigProvider, Context, Effect, Layer, Schema, Sink, Stream } from "effect"
 
 import { Graph } from "./entra/Graph.ts"
 import { ClientId, TenantId } from "./entra/Ids.ts"
@@ -81,19 +81,18 @@ const login = Effect.fn("Entra.login")(function* ({ bootstrap, clientId, tenantI
   if (bootstrap) {
     const context = yield* Layer.build(graph)
 
-    const role = yield* listTransitiveMemberOfAsDirectoryRole
+    const hasBootstrapRole = yield* listTransitiveMemberOfAsDirectoryRole
       .items({
         consistencyLevel: "eventual",
         count: true,
         select: ["roleTemplateId"],
       })
       .pipe(
-        Stream.filter((role) => Graph.isBootstrapRole(role.roleTemplateId)),
-        Stream.runHead,
+        Stream.run(Sink.some((role) => Graph.isBootstrapRole(role.roleTemplateId))),
         Effect.provideContext(context),
       )
 
-    if (Option.isNone(role)) {
+    if (!hasBootstrapRole) {
       return yield* AccessDenied.make({
         message: "Activate Privileged Role Administrator before configuring GitHub.",
       })
@@ -128,7 +127,7 @@ const githubActions = Layer.unwrap(
 
     const azure = fromClientAssertion({ assertion: Effect.succeed(assertion.token), clientId, tenantId })
     const context = yield* Layer.build(azure)
-    const credentials = yield* AzureCredentials.pipe(Effect.flatten, Effect.provideContext(context))
+    const credentials = yield* Context.get(context, AzureCredentials)
 
     return fromBearerToken({ bearerToken: yield* credentials.token(GRAPH_SCOPE) })
   }),

@@ -39,23 +39,24 @@ export const DeploymentAccess = Resource<DeploymentAccess>("Entra.DeploymentAcce
 
 type Target = Access & { principalId: ObjectId }
 
+const collectWithRetry = <A, E extends { _tag: string }, R>(items: Stream.Stream<A, E, R>) =>
+  Stream.runCollect(items).pipe(retryMissing)
+
 const read = ({ applicationId, clients, principalId }: Target) => {
   const principal = { servicePrincipalId: principalId }
 
   return Effect.all(
     {
-      appOwners: Stream.runCollect(listApplicationOwners.items({ applicationId })).pipe(retryMissing),
+      appOwners: collectWithRetry(listApplicationOwners.items({ applicationId })),
       apps: Effect.forEach(clients, (appId) => getApplicationByAppId({ appId }).pipe(retryMissing), {
         concurrency: 1,
       }),
-      credentials: Stream.runCollect(listFederatedIdentityCredentials.items({ applicationId })).pipe(
-        retryMissing,
-      ),
-      grants: Stream.runCollect(listAppRoleAssignments.items(principal)).pipe(retryMissing),
+      credentials: collectWithRetry(listFederatedIdentityCredentials.items({ applicationId })),
+      grants: collectWithRetry(listAppRoleAssignments.items(principal)),
       graph: getServicePrincipalByAppId({ appId: Graph.appId }),
       me: getUser({ select: ["id"] }),
-      owned: Stream.runCollect(listOwnedObjects.items(principal)).pipe(retryMissing),
-      spOwners: Stream.runCollect(listPrincipalOwners.items(principal)).pipe(retryMissing),
+      owned: collectWithRetry(listOwnedObjects.items(principal)),
+      spOwners: collectWithRetry(listPrincipalOwners.items(principal)),
     },
     { concurrency: 3 },
   )
