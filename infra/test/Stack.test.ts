@@ -1,13 +1,13 @@
 import { expect, it } from "@effect/vitest"
 import * as Alchemist from "alchemy/Alchemist"
-import { Effect, Redacted } from "effect"
+import { Effect } from "effect"
 import { applications, preview } from "../alchemy.run.ts"
 import { graphId } from "../entra/Application.ts"
-import { guid, missing, ok, withGraph } from "./graph.ts"
+import { credentials, guid, missing, ok, withGraph } from "./graph.ts"
 
 const tv = guid(1)
 const mcp = guid(2)
-const stack = () => applications(Redacted.make("test"), { appId: tv }, { appId: mcp })
+const stack = () => applications(credentials, { appId: tv }, { appId: mcp })
 
 it.effect("declares separate delegated grants and leaves a second runner with zero writes", () => {
   const changes = new Map<string, Record<string, unknown>>()
@@ -50,7 +50,7 @@ it.effect("the whole plan fails before apply if the other app is missing", () =>
 it.effect("never adds MCP scopes when a recovered registration resolves to the pinned TV ID", () => {
   const writes: string[] = []
   return Effect.gen(function* () {
-    const mixed = applications(Redacted.make("test"), { appId: tv }, { uniqueName: "fork-mcp" })
+    const mixed = applications(credentials, { appId: tv }, { uniqueName: "fork-mcp" })
     const failure = yield* Effect.flip(preview(mixed, "test"))
     expect(failure.message).toContain("separate registrations")
     expect(writes).toEqual([])

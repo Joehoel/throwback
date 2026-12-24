@@ -3,7 +3,8 @@ import * as UI from "alchemy/Interaction"
 import { Console, Effect, Option, Schema } from "effect"
 import { applications, preview, run } from "./alchemy.run.ts"
 import { bootstrap, repository } from "./bootstrap.ts"
-import { managementLogin, SetupError } from "./credentials.ts"
+import { Auth } from "./Auth.ts"
+import { SetupError } from "./Errors.ts"
 import { ClientId, Clients, configuredClients, InstallationName, TenantId } from "./Clients.ts"
 import { LocalClients } from "./LocalClients.ts"
 
@@ -54,20 +55,20 @@ const configure = Effect.fn("Throwback.setup")(function* (args: string[]) {
   const tenantId = yield* ask("Tenant ID", TenantId)
   const clientId = yield* ask("Admin sign-in client ID (see docs/infrastructure.md)", ClientId)
   if (clientId === tv || clientId === mcp) return yield* new SetupError({ message: "Use a separate admin sign-in client." })
-  const repo = (yield* confirm("Set up GitHub Actions with OIDC? Requires GITHUB_TOKEN."))
+  const github = (yield* confirm("Set up GitHub Actions with OIDC? Requires GITHUB_TOKEN."))
     ? yield* repository(yield* UI.text({ message: "GitHub owner/repository" })) : undefined
-  const token = yield* managementLogin(tenantId, clientId, !!repo)
-  const stack = applications(token, tv ? { appId: tv } : { uniqueName: name + "-tv" },
+  const graph = yield* Auth.management({ tenantId, clientId, bootstrap: !!github })
+  const stack = applications(graph, tv ? { appId: tv } : { uniqueName: name + "-tv" },
     mcp ? { appId: mcp } : { uniqueName: name + "-mcp" })
   const plan = yield* preview(stack, "local")
   if (!(yield* confirm(`Apply TV and MCP changes in ${tenantId} and save the public IDs?`))) return
   const clients = yield* Schema.decodeUnknownEffect(Clients)(yield* Alchemist.apply(plan))
   yield* save(clients)
 
-  if (repo) {
+  if (github) {
     // The GitHub providers check live branch policies and variables only during reconcile.
-    const access = yield* preview(bootstrap(token, tenantId, repo, clients), `${tenantId}-${repo.id}`, true)
-    yield* Console.log(`${repo.subject}:environment:throwback-infra · main · reviewer @${repo.reviewer}`)
+    const access = yield* preview(bootstrap(graph, tenantId, github, clients), `${tenantId}-${github.repo.id}`, true)
+    yield* Console.log(`${github.repo.subject}:environment:throwback-infra · main · reviewer @${github.repo.reviewer}`)
     if (yield* confirm("Configure this environment, grant Application.ReadWrite.OwnedBy and enable deployments?")) {
       yield* Alchemist.apply(access)
     }

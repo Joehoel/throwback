@@ -6,7 +6,8 @@ import { Resource } from "alchemy"
 import { isResolved } from "alchemy/Diff"
 import * as Provider from "alchemy/Provider"
 import { Effect, Stream } from "effect"
-import { SetupError, audience } from "../credentials.ts"
+import { audience } from "../Auth.ts"
+import { SetupError } from "../Errors.ts"
 import { graphId, replicate } from "./Application.ts"
 
 // Application.ReadWrite.OwnedBy. Only the interactive administrator may grant it.

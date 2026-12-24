@@ -1,12 +1,16 @@
 import * as Interaction from "alchemy/Interaction"
 import * as Alchemist from "alchemy/Alchemist"
 import { expect, it } from "@effect/vitest"
-import { ConfigProvider, Effect, Redacted } from "effect"
+import { ConfigProvider, Effect, Layer, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { audience, deploymentLogin, managementLogin } from "../credentials.ts"
+import * as Graph from "@distilled.cloud/microsoft/Credentials"
+import { Auth, audience } from "../Auth.ts"
+import { ClientId, TenantId } from "../Clients.ts"
 
 const tenant = "00000000-0000-0000-0000-000000000001"
-const login = (vars: Record<string, string>) => deploymentLogin.pipe(
+const token = Graph.Credentials.pipe(Effect.flatten, Effect.map(config => config.bearerToken))
+const login = (vars: Record<string, string>) => token.pipe(
+  Effect.provide(Layer.unwrap(Auth.githubActions)),
   Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({
     AZURE_TENANT_ID: tenant, AZURE_CLIENT_ID: "00000000-0000-0000-0000-000000000002",
     ...vars,
@@ -16,12 +20,12 @@ const login = (vars: Record<string, string>) => deploymentLogin.pipe(
 
 it.effect("never falls back to local credentials outside GitHub", () => Effect.gen(function* () {
   const failure = yield* Effect.flip(login({ OIDC_TOKEN: "untrusted" }))
-  expect(failure._tag).toBe("Throwback.SetupError")
+  expect(failure._tag).toBe("Auth.AccessDenied")
 }))
 
 it.effect("exchanges the runner assertion for Graph in the selected tenant", () => Effect.gen(function* () {
   const requests: Request[] = []
-  const token = yield* login({
+  const result = yield* login({
     GITHUB_ACTIONS: "true", ACTIONS_ID_TOKEN_REQUEST_URL: "https://example.test/oidc",
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request", AZURE_OIDC_AUDIENCE: "conflicting",
   }).pipe(Effect.provideService(FetchHttpClient.Fetch, (async (url, init) => {
@@ -33,7 +37,7 @@ it.effect("exchanges the runner assertion for Graph in the selected tenant", () 
   const body = new URLSearchParams(yield* Effect.promise(() => requests[1].text()))
   expect(body.get("client_assertion")).toBe("assertion")
   expect(body.get("scope")).toBe("https://graph.microsoft.com/.default")
-  expect(Redacted.value(token)).toBe("access")
+  expect(Redacted.value(result)).toBe("access")
 }))
 
 it.effect("uses PKCE for setup and requests elevated scopes only for bootstrap", () => Effect.gen(function* () {
@@ -41,7 +45,10 @@ it.effect("uses PKCE for setup and requests elevated scopes only for bootstrap",
     const bootstrap = mode !== "local"
     const ui = Interaction.makeNonInteractive()
     let scope = ""
-    const login = managementLogin(tenant, "client", bootstrap).pipe(
+    const login = token.pipe(
+      Effect.provide(Layer.unwrap(Auth.management({
+        tenantId: Schema.decodeSync(TenantId)(tenant), clientId: Schema.decodeSync(ClientId)(tenant), bootstrap,
+      }))),
       Effect.provideService(Interaction.Interaction, {
         ...ui, terminal: { ...ui.terminal, input: true },
         browserLogin(options) {

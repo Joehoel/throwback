@@ -19,9 +19,10 @@ const resolve = (policy: object, name = "test") => repository("example/test").pi
 
 it.live("pins OIDC to the fork's actual default subject and the authenticated GitHub reviewer", () => Effect.gen(function* () {
   const subject = "repo:example@1/test@2"
-  expect((yield* resolve({ use_default: true })).subject).toBe("repo:example/test")
-  expect((yield* resolve({ use_default: true, use_immutable_subject: true })).subject).toBe(subject)
-  expect(yield* resolve({ use_default: true, sub_claim_prefix: subject })).toMatchObject({ subject, reviewer: "reviewer" })
+  expect((yield* resolve({ use_default: true })).repo.subject).toBe("repo:example/test")
+  expect((yield* resolve({ use_default: true, use_immutable_subject: true })).repo.subject).toBe(subject)
+  const { repo } = yield* resolve({ use_default: true, sub_claim_prefix: subject })
+  expect(repo).toEqual({ subject, reviewer: "reviewer", owner: "example", repository: "test", id: 2 })
   for (const invalid of [
     resolve({ use_default: false }), resolve({ use_default: true, sub_claim_prefix: "repo:other/test" }),
     resolve({ use_default: true }, "renamed"),

@@ -6,7 +6,7 @@ import { isResolved } from "alchemy/Diff"
 import * as Provider from "alchemy/Provider"
 import { Effect, Schedule } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { SetupError } from "../credentials.ts"
+import { SetupError } from "../Errors.ts"
 
 export const graphId = "00000003-0000-0000-c000-000000000000"
 
