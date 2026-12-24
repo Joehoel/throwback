@@ -121,8 +121,7 @@ internal class DesktopLibrary(
     override suspend fun read(ref: PhotoRef, limit: Int): ByteArray {
         require(limit in 1..MAX_BYTES)
         val current = checked(ref, download = true)
-        val url = current.getString("@microsoft.graph.downloadUrl")
-        check(url.startsWith("https://"))
+        val url = GraphSchema.contentLocation(current)
         val size = current.getLong("size")
         check(size > 0)
         val count = minOf(size, limit.toLong()).toInt()

@@ -85,6 +85,9 @@ class OkHttpGraphHttp(
         val url = if (pathOrUrl.startsWith('/')) {
             get(pathOrUrl, beforeRetry, resolveContent = true) { response ->
                 response.header("Location")?.takeIf { it.startsWith("https://") } ?: throw GraphFailure(502)
+            }?.also {
+                // A move or revocation during /content must stop the unauthenticated request.
+                beforeRetry()
             } ?: return null
         } else pathOrUrl
         return get(url, beforeRetry, byteCount) { response ->

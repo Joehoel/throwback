@@ -10,6 +10,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
@@ -24,6 +25,7 @@ class DesktopLibraryTest {
     private var albumParent = "root"
     private var tag = "v1"
     private var createStatus = 200
+    private var includeDownloadLink = true
     private var onRequest: (Request) -> Unit = {}
 
     // Exercise the real transport without ever opening a connection.
@@ -51,9 +53,15 @@ class DesktopLibraryTest {
                     {"id":"remote","remoteItem":{}}],"@odata.nextLink":
                     "https://graph.microsoft.com/v1.0/me/drive/items/album/children?page=2"}"""
             }
-            "/items/photo" -> """{"id":"photo","file":{"mimeType":"image/jpeg"},"size":4,"name":"pic.jpg",
+            "/items/photo" -> JSONObject("""{"id":"photo","file":{"mimeType":"image/jpeg"},"size":4,"name":"pic.jpg",
                 "parentReference":{"driveId":"drive","id":"album"},"description":"F&amp;F","eTag":"$tag",
-                "cTag":"content","@microsoft.graph.downloadUrl":"https://download.invalid/content"}"""
+                "cTag":"content"}""").apply {
+                if (includeDownloadLink) put("@microsoft.graph.downloadUrl", "https://download.invalid/content")
+            }.toString()
+            "/items/photo/content" -> {
+                status = 302
+                ""
+            }
             "/content" -> "abcd"
             "/items/photo/createUploadSession" -> {
                 status = createStatus
@@ -66,6 +74,7 @@ class DesktopLibraryTest {
             else -> throw AssertionError("Unexpected path $path")
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("fixture")
+            .apply { if (status == 302) header("Location", "https://download.invalid/content") }
             .body(body.toResponseBody()).build()
     }.build()
 
@@ -119,6 +128,21 @@ class DesktopLibraryTest {
         owner = "owner"
         rootPresent = false
         denied { source.read(ref, 4) }
+        assertTrue(requests.none { it.url.host == "download.invalid" })
+    }
+
+    @Test fun missingDownloadAnnotationUsesTheSameScopedContentRequestAsTheTv() = runBlocking {
+        includeDownloadLink = false
+        assertEquals("ab", library().read(ref, 2).decodeToString())
+        assertNull(requests.single { it.url.encodedPath.endsWith("/photo/content") }.header("Range"))
+        assertEquals("bytes=0-1", requests.single { it.url.host == "download.invalid" }.header("Range"))
+    }
+
+    @Test fun moveWhileResolvingContentDoesNotStartADownload() = runBlocking {
+        includeDownloadLink = false
+        onRequest = { if (it.url.encodedPath.endsWith("/photo/content")) albumParent = "foreign" }
+        denied { library().read(ref, 4) }
+        assertTrue(requests.any { it.url.encodedPath.endsWith("/photo/content") })
         assertTrue(requests.none { it.url.host == "download.invalid" })
     }
 
