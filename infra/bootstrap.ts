@@ -1,3 +1,4 @@
+import type { Clients } from "./alchemy.run.ts"
 import * as GitHub from "@alchemy.run/github"
 import * as Actions from "@distilled.cloud/github/actions"
 import * as Git from "@distilled.cloud/github/Credentials"
@@ -28,7 +29,7 @@ export const repository = Effect.fn("GitHub.repository")(function* (slug: string
 
 export function bootstrap(
   bearerToken: Redacted.Redacted<string>, tenantId: string,
-  repo: Effect.Success<ReturnType<typeof repository>>, clients: { tv: string, mcp: string },
+  repo: Effect.Success<ReturnType<typeof repository>>, clients: Clients,
 ) {
   const { owner, repository, id, subject } = repo
   const scope = { owner, repository }
