@@ -43,6 +43,7 @@ function directory() {
     if (path === "/me") return Response.json({ id: guid(9) })
     if (path.endsWith("ownedObjects")) return Response.json({ value: [...owners].map(id => ({ id })) })
     if (path.startsWith("/applications(")) return Response.json({
+      appId: path.includes(guid(3)) ? guid(3) : guid(4),
       id: path.includes(guid(3)) ? guid(5) : guid(6), signInAudience: "PersonalMicrosoftAccount",
     })
     if (path.startsWith("/servicePrincipals(")) return Response.json({ id: guid(7) })

@@ -4,8 +4,9 @@ import * as Alchemist from "alchemy/Alchemist"
 import * as UI from "alchemy/Interaction"
 import { Cause, Config, Console, Effect, Layer, Scope } from "effect"
 import { Auth } from "./Auth.ts"
-import { SetupError } from "./Errors.ts"
-import { application, applicationProvider, type Target } from "./entra/Application.ts"
+import { RegistrationConflict, RegistrationMissing, SetupError, UnsafeDeployment } from "./Errors.ts"
+import { application, applicationProvider } from "./entra/Application.ts"
+import type { Target } from "./entra/Manifest.ts"
 import { configuredClients, originalTv } from "./Clients.ts"
 
 const read = { type: "Scope", id: "10465720-29dd-4523-a11a-6a75c743c9d9" } // Files.Read
@@ -58,7 +59,8 @@ export function run<A, E>(program: Effect.Effect<A, E, Alchemist.Services | Scop
       const error = Cause.squash(cause)
       if (error instanceof UI.TerminalCancelled) console.error("Setup cancelled.")
       else if (error instanceof UI.NonInteractiveTerminal) console.error("Open an interactive terminal or use --local or --official.")
-      else if (error instanceof SetupError || error instanceof Auth.AccessDenied) console.error(error.message)
+      else if (error instanceof SetupError || error instanceof Auth.AccessDenied || error instanceof UnsafeDeployment ||
+        error instanceof RegistrationConflict || error instanceof RegistrationMissing) console.error(error.message)
       else console.error("Operation failed. Check configuration, tenant, access and connectivity.")
     })),
     Effect.runPromise,

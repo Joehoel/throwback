@@ -2,15 +2,17 @@ import { expect, it } from "@effect/vitest"
 import * as Alchemy from "alchemy"
 import * as Alchemist from "alchemy/Alchemist"
 import { TestClock } from "effect/testing"
-import { Effect, Fiber, Layer } from "effect"
-import { application, applicationProvider, graphId, type Registration } from "../entra/Application.ts"
+import { Effect, Fiber, Layer, Result, Schema } from "effect"
+import { application, applicationProvider } from "../entra/Application.ts"
+import { changes, graphId, manifest, type Registration } from "../entra/Manifest.ts"
+import { ClientId } from "../Clients.ts"
 import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph.ts"
 
 const spec: Registration = {
   displayName: "Example", target: { uniqueName: "throwback-test" },
   audience: "PersonalMicrosoftAccount", access: [{ type: "Scope", id: guid(9) }],
 }
-const existing = { ...spec, target: { appId: guid(1) } }
+const existing = { ...spec, target: { appId: Schema.decodeSync(ClientId)(guid(1)) } }
 const live = {
   id: guid(2), appId: guid(1), displayName: spec.displayName, tags: ["throwback-test"],
   isFallbackPublicClient: true, signInAudience: spec.audience, api: { requestedAccessTokenVersion: 2 },
@@ -21,6 +23,20 @@ const deployed = {
   ...live, signInAudience: deployment.audience, isFallbackPublicClient: false,
   requiredResourceAccess: [{ resourceAppId: graphId, resourceAccess: deployment.access }],
 }
+it.prop("permissions are order independent and the minimal patch converges",
+  [Schema.Boolean, Schema.Boolean, Schema.String], ([reverse, omit, displayName]) => {
+    const access = [...spec.access, { type: "Scope", id: guid(8) }]
+    const props = { ...spec, access }
+    const current = reverse ? access.toReversed() : access
+    const observed = {
+      ...manifest(props), displayName,
+      requiredResourceAccess: [{ resourceAppId: graphId, resourceAccess: omit ? current.slice(1) : current }],
+    }
+    const patch = Result.getOrThrow(changes(props, observed))
+    expect("requiredResourceAccess" in patch).toBe(omit)
+    expect(Result.getOrThrow(changes(props, { ...observed, ...patch }))).toEqual({})
+  })
+
 function plan(props: Registration, state = Alchemy.inMemoryState()) {
   const stack = Alchemy.Stack("Test", {
     state, providers: applicationProvider.pipe(Layer.provideMerge(credentials)),
@@ -70,7 +86,7 @@ it.effect("repairs only the fields that changed", () => {
 
 it.effect("refuses a missing pinned app, a conflicting key or an unexpected grant", () => Effect.gen(function* () {
   for (const [props, reply] of [
-    [existing, undefined], [spec, { ...live, tags: [] }],
+    [existing, undefined], [spec, { ...live, tags: [] }], [existing, { ...live, appId: guid(5) }],
     [existing, { ...live, requiredResourceAccess: [{ resourceAppId: guid(6) }] }],
   ] as const) {
     const result = yield* plan(props).pipe(Effect.result, withGraph(() => reply ? Response.json(reply) : missing()))
@@ -82,7 +98,7 @@ it.effect("resumes a partial deployment registration at the principal and waits 
   let attempts = 0
   return Effect.gen(function* () {
     const apply = yield* Effect.forkChild(Alchemist.apply(yield* plan(deployment)))
-    while (!apply.pollUnsafe()) yield* TestClock.adjust("1 second")
+    yield* TestClock.adjust("1 second")
     yield* Fiber.join(apply)
     expect(attempts).toBe(2)
   }).pipe(withGraph((method, path) => {
@@ -90,6 +106,17 @@ it.effect("resumes a partial deployment registration at the principal and waits 
     expect(path).toBe("/servicePrincipals")
     return ++attempts === 1 ? missing() : Response.json({ id: guid(3) })
   }))
+})
+
+it.effect("rejects a replaced application object on a warm plan", () => {
+  const state = Alchemy.inMemoryState()
+  let app = live
+  return Effect.gen(function* () {
+    yield* Alchemist.apply(yield* plan(existing, state))
+    app = { ...live, id: guid(5) }
+    const error = yield* Effect.flip(plan(existing, state))
+    expect(error._tag).toBe("Entra.RegistrationConflict")
+  }).pipe(withGraph(() => Response.json(app)))
 })
 
 it.effect("refreshes the saved principal ID when the service principal is recreated", () => {

@@ -1,12 +1,12 @@
 import { expect, it } from "@effect/vitest"
 import * as Alchemist from "alchemy/Alchemist"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { applications, preview } from "../alchemy.run.ts"
-import { graphId } from "../entra/Application.ts"
+import { graphId } from "../entra/Manifest.ts"
+import { Clients } from "../Clients.ts"
 import { credentials, guid, missing, ok, withGraph } from "./graph.ts"
 
-const tv = guid(1)
-const mcp = guid(2)
+const { tv, mcp } = Schema.decodeSync(Clients)({ tv: guid(1), mcp: guid(2) })
 const stack = () => applications(credentials, { appId: tv }, { appId: mcp })
 
 it.effect("declares separate delegated grants and leaves a second runner with zero writes", () => {

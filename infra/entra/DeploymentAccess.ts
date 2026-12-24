@@ -5,10 +5,11 @@ import * as Retry from "@distilled.cloud/microsoft/Retry"
 import { Resource } from "alchemy"
 import { isResolved } from "alchemy/Diff"
 import * as Provider from "alchemy/Provider"
-import { Effect, Stream } from "effect"
+import { Effect, Result, Stream } from "effect"
 import { audience } from "../Auth.ts"
-import { SetupError } from "../Errors.ts"
-import { graphId, replicate } from "./Application.ts"
+import { UnsafeDeployment } from "../Errors.ts"
+import { graphId } from "./Manifest.ts"
+import { replicate } from "./Application.ts"
 
 // Application.ReadWrite.OwnedBy. Only the interactive administrator may grant it.
 export const ownedBy = "18a4783c-866b-4cc7-a460-3d5e5662c884"
@@ -24,52 +25,65 @@ interface Access {
 interface DeploymentAccess extends Resource<"Entra.DeploymentAccess", Access, { subject: string }> {}
 export const DeploymentAccess = Resource<DeploymentAccess>("Entra.DeploymentAccess")
 
-const observe = Effect.fn("Entra.observeAccess")(function* (props: Access) {
-  const { applicationId, principalId, clients } = props
-  if (!principalId) return yield* new SetupError({ message: "Missing deployment service principal." })
+const read = (applicationId: string, principalId: string, clients: string[]) => {
+  const principal = { servicePrincipalId: principalId }
+  return Effect.all({
+    me: Me.getUser({ select: ["id"] }),
+    appOwners: Stream.runCollect(Apps.listOwners.items({ applicationId })),
+    spOwners: Stream.runCollect(Principals.listOwners.items(principal)),
+    credentials: Stream.runCollect(Apps.listFederatedIdentityCredentials.items({ applicationId })),
+    graph: Principals.getServicePrincipalByAppId({ appId: graphId }),
+    grants: Stream.runCollect(Principals.listAppRoleAssignments.items(principal)),
+    owned: Stream.runCollect(Principals.listOwnedObjects.items(principal)),
+    apps: Effect.forEach(clients, appId => Apps.getApplicationByAppId({ appId })),
+  }, { concurrency: 3 }).pipe(Effect.retry(replicate))
+}
+
+const unsafe = (message: string) => Result.fail(new UnsafeDeployment({ message }))
+
+// A predictable registration name is not proof of control. Validate the entire grant before writing.
+function changes(props: Access, principalId: string, live: Effect.Success<ReturnType<typeof read>>) {
+  const { me, appOwners, spOwners, credentials, graph, grants, owned, apps } = live
+  if (!me.id || [...appOwners, ...spOwners].some(owner => owner.id !== me.id)) {
+    return unsafe("Review deployment owners before granting permissions.")
+  }
   const subject = `${props.subject}:environment:${props.environment}`
   const credential = {
-    applicationId, name: "throwback-actions", subject,
+    applicationId: props.applicationId, name: "throwback-actions", subject,
     issuer: "https://token.actions.githubusercontent.com", audiences: [audience],
   }
-  // A predictable registration name is not proof of control. Never grant a role to
-  // a service principal that a different owner or a static credential can operate.
-  const me = yield* Me.getUser({ select: ["id"] })
-  const appOwners = yield* Stream.runCollect(Apps.listOwners.items({ applicationId }))
-  const spOwners = yield* Stream.runCollect(Principals.listOwners.items({ servicePrincipalId: principalId }))
-  if (!me.id || [...appOwners, ...spOwners].some(owner => owner.id !== me.id)) {
-    return yield* new SetupError({ message: "Review deployment owners before granting permissions." })
-  }
-  const credentials = yield* Stream.runCollect(Apps.listFederatedIdentityCredentials.items({ applicationId }))
-  if (credentials.some(c => c.name !== credential.name || c.issuer !== credential.issuer ||
+  if (credentials.length > 1 || credentials.some(c => c.name !== credential.name || c.issuer !== credential.issuer ||
     c.subject !== subject || c.audiences?.length !== 1 || c.audiences[0] !== audience)) {
-    return yield* new SetupError({ message: "Review conflicting deployment credentials in Entra." })
+    return unsafe("Review conflicting deployment credentials in Entra.")
   }
-
-  const graph = yield* Principals.getServicePrincipalByAppId({ appId: graphId })
-  if (!graph.id) return yield* new SetupError({ message: "Cannot resolve the Microsoft Graph service principal." })
-  const grants = yield* Stream.runCollect(Principals.listAppRoleAssignments.items({ servicePrincipalId: principalId }))
-  if (grants.some(g => g.appRoleId !== ownedBy || g.resourceId !== graph.id)) {
-    return yield* new SetupError({ message: "Unexpected application permissions on the deployment identity." })
+  if (!graph.id) return unsafe("Cannot resolve the Microsoft Graph service principal.")
+  if (grants.some(g => g.appRoleId !== ownedBy || g.resourceId !== graph.id || g.principalId !== principalId)) {
+    return unsafe("Unexpected application permissions on the deployment identity.")
   }
-  const owned = yield* Stream.runCollect(Principals.listOwnedObjects.items({ servicePrincipalId: principalId }))
-  const previous = new Set(owned.map(row => row.id))
-  const owners: string[] = []
-  for (const appId of clients) {
-    const app = yield* Apps.getApplicationByAppId({ appId })
-    if (!app.id || app.id === applicationId || app.signInAudience !== "PersonalMicrosoftAccount") {
-      return yield* new SetupError({ message: "Expected separate personal-account clients." })
-    }
-    if (!previous.delete(app.id)) owners.push(app.id)
+  const clients = apps.map(app => app.id).filter(id => id !== undefined)
+  if (clients.length !== 2 || clients[0] === clients[1] || clients.includes(props.applicationId) ||
+    apps.some((app, index) => app.appId !== props.clients[index] || app.signInAudience !== "PersonalMicrosoftAccount")) {
+    return unsafe("Expected separate personal-account clients.")
   }
-  if (previous.size) return yield* new SetupError({ message: "Deployment owns other objects. Review in Entra." })
-  return {
-    subject, owners, credential: credentials.length ? undefined : credential,
+  if (owned.some(row => !row.id || !clients.includes(row.id))) {
+    return unsafe("Deployment owns other objects. Review in Entra.")
+  }
+  return Result.succeed({
+    subject,
+    owners: clients.filter(id => !owned.some(row => row.id === id)),
+    credential: credentials.length ? undefined : credential,
     grant: grants.length ? undefined : {
       servicePrincipalId: graph.id, resourceId: graph.id, appRoleId: ownedBy, principalId,
     },
-  }
-}, effect => effect.pipe(Effect.retry(replicate)))
+  })
+}
+
+const observe = Effect.fn("Entra.observeAccess")(function* (props: Access) {
+  const { applicationId, principalId, clients } = props
+  if (!principalId) return yield* new UnsafeDeployment({ message: "Missing deployment service principal." })
+  const live = yield* read(applicationId, principalId, clients)
+  return yield* Effect.fromResult(changes(props, principalId, live))
+})
 
 export const accessProvider = Provider.succeed(DeploymentAccess, {
   read: Effect.fn(function* ({ olds }) {
@@ -92,5 +106,5 @@ export const accessProvider = Provider.succeed(DeploymentAccess, {
     if (live.credential) yield* Apps.createFederatedIdentityCredentials(live.credential).pipe(Retry.none)
     return { subject: live.subject }
   }),
-  delete: () => Effect.fail(new SetupError({ message: "Revoke deployment access manually in Entra." })),
+  delete: () => Effect.fail(new UnsafeDeployment({ message: "Revoke deployment access manually in Entra." })),
 })
