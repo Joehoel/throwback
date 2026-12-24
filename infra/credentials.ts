@@ -10,7 +10,6 @@ export class SetupError extends Data.TaggedError("Throwback.SetupError")<{ messa
 
 // Entra's well-known app IDs are GUIDs, not necessarily RFC 9562 UUIDs.
 export const Guid = Schema.String.check(Schema.isPattern(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i))
-export const tenant = Config.schema(Guid, "AZURE_TENANT_ID")
 export const audience = "api://AzureADTokenExchange"
 
 export const managementLogin = Effect.fn("Entra.login")(function* (
@@ -48,7 +47,7 @@ export const managementLogin = Effect.fn("Entra.login")(function* (
 })
 
 export const deploymentLogin = Effect.gen(function* () {
-  const tenantId = yield* tenant
+  const tenantId = yield* Config.schema(Guid, "AZURE_TENANT_ID")
   const clientId = yield* Config.schema(Guid, "AZURE_CLIENT_ID")
   const assertion = yield* detectOidcToken({ token: "OIDC_TOKEN", audience: "AZURE_OIDC_AUDIENCE" }).pipe(
     Effect.provide(ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ AZURE_OIDC_AUDIENCE: audience }), { asPrimary: true })),

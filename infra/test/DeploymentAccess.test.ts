@@ -1,6 +1,5 @@
 import { bootstrap } from "../bootstrap.ts"
 import { AlchemyContext } from "alchemy/AlchemyContext"
-import { FetchHttpClient } from "effect/http"
 import { preview } from "../alchemy.run.ts"
 import { expect, it } from "@effect/vitest"
 import { inMemoryState, RemovalPolicy, Stack } from "alchemy"
@@ -125,6 +124,7 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
     return Response.json({}, { status: 201 })
   }
   const graph: Handler = (method, path, body, request) => {
+    if (method === "PATCH" || path === "/servicePrincipals") writes.push(path)
     if (path.includes("uniqueName=")) {
       if (method === "PATCH") deployment = { ...body, id: target.applicationId, appId: guid(10) }
       return deployment ? Response.json(deployment) : missing()
@@ -140,33 +140,28 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
     const stack = bootstrap(Redacted.make("entra-test"), guid(8), {
       owner: "example", repository: "test", subject, id: 2, reviewer: "reviewer", token: Redacted.make("github-test"),
     }, { tv: guid(3), mcp: guid(4) })
-    const apply = preview(stack, "test", true).pipe(Effect.flatMap(Alchemist.apply),
+    const apply = (dotAlchemy: string) => preview(stack, "test", true).pipe(Effect.flatMap(Alchemist.apply),
       Effect.provideService(AlchemyContext, { dotAlchemy, dev: false, adopt: false }), Effect.scoped)
-    yield* apply
+    yield* apply(dotAlchemy)
     expect(variables.size).toBe(5)
     expect(variables.get("THROWBACK_DEPLOY_SUBJECT")).toBe(subject + ":environment:throwback-infra")
     branch = false
     variables.delete("THROWBACK_DEPLOY_CLIENT_ID")
     trusts.length = 0
     writes.length = 0
-    yield* apply
+    yield* apply(dotAlchemy)
     expect(branch).toBe(true)
     expect(variables.get("THROWBACK_DEPLOY_CLIENT_ID")).toBe(guid(10))
     expect(writes).toEqual([`/applications/${target.applicationId}/federatedIdentityCredentials`])
+    writes.length = 0
+    const recovered = yield* apply(yield* fs.makeTempDirectoryScoped())
+    expect(recovered.deployment).toBe(guid(10))
+    expect(writes).toEqual([])
     const files = yield* fs.readDirectory(dotAlchemy, { recursive: true })
     const state = files.filter(path => path.endsWith(".json"))
     expect(state.length).toBeGreaterThan(0)
     for (const path of state) expect(yield* fs.readFileString(dotAlchemy + "/" + path)).not.toMatch(/github-test|entra-test/)
-  }).pipe(
-    Effect.provideService(FetchHttpClient.Fetch, (async (input, init) => {
-      const request = new Request(input, init)
-      const url = new URL(request.url)
-      const route = url.host === "api.github.com" ? github : graph
-      const path = decodeURIComponent(url.pathname.replace(/^\/v1\.0/, ""))
-      return route(request.method, path, request.body ? await request.json() : {}, request)
-    }) as typeof fetch),
-    Effect.provide(Alchemist.layer()), Effect.scoped,
-  )
+  }).pipe(withGraph(graph, github))
 })
 
 it.effect("does not grant deployment access to another owner or a principal with unrelated grants", () =>

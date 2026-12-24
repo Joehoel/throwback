@@ -73,9 +73,7 @@ export function run<A, E>(program: Effect.Effect<A, E, Alchemist.Services | Scop
       if (error instanceof UI.TerminalCancelled) console.error("Setup cancelled.")
       else if (error instanceof UI.NonInteractiveTerminal) console.error("Open an interactive terminal or use --local or --official.")
       else if (error instanceof SetupError) console.error(error.message)
-      else if (error && typeof error === "object" && "_tag" in error) {
-        console.error(`Operation failed (${error._tag}). Check configuration, tenant, access and connectivity.`)
-      } else console.error("Infrastructure operation failed.")
+      else console.error("Operation failed. Check configuration, tenant, access and connectivity.")
     })),
     Effect.runPromise,
   )

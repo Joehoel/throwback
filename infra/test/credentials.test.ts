@@ -37,10 +37,11 @@ it.effect("exchanges the runner assertion for Graph in the selected tenant", () 
 }))
 
 it.effect("uses PKCE for setup and requests elevated scopes only for bootstrap", () => Effect.gen(function* () {
-  for (const bootstrap of [false, true]) {
+  for (const mode of ["local", "github", "missing-scope", "missing-role"]) {
+    const bootstrap = mode !== "local"
     const ui = Interaction.makeNonInteractive()
     let scope = ""
-    const token = yield* managementLogin(tenant, "client", bootstrap).pipe(
+    const login = managementLogin(tenant, "client", bootstrap).pipe(
       Effect.provideService(Interaction.Interaction, {
         ...ui, terminal: { ...ui.terminal, input: true },
         browserLogin(options) {
@@ -55,14 +56,16 @@ it.effect("uses PKCE for setup and requests elevated scopes only for bootstrap",
         if (String(url).startsWith("https://graph.microsoft.com/")) {
           expect(String(url)).toContain("transitiveMemberOf/graph.directoryRole")
           expect(bootstrap).toBe(true)
-          return Response.json({ value: [{ roleTemplateId: "e8611ab8-c189-46e8-94e1-60213ab1f814" }] })
+          return Response.json({ value: mode === "missing-role" ? [] : [{ roleTemplateId: "e8611ab8-c189-46e8-94e1-60213ab1f814" }] })
         }
         expect(String(url)).toContain(tenant + "/oauth2/v2.0/token")
         expect(await new Request(url, init).text()).toContain("code_verifier=")
-        return Response.json({ access_token: "access", refresh_token: "discard", expires_in: 3600, scope })
+        return Response.json({ access_token: "access", refresh_token: "discard", expires_in: 3600, scope: mode === "missing-scope" ? "User.Read" : scope })
       }) as typeof fetch),
       Effect.provide(Alchemist.layer()),
     )
-    expect(Redacted.value(token)).toBe("access")
+    if (mode === "missing-scope") expect((yield* Effect.flip(login)).message).toContain("Application.ReadWrite.All")
+    else if (mode === "missing-role") expect((yield* Effect.flip(login)).message).toContain("Privileged Role Administrator")
+    else expect(Redacted.value(yield* login)).toBe("access")
   }
 }))

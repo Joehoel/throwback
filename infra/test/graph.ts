@@ -8,13 +8,16 @@ export const guid = (n: number) => "10000000-0000-4000-8000-" + n.toString().pad
 
 export type Handler = (method: string, path: string, body: Record<string, unknown>, request: Request) => Response
 
-export const withGraph = (handler: Handler) => <A, E, R>(program: Effect.Effect<A, E, R>) =>
+export const withGraph = (handler: Handler, github?: Handler) => <A, E, R>(program: Effect.Effect<A, E, R>) =>
   program.pipe(
     Effect.provideService(FetchHttpClient.Fetch, (async (input, init) => {
       const request = new Request(input, init)
       const url = new URL(request.url)
-      if (url.origin !== "https://graph.microsoft.com") throw new Error("Unexpected host")
       const body = request.body ? await request.json() : {}
+      if (github && url.origin === "https://api.github.com") {
+        return github(request.method, decodeURIComponent(url.pathname), body, request)
+      }
+      if (url.origin !== "https://graph.microsoft.com") throw new Error("Unexpected host")
       return handler(request.method, decodeURIComponent(url.pathname.slice("/v1.0".length)), body, request)
     }) as typeof fetch),
     Effect.provide(Alchemist.layer()),

@@ -1,3 +1,5 @@
+import { vi } from "vitest"
+import { run } from "../alchemy.run.ts"
 import { expect, it } from "@effect/vitest"
 import * as Alchemist from "alchemy/Alchemist"
 import * as UI from "alchemy/Interaction"
@@ -79,4 +81,18 @@ it.effect("previews an existing TV and new MCP, writes only after confirmation a
     }) as typeof fetch),
     Effect.provide(Alchemist.layer()), Effect.scoped,
   )
+})
+
+it("keeps SDK errors, bearer tokens and untrusted response tags out of CLI errors", async () => {
+  const prior = process.exitCode
+  const report = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    await run(Effect.fail({ _tag: "secret-response", message: "Authorization: Bearer private-token" }))
+    expect(process.exitCode).toBe(1)
+    expect(report).toHaveBeenCalledOnce()
+    expect(JSON.stringify(report.mock.calls)).not.toMatch(/secret-response|private-token/)
+  } finally {
+    report.mockRestore()
+    process.exitCode = prior
+  }
 })
