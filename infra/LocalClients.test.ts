@@ -44,7 +44,9 @@ it.layer(alchemistLayer(), { buildPerTest: true })("LocalClients", (it) => {
       const tv = "ABCD0000-0000-0000-0000-000000000001"
       const pair = yield* Schema.decodeEffect(Clients)({ mcp: guid(1), tv })
 
-      yield* local.save(pair)
+      const saved = yield* local.save(pair)
+
+      expect(saved).toBe(directory + "/throwback.local.properties")
 
       const interrupted = yield* LocalClients.Service.make(directory).pipe(
         Effect.flatMap((store) => store.save({ mcp: pair.tv, tv: pair.mcp })),

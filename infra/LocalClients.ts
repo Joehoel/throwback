@@ -1,6 +1,10 @@
-import { Config, ConfigProvider, Context, Effect, FileSystem, Layer, Path } from "effect"
+import { Config, ConfigProvider, Context, Effect, FileSystem, Layer, Path, Schema } from "effect"
 
-import { ClientHints, type Clients, encodeProperties } from "./Clients.ts"
+import { clientKeys, type Clients, encodeProperties } from "./Clients.ts"
+import { ClientId } from "./entra/Ids.ts"
+
+const hint = Schema.optionalKey(ClientId)
+const clientHints = Config.schema(Schema.Struct({ mcp: hint, tv: hint }).pipe(Schema.encodeKeys(clientKeys)))
 
 const make = (directory: string) =>
   Effect.gen(function* () {
@@ -9,9 +13,7 @@ const make = (directory: string) =>
     const file = path.join(directory, "throwback.local.properties")
 
     const load = fs.readFileString(file).pipe(
-      Effect.flatMap((contents) =>
-        Config.schema(ClientHints).parse(ConfigProvider.fromDotEnvContents(contents)),
-      ),
+      Effect.flatMap((contents) => clientHints.parse(ConfigProvider.fromDotEnvContents(contents))),
       Effect.asSome,
       Effect.catchReason("PlatformError", "NotFound", () => Effect.succeedNone),
     )
@@ -23,6 +25,8 @@ const make = (directory: string) =>
       yield* fs.writeFileString(temp, contents)
 
       yield* fs.rename(temp, file)
+
+      return file
     }, Effect.scoped)
 
     return { load, reset: fs.remove(file, { force: true }), save }

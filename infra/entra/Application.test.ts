@@ -5,10 +5,12 @@ import { Array, String as Str, Effect, Fiber, Layer, Result, Schema } from "effe
 import { TestClock } from "effect/testing"
 
 import { Deployment } from "../Deployment.ts"
-import { credentials, guid, missing, ok, withGraph, type Handler } from "../test/graph.ts"
+import { credentials, forkUntilRetry, guid, missing, ok, withGraph, type Handler } from "../test/graph.ts"
 import { Application, applicationProvider } from "./Application.ts"
 import { ClientId } from "./Ids.ts"
-import { changes, graphId, manifest, type Registration } from "./Manifest.ts"
+import { changes, manifest, type Registration } from "./Manifest.ts"
+
+const graphId = "00000003-0000-0000-c000-000000000000"
 
 const spec: Registration = {
   access: [{ id: guid(9), type: "Scope" }],
@@ -124,6 +126,40 @@ it.effect("creates and recovers a personal account registration without a servic
   }).pipe(withGraph(graph))
 })
 
+it.effect("retries a newly created application and verifies its tag before accepting it", () => {
+  let writes = 0
+  let readsAfterCreation = 0
+
+  return Effect.gen(function* () {
+    const preview = yield* plan(spec)
+    const apply = yield* applyStack(preview).pipe(Effect.flip, forkUntilRetry)
+
+    yield* TestClock.adjust("300 millis")
+
+    const error = yield* Fiber.join(apply)
+
+    expect(error).toMatchObject({ _tag: "Entra.RegistrationConflict", reason: "identity" })
+    expect(writes).toBe(1)
+    expect(readsAfterCreation).toBe(2)
+  }).pipe(
+    withGraph((method) => {
+      if (method === "PATCH") {
+        writes++
+
+        return ok()
+      }
+
+      if (writes === 0) {
+        return missing()
+      }
+
+      readsAfterCreation++
+
+      return readsAfterCreation === 1 ? missing() : Response.json({ ...live, tags: [] })
+    }),
+  )
+})
+
 it.effect("repairs only the fields that changed", () => {
   const writes: Array<object> = []
 
@@ -158,6 +194,12 @@ it.effect.each([
     name: "conflicting key",
     props: spec,
     reply: { ...live, tags: [] },
+  },
+  {
+    expected: { _tag: "Entra.RegistrationConflict", reason: "identity" },
+    name: "named application without tags",
+    props: spec,
+    reply: { ...live, tags: undefined },
   },
   {
     expected: { _tag: "Entra.RegistrationConflict", reason: "identity" },
@@ -223,7 +265,7 @@ it.effect("resumes a partial deployment registration at the principal and waits 
 
   return Effect.gen(function* () {
     const preview = yield* plan(deployment)
-    const apply = yield* Effect.forkChild(applyStack(preview))
+    const apply = yield* forkUntilRetry(applyStack(preview))
 
     yield* TestClock.adjust("1 second")
 
@@ -243,18 +285,21 @@ it.effect("resumes a partial deployment registration at the principal and waits 
   )
 })
 
-it.effect("rejects a replaced application object on a warm plan", () => {
+it.effect.each([
+  { field: "id", props: existing },
+  { field: "appId", props: spec },
+])("rejects a changed $field on a warm plan", ({ field, props }) => {
   const state = inMemoryState()
   let app = live
 
   return Effect.gen(function* () {
-    yield* plan(existing, state).pipe(Effect.flatMap(applyStack))
+    yield* plan(props, state).pipe(Effect.flatMap(applyStack))
 
-    app = { ...live, id: guid(5) }
+    app = { ...live, [field]: guid(5) }
 
-    const error = yield* Effect.flip(plan(existing, state))
+    const error = yield* Effect.flip(plan(props, state))
 
-    expect(error._tag).toBe("Entra.RegistrationConflict")
+    expect(error).toMatchObject({ _tag: "Entra.RegistrationConflict", reason: "identity" })
   }).pipe(withGraph(() => Response.json(app)))
 })
 

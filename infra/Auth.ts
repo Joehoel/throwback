@@ -1,12 +1,13 @@
 import { fromToken } from "@alchemy.run/github"
 import { Credentials as AzureCredentials, fromClientAssertion } from "@distilled.cloud/azure/Credentials"
-import { GRAPH_SCOPE, fromBearerToken } from "@distilled.cloud/microsoft/Credentials"
+import { DEFAULT_AUTHORITY_HOST, GRAPH_SCOPE, fromBearerToken } from "@distilled.cloud/microsoft/Credentials"
 import { listTransitiveMemberOfAsDirectoryRole } from "@distilled.cloud/microsoft/graph/me"
 import { browserOAuth } from "alchemy/Auth/BrowserOAuth"
 import { makeOAuthClient } from "alchemy/Auth/OAuthFlow"
 import { detectOidcToken } from "alchemy/Auth/OidcToken"
-import { Array, Config, ConfigProvider, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Config, ConfigProvider, Context, Effect, Layer, Schema, Sink, Stream } from "effect"
 
+import { Graph } from "./entra/Graph.ts"
 import { ClientId, TenantId } from "./entra/Ids.ts"
 
 class AccessDenied extends Schema.TaggedError<AccessDenied, { readonly brand: unique symbol }>()(
@@ -24,6 +25,13 @@ const github = Config.Redacted("GITHUB_TOKEN").pipe(
 
 export const audience = "api://AzureADTokenExchange"
 
+const callbackPort = Config.Port("THROWBACK_CALLBACK_PORT").pipe(
+  Config.withDefault(8417),
+  Effect.mapError(() =>
+    AccessDenied.make({ message: "Set THROWBACK_CALLBACK_PORT to a port from 1 to 65535." }),
+  ),
+)
+
 interface Login {
   readonly bootstrap: boolean
   readonly clientId: ClientId
@@ -31,8 +39,9 @@ interface Login {
 }
 
 const login = Effect.fn("Entra.login")(function* ({ bootstrap, clientId, tenantId }: Login) {
-  const base = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0`
-  const redirectUri = "http://localhost:8417/callback"
+  const base = `${DEFAULT_AUTHORITY_HOST}/${tenantId}/oauth2/v2.0`
+  const port = yield* callbackPort
+  const redirectUri = `http://localhost:${port}/callback`
 
   const client = makeOAuthClient({
     auth: { kind: "pkce" },
@@ -57,13 +66,12 @@ const login = Effect.fn("Entra.login")(function* ({ bootstrap, clientId, tenantI
     url: auth.url,
   })
 
+  const { scopes } = credentials
+
   for (const permission of permissions) {
-    if (
-      !Array.some(
-        credentials.scopes,
-        (s) => s === permission || s === "https://graph.microsoft.com/" + permission,
-      )
-    ) {
+    const granted = scopes.includes(permission) || scopes.includes(Graph.scopePrefix + permission)
+
+    if (!granted) {
       return yield* AccessDenied.make({ message: `Missing delegated permission ${permission}.` })
     }
   }
@@ -73,23 +81,18 @@ const login = Effect.fn("Entra.login")(function* ({ bootstrap, clientId, tenantI
   if (bootstrap) {
     const context = yield* Layer.build(graph)
 
-    const role = yield* listTransitiveMemberOfAsDirectoryRole
+    const hasBootstrapRole = yield* listTransitiveMemberOfAsDirectoryRole
       .items({
         consistencyLevel: "eventual",
         count: true,
         select: ["roleTemplateId"],
       })
       .pipe(
-        Stream.filter(
-          (role) =>
-            role.roleTemplateId === "e8611ab8-c189-46e8-94e1-60213ab1f814" ||
-            role.roleTemplateId === "62e90394-69f5-4237-9190-012177145e10",
-        ),
-        Stream.runHead,
+        Stream.run(Sink.some((role) => Graph.isBootstrapRole(role.roleTemplateId))),
         Effect.provideContext(context),
       )
 
-    if (Option.isNone(role)) {
+    if (!hasBootstrapRole) {
       return yield* AccessDenied.make({
         message: "Activate Privileged Role Administrator before configuring GitHub.",
       })
@@ -124,7 +127,7 @@ const githubActions = Layer.unwrap(
 
     const azure = fromClientAssertion({ assertion: Effect.succeed(assertion.token), clientId, tenantId })
     const context = yield* Layer.build(azure)
-    const credentials = yield* AzureCredentials.pipe(Effect.flatten, Effect.provideContext(context))
+    const credentials = yield* Context.get(context, AzureCredentials)
 
     return fromBearerToken({ bearerToken: yield* credentials.token(GRAPH_SCOPE) })
   }),

@@ -16,10 +16,11 @@ import { collection as providerCollection } from "alchemy/Provider"
 import { Array, Effect, Layer, String } from "effect"
 
 import { Auth } from "./Auth.ts"
-import type { Clients } from "./Clients.ts"
+import { clientKeys, type Clients } from "./Clients.ts"
 import { Deployment } from "./Deployment.ts"
 import { Application, applicationProvider } from "./entra/Application.ts"
-import { DeploymentAccess, accessProvider, ownedBy } from "./entra/DeploymentAccess.ts"
+import { DeploymentAccess, accessProvider } from "./entra/DeploymentAccess.ts"
+import { Graph } from "./entra/Graph.ts"
 import type { TenantId } from "./entra/Ids.ts"
 import { UnsafeDeployment } from "./Errors.ts"
 
@@ -36,8 +37,12 @@ const repository = Effect.fn("GitHub.repository")(function* (slug: string) {
   const github = yield* Auth.github
   const context = yield* Layer.build(github)
 
-  const [info, policy, reviewer] = yield* Effect.all(
-    [getRepository({ owner, repo }), getCustomOidcSubClaimForRepo({ owner, repo }), getAuthenticated({})],
+  const { info, policy, reviewer } = yield* Effect.all(
+    {
+      info: getRepository({ owner, repo }),
+      policy: getCustomOidcSubClaimForRepo({ owner, repo }),
+      reviewer: getAuthenticated({}),
+    },
     { concurrency: "unbounded" },
   ).pipe(Effect.provideContext(context))
 
@@ -92,7 +97,7 @@ function bootstrap(
       })
 
       const deployment = yield* Application("Deployment", {
-        access: [{ id: ownedBy, type: "Role" }],
+        access: [Graph.applicationReadWriteOwnedBy],
         audience: "AzureADMyOrg",
         displayName: `Throwback Actions (${owner}/${repository})`,
         target: { uniqueName: `throwback-${id}-actions` },
@@ -113,10 +118,10 @@ function bootstrap(
       const ids = yield* Variables({
         ...scope,
         variables: {
+          [clientKeys.mcp]: approved.mcp,
+          [clientKeys.tv]: approved.tv,
           THROWBACK_DEPLOY_CLIENT_ID: approved.deploymentId,
-          THROWBACK_MCP_CLIENT_ID: approved.mcp,
           THROWBACK_TENANT_ID: approved.tenantId,
-          THROWBACK_TV_CLIENT_ID: approved.tv,
         },
       })
 

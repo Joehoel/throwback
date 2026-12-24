@@ -2,6 +2,7 @@ import { fromBearerToken } from "@distilled.cloud/microsoft/Credentials"
 import { layer as alchemistLayer } from "alchemy/Alchemist"
 import { ConfigProvider, Effect, Layer, Redacted, Schema, String } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { TestClock } from "effect/testing"
 
 export const credentials = fromBearerToken({ bearerToken: Redacted.make("test-only") })
 export const guid = (n: number) => "10000000-0000-4000-8000-" + String.padStart(n.toString(), 12, "0")
@@ -20,6 +21,21 @@ export const http = (respond: (request: Request) => Response | Promise<Response>
 type Routes = { github: Handler; graph: Handler }
 
 const runtime = Layer.merge(alchemistLayer(), credentials)
+
+export const forkUntilRetry = <A, E, R>(program: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(program)
+
+    yield* TestClock.testClockWith((clock) =>
+      Effect.yieldNow.pipe(
+        Effect.repeat({
+          while: () => fiber.pollUnsafe() === undefined && clock.stateUnsafe().sleeps.length === 0,
+        }),
+      ),
+    )
+
+    return fiber
+  })
 
 /** @stability unstable */
 export const withGraph =

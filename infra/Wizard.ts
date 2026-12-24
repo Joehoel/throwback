@@ -52,7 +52,9 @@ export const wizard = Effect.gen(function* () {
   const tv = yield* ask("TV client ID", selection(ClientId), current?.tv)
   const mcp = yield* ask("MCP client ID", selection(Clients.fields.mcp), current?.mcp)
 
-  if (tv !== "" && mcp !== "") {
+  const hasBothIds = tv !== "" && mcp !== ""
+
+  if (hasBothIds) {
     const clients = yield* Schema.decodeEffect(Clients)({ mcp, tv })
 
     if (!manage) {
@@ -60,10 +62,7 @@ export const wizard = Effect.gen(function* () {
     }
   }
 
-  const name =
-    tv !== "" && mcp !== ""
-      ? ""
-      : yield* ask("Installation name in this tenant", InstallationName, "throwback")
+  const name = hasBothIds ? "" : yield* ask("Installation name in this tenant", InstallationName, "throwback")
 
   const tenantId = yield* ask("Tenant ID", TenantId)
   const clientId = yield* ask("Admin sign-in client ID (see docs/infrastructure.md)", ClientId)

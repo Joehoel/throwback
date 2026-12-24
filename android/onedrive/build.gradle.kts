@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins { alias(libs.plugins.kotlin.jvm) }
@@ -18,18 +19,23 @@ dependencies {
 
 // A release is reproducible from its reviewed commit. Local setup only replaces the public IDs.
 val config = rootProject.layout.projectDirectory
+val clientProperties = providers.fileContents(config.file("../infra/client-properties.json")).asText
 val registrations = providers.fileContents(config.file("throwback.local.properties")).asText
     .orElse(providers.fileContents(config.file("throwback.properties")).asText)
 val generateClients = tasks.register("generateClients") {
     val directory = layout.buildDirectory.dir("generated/clients")
+    inputs.property("clientProperties", clientProperties)
     inputs.property("registrations", registrations)
     outputs.dir(directory)
     doLast {
-        val legacy = "0bb9b8c8-a9e6-475d-b44f-74521e46aaf1"
+        val properties = JsonSlurper().parseText(clientProperties.get()) as Map<*, *>
+        val legacy = (properties["originalTvId"] as String).lowercase()
+        val keys = properties["keys"] as Map<*, *>
         val ids = Properties().apply { load(registrations.get().reader()) }
-        val tv = ids.getProperty("THROWBACK_TV_CLIENT_ID", "").lowercase()
-        val mcp = ids.getProperty("THROWBACK_MCP_CLIENT_ID", "").lowercase()
+        val tv = ids.getProperty(keys["tv"] as String, "").lowercase()
+        val mcp = ids.getProperty(keys["mcp"] as String, "").lowercase()
         val guid = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+        require(legacy.matches(guid)) { "Invalid original TV client ID in infra/client-properties.json." }
         require(tv.matches(guid) && (mcp.isEmpty() || mcp.matches(guid)) && tv != mcp && mcp != legacy) {
             "Provide distinct, valid TV and MCP client IDs in throwback.local.properties."
         }

@@ -2,9 +2,8 @@ import type { GetApplicationResponse, ResourceAccess } from "@distilled.cloud/mi
 import { Array, Result } from "effect"
 
 import { RegistrationConflict } from "../Errors.ts"
+import { Graph } from "./Graph.ts"
 import type { ClientId } from "./Ids.ts"
-
-export const graphId = "00000003-0000-0000-c000-000000000000"
 
 export type Target = { appId: ClientId } | { uniqueName: string }
 
@@ -21,7 +20,7 @@ export function manifest(props: Registration) {
     api: { requestedAccessTokenVersion: 2 },
     displayName: props.displayName,
     isFallbackPublicClient: props.audience === "PersonalMicrosoftAccount",
-    requiredResourceAccess: [{ resourceAccess: props.access, resourceAppId: graphId }],
+    requiredResourceAccess: [{ resourceAccess: props.access, resourceAppId: Graph.appId }],
     signInAudience: props.audience,
   }
 }
@@ -39,7 +38,7 @@ export const changes = (props: Registration) => (live: GetApplicationResponse) =
   const current = Array.flatMap(access, (resource) => resource.resourceAccess ?? [])
 
   if (
-    Array.some(access, (resource) => resource.resourceAppId !== graphId) ||
+    Array.some(access, (resource) => resource.resourceAppId !== Graph.appId) ||
     missing(current, props.access).length > 0
   ) {
     return Result.fail(RegistrationConflict.make({ app: props.displayName, reason: "permissions" }))

@@ -5,9 +5,18 @@ import { String as Str, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 
 import { directory, subject, target } from "../test/directory.fixture.ts"
-import { credentials, guid, missing, withGraph } from "../test/graph.ts"
+import { credentials, forkUntilRetry, guid, missing, withGraph } from "../test/graph.ts"
 import { DeploymentAccess, accessProvider } from "./DeploymentAccess.ts"
 import type { ObjectId } from "./Ids.ts"
+
+const credential = {
+  audiences: ["api://AzureADTokenExchange"],
+  issuer: "https://token.actions.githubusercontent.com",
+  name: "throwback-actions",
+  subject: subject + ":environment:throwback-infra",
+}
+
+const grant = { appRoleId: "18a4783c-866b-4cc7-a460-3d5e5662c884", principalId: guid(2), resourceId: guid(7) }
 
 function plan(principalId: ObjectId | null = target.principalId) {
   const stack = Stack(
@@ -61,15 +70,8 @@ it.effect("only grants ownership of the clients, then the owned-by role and the 
 
     expect(ownerRefs).toEqual([owner, owner])
 
-    expect(grants).toEqual([
-      { appRoleId: "18a4783c-866b-4cc7-a460-3d5e5662c884", principalId: guid(2), resourceId: guid(7) },
-    ])
-
-    expect(trusts[0]).toMatchObject({
-      audiences: ["api://AzureADTokenExchange"],
-      issuer: "https://token.actions.githubusercontent.com",
-      subject: subject + ":environment:throwback-infra",
-    })
+    expect(grants).toEqual([grant])
+    expect(trusts).toEqual([credential])
   }).pipe(withGraph(handle))
 })
 
@@ -92,13 +94,29 @@ it.effect("rejects malformed or duplicate client object IDs before granting owne
   }),
 )
 
-it.effect("refuses a credential for another repository before granting access", () => {
+it.effect.each([
+  { name: "another repository", rows: [{ ...credential, subject: "repo:someone/else" }] },
+  { name: "an extra audience", rows: [{ ...credential, audiences: [...credential.audiences, "other"] }] },
+  { name: "missing audiences", rows: [{ ...credential, audiences: undefined }] },
+  { name: "duplicate credentials", rows: [credential, credential] },
+])("refuses $name before granting access", ({ rows }) => {
   const { handle, trusts, writes } = directory()
 
-  trusts.push({ name: "throwback-actions", subject: "repo:someone/else" })
+  trusts.push(...rows)
 
   return Effect.gen(function* () {
     expect((yield* Effect.flip(plan())).message).toContain("conflicting")
+    expect(writes).toEqual([])
+  }).pipe(withGraph(handle))
+})
+
+it.effect.each(["appRoleId", "principalId", "resourceId"])("refuses a grant with a different %s", (field) => {
+  const { grants, handle, writes } = directory()
+
+  grants.push({ ...grant, [field]: guid(99) })
+
+  return Effect.gen(function* () {
+    expect((yield* Effect.flip(plan())).message).toContain("Unexpected application permissions")
     expect(writes).toEqual([])
   }).pipe(withGraph(handle))
 })
@@ -109,7 +127,7 @@ it.effect("retries a newly created principal before granting permissions", () =>
   let meReads = 0
 
   return Effect.gen(function* () {
-    const start = yield* Effect.forkChild(plan().pipe(Effect.flatMap(applyStack)))
+    const start = yield* plan().pipe(Effect.flatMap(applyStack), forkUntilRetry)
 
     yield* TestClock.adjust("299 millis")
 

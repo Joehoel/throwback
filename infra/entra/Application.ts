@@ -1,4 +1,5 @@
 import {
+  type GetApplicationResponse,
   getApplicationByAppId,
   getApplicationByUniqueName,
   updateApplication,
@@ -12,7 +13,7 @@ import { none as noRetry } from "@distilled.cloud/microsoft/Retry"
 import { Resource } from "alchemy"
 import { isResolved } from "alchemy/Diff"
 import { succeed as provideResource } from "alchemy/Provider"
-import { Array, Effect, Record, Schedule, Schema } from "effect"
+import { Array, Effect, Predicate, Schedule, Schema, Struct } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 
 import { RegistrationConflict, RegistrationMissing, UnsafeDeployment } from "../Errors.ts"
@@ -37,31 +38,21 @@ const principalId = Schema.decodeUnknownEffect(ObjectId)
 const readApp = (target: Target) =>
   "appId" in target ? getApplicationByAppId(target) : getApplicationByUniqueName(target)
 
-const observe = Effect.fn("Entra.observe")(function* (
+const inspect = Effect.fn("Entra.inspect")(function* (
   props: Registration,
+  app: GetApplicationResponse,
   previous?: Identity,
-  created: boolean = false,
 ) {
-  const target = props.target
-
-  const app = yield* created
-    ? readApp(target).pipe(retryMissing)
-    : readApp(target).pipe(Effect.catchTag("ResourceNotFound", () => Effect.undefined))
-
-  if (app === undefined) {
-    if (previous !== undefined || "appId" in target) {
-      return yield* RegistrationMissing.make({ app: props.displayName })
-    }
-
-    return
-  }
-
+  const { target } = props
   const { appId, id: objectId } = yield* readIdentity(app)
 
-  if (
-    (previous !== undefined && (previous.appId !== appId || previous.objectId !== objectId)) ||
-    ("appId" in target ? appId !== target.appId : app.tags?.includes(target.uniqueName) !== true)
-  ) {
+  const matchesPrevious =
+    previous === undefined || (previous.appId === appId && previous.objectId === objectId)
+
+  const matchesTarget =
+    "appId" in target ? appId === target.appId : (app.tags ?? []).includes(target.uniqueName)
+
+  if (!matchesPrevious || !matchesTarget) {
     return yield* RegistrationConflict.make({ app: props.displayName, reason: "identity" })
   }
 
@@ -80,12 +71,12 @@ const observe = Effect.fn("Entra.observe")(function* (
     Effect.catchTag("ResourceNotFound", () => Effect.undefined),
   )
 
-  if (
-    Array.some(
-      [app, sp],
-      (row) => (row?.passwordCredentials?.length ?? 0) > 0 || (row?.keyCredentials?.length ?? 0) > 0,
-    )
-  ) {
+  const hasCredentials = Array.some(
+    [app, sp],
+    (row) => (row?.passwordCredentials?.length ?? 0) > 0 || (row?.keyCredentials?.length ?? 0) > 0,
+  )
+
+  if (hasCredentials) {
     return yield* UnsafeDeployment.make({ message: "Unexpected deployment keys or passwords." })
   }
 
@@ -96,11 +87,28 @@ const observe = Effect.fn("Entra.observe")(function* (
   return { ...identity, principalId: sp !== undefined ? yield* principalId(sp.id) : null }
 })
 
+const observe = Effect.fn("Entra.observe")(function* (props: Registration, previous?: Identity) {
+  const app = yield* readApp(props.target).pipe(Effect.catchTag("ResourceNotFound", () => Effect.undefined))
+
+  if (app !== undefined) {
+    return yield* inspect(props, app, previous)
+  }
+
+  if (previous !== undefined || "appId" in props.target) {
+    return yield* RegistrationMissing.make({ app: props.displayName })
+  }
+})
+
+const isReplicationDelay = Predicate.or(
+  Predicate.isTagged("ResourceNotFound"),
+  Predicate.isTagged("NoBackingApplicationObject"),
+)
+
 export const retryMissing = <A, E extends { _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.retry(effect, {
     schedule: Schedule.exponential("300 millis"),
     times: 6,
-    while: (e) => e._tag === "ResourceNotFound" || e._tag === "NoBackingApplicationObject",
+    while: isReplicationDelay,
   })
 
 const createPrincipal = (appId: ClientId) =>
@@ -125,20 +133,21 @@ export const applicationProvider = provideResource(Application, {
       return
     }
 
-    const fields = Record.keys<string, Patch[keyof Patch]>(live.patch)
+    const fields: Array<keyof Patch | "servicePrincipal"> = Struct.keys(live.patch)
 
-    if (
-      news.audience === "AzureADMyOrg" &&
-      (live.principalId === null || live.principalId !== output?.principalId)
-    ) {
+    const principalMissingOrChanged = live.principalId === null || live.principalId !== output?.principalId
+
+    if (news.audience === "AzureADMyOrg" && principalMissingOrChanged) {
       fields.push("servicePrincipal")
     }
 
-    if (fields.length > 0) {
-      yield* Effect.logInfo(`${news.displayName} · ${Array.join(fields, ", ")}`)
+    if (fields.length === 0) {
+      return { action: "noop" as const }
     }
 
-    return fields.length > 0 ? { action: "update" as const } : { action: "noop" as const }
+    yield* Effect.logInfo(`${news.displayName} · ${Array.join(fields, ", ")}`)
+
+    return { action: "update" as const }
   }),
   read: ({ olds, output }) => observe(olds, output),
   reconcile: Effect.fn(function* ({ news, output }) {
@@ -158,12 +167,10 @@ export const applicationProvider = provideResource(Application, {
         ),
       )
 
-      live = yield* observe(news, undefined, true)
+      const app = yield* readApp(news.target).pipe(retryMissing)
 
-      if (live === undefined) {
-        return yield* UnsafeDeployment.make({ message: "Incomplete Entra response." })
-      }
-    } else if (!Record.isEmptyReadonlyRecord<string, Patch[keyof Patch]>(live.patch)) {
+      live = yield* inspect(news, app)
+    } else if (Struct.keys(live.patch).length > 0) {
       yield* updateApplication({ applicationId: live.objectId, ...live.patch })
     }
 

@@ -69,7 +69,9 @@ export function directory() {
       return Response.json({ value: [] })
     }
 
-    return Response.json({ value: Str.endsWith(path, "appRoleAssignments") ? grants : trusts })
+    const rows = Str.endsWith(path, "appRoleAssignments") ? grants : trusts
+
+    return Response.json({ value: Array.map(rows, (row, index) => ({ ...row, id: guid(10 + index) })) })
   }
 
   return { grants, handle, ownerRefs, trusts, writes }
