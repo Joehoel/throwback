@@ -8,8 +8,9 @@ import { FetchHttpClient } from "effect/http"
 import { setup } from "../setup.ts"
 import { guid, missing, ok } from "./graph.ts"
 
-it.effect("uses only distinct public IDs locally and restores the checked-in defaults without cloud requests", () =>
-  Effect.gen(function* () {
+it.effect("uses only distinct public IDs locally and restores the checked-in defaults without cloud requests", () => {
+  const http = vi.fn(async () => missing())
+  return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const dir = yield* fs.makeTempDirectoryScoped()
     const file = dir + "/throwback.local.properties"
@@ -21,11 +22,16 @@ it.effect("uses only distinct public IDs locally and restores the checked-in def
     yield* configure(guid(2))
     yield* Effect.flip(configure(guid(1)))
     yield* Effect.flip(configure("not-a-guid"))
+    yield* Effect.flip(configure("0BB9B8C8-A9E6-475D-B44F-74521E46AAF1"))
+    yield* Effect.flip(setup(["--local", "--official"], dir))
+    yield* Effect.flip(setup(["--unknown"], dir))
     expect(yield* fs.readFileString(file)).toBe(`THROWBACK_TV_CLIENT_ID=${guid(1)}\nTHROWBACK_MCP_CLIENT_ID=${guid(2)}\n`)
     yield* setup(["--official"], dir)
     expect(yield* fs.exists(file)).toBe(false)
-  }).pipe(Effect.provideService(FetchHttpClient.Fetch, (async (_input) => missing()) as typeof fetch),
-    Effect.provide(Alchemist.layer()), Effect.scoped))
+    expect(http).not.toHaveBeenCalled()
+  }).pipe(Effect.provideService(FetchHttpClient.Fetch, (async _input => http()) as typeof fetch),
+    Effect.provide(Alchemist.layer()), Effect.scoped)
+})
 
 it.effect("previews an existing TV and new MCP, writes only after confirmation and saves both IDs", () => {
   const ui = UI.makeNonInteractive()
@@ -81,14 +87,14 @@ it.effect("previews an existing TV and new MCP, writes only after confirmation a
   )
 })
 
-it("keeps SDK errors, bearer tokens and untrusted response tags out of CLI errors", async () => {
+it.each(["secret-response", "Throwback.SetupError"])("keeps untrusted %s errors out of CLI output", async _tag => {
   const prior = process.exitCode
   const report = vi.spyOn(console, "error").mockImplementation(() => {})
   try {
-    await run(Effect.fail({ _tag: "secret-response", message: "Authorization: Bearer private-token" }))
+    await run(Effect.fail({ _tag, message: "Authorization: Bearer private-token" }))
     expect(process.exitCode).toBe(1)
     expect(report).toHaveBeenCalledOnce()
-    expect(JSON.stringify(report.mock.calls)).not.toMatch(/secret-response|private-token/)
+    expect(JSON.stringify(report.mock.calls)).not.toMatch(/secret-response|Throwback.SetupError|private-token/)
   } finally {
     report.mockRestore()
     process.exitCode = prior
