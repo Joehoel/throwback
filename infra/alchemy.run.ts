@@ -1,19 +1,23 @@
-import { Config, Effect, Layer } from "effect"
-import { Auth } from "./Auth.ts"
-import { UnsafeDeployment } from "./Errors.ts"
-import { runMain } from "./Runtime.ts"
-import { configuredClients } from "./Clients.ts"
-import { Registrations } from "./Registrations.ts"
+import { Config, Context, Effect, Layer } from "effect"
 
+import { Auth } from "./Auth.ts"
+import { configuredClients } from "./Clients.ts"
+import { UnsafeDeployment } from "./Errors.ts"
+import { Registrations } from "./Registrations.ts"
+import { runMain } from "./Runtime.ts"
+
+/** @internal */
 export const deploy = Effect.gen(function* () {
   const clients = yield* configuredClients
   const apply = yield* Config.Boolean("APPLY").pipe(
     Config.withDefault(false),
-    Effect.mapError(() => new UnsafeDeployment({ message: "Set APPLY to true or false." })),
+    Effect.mapError(() => UnsafeDeployment.make({ message: "Set APPLY to true or false." })),
   )
-  yield* Registrations.Service.use(service => service.sync(clients, apply)).pipe(
-    Effect.provide(Registrations.layer.pipe(Layer.provide(Auth.githubActions))),
-  )
+  const context = yield* Layer.build(Registrations.layer.pipe(Layer.provide(Auth.githubActions)))
+  const registrations = Context.get(context, Registrations.Service)
+  yield* registrations.sync(clients, apply)
 })
 
-if (import.meta.main) runMain(deploy)
+if (import.meta.main) {
+  runMain(deploy)
+}

@@ -1,26 +1,39 @@
-import * as Alchemist from "alchemy/Alchemist"
-import * as UI from "alchemy/Interaction"
-import { Console, Effect } from "effect"
+import { type ConfiguredStack, apply as applyStack, plan as planStack } from "alchemy/Alchemist"
+import { confirm as confirmPrompt } from "alchemy/Interaction"
+import { Console, Data, Effect } from "effect"
+
 import { UnsafeDeployment } from "./Errors.ts"
 
-type Mode =
-  | { _tag: "Interactive", message: string }
-  | { _tag: "Bootstrap", stage: string, message: string }
-  | { _tag: "CI", apply: boolean }
+export type Mode = Data.TaggedEnum<{
+  Bootstrap: { readonly message: string; readonly stage: string }
+  CI: { readonly apply: boolean }
+  Interactive: { readonly message: string }
+}>
+
+export const Mode = Data.taggedEnum<Mode>()
+
+const approval = (message: string) => confirmPrompt({ initialValue: false, message })
 
 // Keep Alchemy's lease until the displayed plan is applied or declined.
+/** @internal */
 export const execute = Effect.fn("Deployment.execute")(function* <A, R>(
-  stack: Alchemist.ConfiguredStack<A, R>, mode: Mode,
+  stack: ConfiguredStack<A, R>,
+  mode: Mode,
 ) {
-  const stage = mode._tag === "Bootstrap" ? mode.stage : mode._tag === "CI" ? "production" : "local"
-  // GitHub checks branch protection and variables during reconciliation, even with warm state.
-  const plan = yield* Alchemist.plan({ stack, stage, operation: "deploy", force: mode._tag === "Bootstrap" })
-  for (const row of plan.resources) yield* Console.log(`${row.action}  ${row.resourceType}  ${row.logicalId}`)
-  if (plan.summary.delete || plan.summary.orphaned || plan.summary.replace) {
-    return yield* new UnsafeDeployment({ message: "Refusing a destructive plan." })
+  const { apply, force, stage } = Mode.$match(mode, {
+    // GitHub checks branch protection and variables during reconciliation, even with warm state.
+    Bootstrap: ({ message, stage }) => ({ apply: approval(message), force: true, stage }),
+    CI: ({ apply }) => ({ apply: Effect.succeed(apply), force: false, stage: "production" }),
+    Interactive: ({ message }) => ({ apply: approval(message), force: false, stage: "local" }),
+  })
+  const plan = yield* planStack({ force, operation: "deploy", stack, stage })
+  for (const row of plan.resources) {
+    yield* Console.log(`${row.action}  ${row.resourceType}  ${row.logicalId}`)
   }
-  const apply = mode._tag === "CI" ? Effect.succeed(mode.apply) : UI.confirm({ message: mode.message, initialValue: false })
-  return yield* Alchemist.apply(plan).pipe(Effect.when(apply))
+  if (plan.summary.delete > 0 || plan.summary.orphaned > 0 || plan.summary.replace > 0) {
+    return yield* UnsafeDeployment.make({ message: "Refusing a destructive plan." })
+  }
+  return yield* applyStack(plan).pipe(Effect.when(apply))
 }, Effect.scoped)
 
 export * as Deployment from "./Deployment.ts"

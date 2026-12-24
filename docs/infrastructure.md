@@ -7,7 +7,7 @@
 | Foto’s kijken op de tv | De [APK en een persoonlijk Microsoft-account](../README.md) |
 | Bouwen en testen | JDK 21 en de Android SDK. Voer in `android` het commando `./gradlew verify` uit. |
 | Eigen publieke client-ID’s gebruiken | Twee registraties voor persoonlijke Microsoft-accounts |
-| Registraties maken of beheren | Bun 1.3.14, een Entra-tenant en een toegelaten beheerclient |
+| Registraties maken of beheren | Bun 1.5.0, een Entra-tenant en een toegelaten beheerclient |
 | Uitrollen via GitHub | Ook beheer over je eigen repository en toestemming voor Graph-applicatierechten |
 
 De [meegeleverde configuratie](../android/throwback.properties) bevat de bestaande tv-ID.
@@ -160,7 +160,7 @@ Graph-applicatierechten uitdelen.
 
 ## Verifiëren
 
-Gebruik Node 24 voor Vitest en Bun 1.3.14 voor de lockfile. De tests voeren de
+Gebruik Node 24 voor Vitest en Bun 1.5.0 voor de lockfile. De tests voeren de
 Alchemy-planner en providers uit met gesimuleerde HTTP-antwoorden.
 
 ```sh

@@ -1,6 +1,6 @@
 {
   "private": true,
   "scripts": {
-    "setup": "cd infra && bun install --frozen-lockfile --ignore-scripts && bun run setup.ts"
+    "setup": "cd infra && bun install --production --frozen-lockfile --ignore-scripts && bun run setup.ts"
   }
 }

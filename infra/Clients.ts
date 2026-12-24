@@ -12,18 +12,20 @@ export const InstallationName = Schema.String.check(Schema.isPattern(/^[a-z][a-z
 
 export const originalTv = "0bb9b8c8-a9e6-475d-b44f-74521e46aaf1"
 export const Clients = Schema.Struct({
+  mcp: ClientId.check(Schema.makeFilter((id) => id !== originalTv || "The original TV ID is reserved.")),
   tv: ClientId,
-  mcp: ClientId.check(Schema.makeFilter(id => id !== originalTv || "The original TV ID is reserved.")),
-}).check(Schema.makeFilter(({ tv, mcp }) => tv !== mcp || "TV and MCP require separate registrations."))
+}).check(Schema.makeFilter(({ mcp, tv }) => tv !== mcp || "TV and MCP require separate registrations."))
 export type Clients = typeof Clients.Type
 
 const properties = {
-  tv: "THROWBACK_TV_CLIENT_ID",
   mcp: "THROWBACK_MCP_CLIENT_ID",
+  tv: "THROWBACK_TV_CLIENT_ID",
 } as const
+// The properties file keeps TV first, independently of schema field order.
+export const propertyOrder = [properties.tv, properties.mcp] as const
 export const ClientProperties = Clients.pipe(Schema.encodeKeys(properties))
 
 // A previous installation can supply only one ID. Empty fields remain editable in the wizard.
 const hint = Schema.optionalKey(ClientId)
-export const ClientHints = Schema.Struct({ tv: hint, mcp: hint }).pipe(Schema.encodeKeys(properties))
+export const ClientHints = Schema.Struct({ mcp: hint, tv: hint }).pipe(Schema.encodeKeys(properties))
 export const configuredClients = Config.schema(ClientProperties)
