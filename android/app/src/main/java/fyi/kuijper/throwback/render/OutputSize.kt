@@ -1,6 +1,6 @@
 package fyi.kuijper.throwback.render
 
-/** Only the active TV mode counts. Never request an HDMI switch or an unbounded buffer. */
+/** Cap the measured photo view without ever enlarging it to the HDMI output size. */
 internal fun bufferSize(width: Int, height: Int, limitToHd: Boolean): Pair<Int, Int>? {
     if (width <= 0 || height <= 0 || width < height) return null
     val scale = if (limitToHd) 1 else 2

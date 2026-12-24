@@ -1,7 +1,9 @@
 package fyi.kuijper.throwback.catalog
 
 import fyi.kuijper.throwback.db.PhotoRow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,6 +20,22 @@ class PlaceResolverTest {
             id = id, name = id, event = event, year = null, description = null,
             taken = null, path = "/x", lat = lat, lon = lon, place = place,
         )
+
+    @Test fun progressCountsClustersIncludingTimeoutsAndEmptyResults() = runTest {
+        val resolver = PlaceResolver { lat, _ ->
+            when (lat) {
+                1.0 -> null
+                2.0 -> { delay(11_000); "Te laat" }
+                else -> "Urk"
+            }
+        }
+        val photos = (1..7).map { row("p$it", "A", it.toDouble(), 5.0) } +
+            row("duplicate", "A", 3.0, 5.0) + row("missing", "A", null, null)
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val labels = resolver.resolve(photos) { done, total -> progress.add(done to total) }
+        assertEquals(listOf(0 to 7, 6 to 7), progress)
+        assertEquals(6, labels.size)
+    }
 
     @Test fun `one event in one cell is looked up once and shared across its photos`() = runBlocking {
         val calls = AtomicInteger()

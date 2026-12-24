@@ -75,12 +75,19 @@ class OkHttpGraphHttp(
     private val http: OkHttpClient = oneDriveHttp,
 ) : GraphHttp {
     private val origin = base.toHttpUrl()
+    private val contentLookup = http.newBuilder().followRedirects(false).build()
 
     override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? =
         get(pathOrUrl, beforeRetry, parse = Response::readJson)
 
-    override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? =
-        get(pathOrUrl, beforeRetry, byteCount) { response ->
+    override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? {
+        // Graph /content returns a temporary URL. Send Range only to that URL, without the bearer.
+        val url = if (pathOrUrl.startsWith('/')) {
+            get(pathOrUrl, beforeRetry, resolveContent = true) { response ->
+                response.header("Location")?.takeIf { it.startsWith("https://") } ?: throw GraphFailure(502)
+            } ?: return null
+        } else pathOrUrl
+        return get(url, beforeRetry, byteCount) { response ->
             if (response.code == 206 && response.header("Content-Range")?.startsWith("bytes 0-") != true) {
                 throw GraphFailure(502)
             }
@@ -95,17 +102,19 @@ class OkHttpGraphHttp(
             }
             if (offset == byteCount) bytes else bytes.copyOf(offset)
         }
+    }
 
     private suspend fun <T> get(
         path: String,
         beforeRetry: suspend () -> Unit,
         byteCount: Int? = null,
+        resolveContent: Boolean = false,
         parse: (Response) -> T,
     ): T? {
         val url = (if (path.startsWith('/')) base + path else path).toHttpUrlOrNull()
             ?: throw GraphFailure(502)
         // Pagination and delta URLs come from the server. Never attach credentials to a different origin.
-        val download = byteCount != null && !path.startsWith('/')
+        val download = byteCount != null
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw GraphFailure(502)
         if (download) {
             if (!url.isHttps) throw GraphFailure(502)
@@ -113,12 +122,14 @@ class OkHttpGraphHttp(
             throw GraphFailure(502)
         }
         val builder = Request.Builder().url(url)
+        val client = if (resolveContent) contentLookup else http
         if (byteCount != null) builder.header("Range", "bytes=0-${byteCount - 1}")
         for (attempt in 0..MAX_RETRIES) {
             val request = if (download) builder.build() else builder.header("Authorization", "Bearer ${accessToken()}").build()
             var waitSeconds: Long? = null
-            val result = http.newCall(request).read { response ->
+            val result = client.newCall(request).read { response ->
                 when (response.code) {
+                    302 -> if (resolveContent) parse(response) else throw GraphFailure(302)
                     401 -> if (download) null else throw OneDriveAuth.ReauthRequired()
                     404 -> null
                     429, 503 -> {

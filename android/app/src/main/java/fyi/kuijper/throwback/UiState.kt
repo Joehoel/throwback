@@ -3,8 +3,8 @@ package fyi.kuijper.throwback
 import fyi.kuijper.throwback.engine.Folder
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
-import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.player.SlideClock
+import fyi.kuijper.throwback.ui.screens.IndexStatusText
 
 /** One folder in the picker's navigation path (root = id null). */
 data class Crumb(val id: String?, val name: String)
@@ -39,7 +39,7 @@ sealed interface UiState {
     ) : UiState
     data class Settings(
         val playback: SettingsSnapshot,
-        val index: SourceStatus,
+        val index: IndexStatusText,
         val folderPath: String?,
     ) : UiState
     data class Error(val message: String, val canChangeFolder: Boolean) : UiState

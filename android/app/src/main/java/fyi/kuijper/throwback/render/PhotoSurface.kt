@@ -41,15 +41,16 @@ private class PhotoView(context: Context) : SurfaceView(context), SurfaceHolder.
     }
 
     private fun sizeBuffer(): SlowFrames? {
-        // Some TV boxes expose only 1080p to Android even with a UHD HDMI signal.
-        val mode = display?.mode
-        val size = mode?.let { bufferSize(it.physicalWidth, it.physicalHeight, limitToHd) }
-        if (size == null) {
+        // The KPN box can output UHD over HDMI but only composite a 1080p app window.
+        // Forcing a larger buffer leaves three quarters black after returning from Settings.
+        val size = bufferSize(width, height, limitToHd)
+        if (size == null || (size.first == width && size.second == height)) {
             holder.setSizeFromLayout()
-            return null
+        } else {
+            holder.setFixedSize(size.first, size.second)
         }
-        holder.setFixedSize(size.first, size.second)
-        return if (size.first > 1920 || size.second > 1080) SlowFrames(mode.refreshRate) else null
+        if (size == null || (size.first <= 1920 && size.second <= 1080)) return null
+        return display?.mode?.let { SlowFrames(it.refreshRate) }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {

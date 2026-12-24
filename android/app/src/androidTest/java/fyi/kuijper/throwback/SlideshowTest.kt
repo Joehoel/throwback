@@ -19,7 +19,10 @@ import fyi.kuijper.throwback.engine.SourceId
 import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.engine.photosOf
 import fyi.kuijper.throwback.render.SlideImage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -30,7 +33,7 @@ import org.junit.Test
 import java.time.MonthDay
 
 class SlideshowTest {
-    private class Album(override val scopeId: String) : PhotoSource {
+    private open class Album(override val scopeId: String) : PhotoSource {
         override val id = SourceId("fixture", "user", "library")
         override val selectionId = scopeId
         var reads = 0
@@ -50,6 +53,112 @@ class SlideshowTest {
     }
 
     private fun photo(id: String) = PhotoRow(id, id, "Event", 2021, "Caption $id", null, "/$id")
+
+    private fun withShow(
+        vararg ids: String, captions: Boolean = true,
+        test: suspend (SlideshowEngine, PhotoDao) -> Unit,
+    ) = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            withContext(Dispatchers.Main.immediate) {
+                val dao = database.photoDao()
+                dao.upsertAll("root", ids.map { photo(it).copy(year = null, description = null, version = "1") })
+                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(8, false, captions) }
+                try {
+                    withTimeout(8_000) { test(engine, dao) }
+                } finally {
+                    engine.reset()
+                }
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test fun firstFrameIncludesTheCaptionAndUpcomingMetadataIsReadOnlyOnce() = withShow("a", "c") { engine, _ ->
+        val upcoming = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val album = object : Album("root") {
+            override suspend fun metadata(photo: PhotoRow): EmbeddedMetadata {
+                reads++
+                if (photo.id == "c") {
+                    upcoming.complete(Unit)
+                    release.await()
+                } else delay(100) // The first image decodes before its header arrives.
+                return EmbeddedMetadata("2024-06-15", "Title ${photo.id}", true)
+            }
+        }
+        engine.play(album.photos)
+        val first = engine.state.first { it.frame != null }.frame!!.photo
+        assertEquals("Title a", first.description)
+        assertEquals("2024-06-15", first.taken)
+        upcoming.await()
+        assertEquals("a", engine.state.value.frame?.photo?.id)
+        engine.next()
+        release.complete(Unit)
+        val next = engine.state.first { it.frame?.photo?.id == "c" }.frame!!.photo
+        assertEquals("Title c", next.description)
+        assertEquals("2024-06-15", next.taken)
+        engine.previous()
+        val back = engine.state.first { it.frame?.photo?.id == "a" }
+        assertEquals("Title a", back.frame?.photo?.description)
+        assertEquals(2, album.reads)
+    }
+
+    @Test fun stalledHeaderCannotBlockPlaybackAndIsRetriedOnReplay() = withShow("a") { engine, _ ->
+        val album = object : Album("root") {
+            override suspend fun metadata(photo: PhotoRow): EmbeddedMetadata {
+                if (++reads == 1) awaitCancellation()
+                return EmbeddedMetadata("2024-06-15", "Recovered", true)
+            }
+        }
+        engine.play(album.photos)
+        val first = engine.state.first { it.frame != null }
+        assertNull(first.frame?.photo?.description)
+        assertNull(first.failure)
+        engine.next()
+        val replay = engine.state.first { it.clock !== first.clock }
+        assertEquals("Recovered", replay.frame?.photo?.description)
+    }
+
+    @Test fun hiddenCaptionsDoNotDelayTheImageOrStopDateIndexing() = withShow("a", captions = false) { engine, dao ->
+        val release = CompletableDeferred<Unit>()
+        val album = object : Album("root") {
+            override suspend fun metadata(photo: PhotoRow): EmbeddedMetadata? {
+                release.await()
+                return super.metadata(photo)
+            }
+        }
+        engine.play(album.photos)
+        val first = engine.state.first { it.frame != null }
+        release.complete(Unit)
+        val updated = engine.state.first { it.frame?.photo?.taken != null }
+        assertSame(first.clock, updated.clock)
+        assertEquals(2024, dao.get("root", "a")?.year)
+    }
+
+    @Test fun revokingAnAlbumCancelsItsPrefetchedHeader() = withShow("a", "c") { engine, dao ->
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val album = object : Album("root") {
+            override suspend fun metadata(photo: PhotoRow): EmbeddedMetadata? {
+                if (photo.id == "c") try {
+                    started.complete(Unit)
+                    awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+                return super.metadata(photo)
+            }
+        }
+        engine.play(album.photos)
+        started.await()
+        engine.revoke("root")
+        cancelled.await()
+        assertNull(engine.state.value.frame)
+        assertFalse(dao.get("root", "c")!!.metadataRead)
+    }
 
     @Test
     fun streamPauseSkipMissingAndSwitchOrder() = runBlocking {

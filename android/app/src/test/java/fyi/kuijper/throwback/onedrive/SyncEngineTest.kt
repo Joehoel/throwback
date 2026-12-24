@@ -1,8 +1,11 @@
 package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.catalog.PlaceResolver
+import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.FakePhotoDao
+import fyi.kuijper.throwback.engine.IndexPhase
 import fyi.kuijper.throwback.engine.IndexUpdater
+import fyi.kuijper.throwback.engine.Progress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -26,12 +29,12 @@ class SyncEngineTest {
     private val seed = """{"value":[],"@odata.deltaLink":"first"}"""
     private val photo = """{"value":[{"id":"a","photo":{},"parentReference":{"driveId":"drive","id":"root"}}]}"""
 
-    private fun TestScope.engine(fetch: suspend (String) -> String): SyncEngine {
+    private fun TestScope.engine(updater: IndexUpdater = index, fetch: suspend (String) -> String): SyncEngine {
         val http = object : GraphHttp {
             override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit) = JSONObject(fetch(pathOrUrl))
             override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) = error("No content while indexing")
         }
-        return SyncEngine(dao, GraphSync(http), index, backgroundScope)
+        return SyncEngine(dao, GraphSync(http), updater, backgroundScope)
     }
 
     @Test fun `cold scan seeds before listing, retry keeps the last good cursor`() = runTest {
@@ -174,12 +177,154 @@ class SyncEngineTest {
         }
         val scan = launch { engine.refresh(root) }
         runCurrent()
-        assertEquals("Texel", engine.state.value.scanningFolder)
+        assertEquals(IndexPhase.Scanning("Texel", 0), engine.state.value.phase)
         assertNull(engine.state.value.lastCheckedAt)
         listing.complete("""{"value":[]}""")
         scan.join()
-        assertNull(engine.state.value.scanningFolder)
+        assertEquals(IndexPhase.Idle, engine.state.value.phase)
         assertNotNull(engine.state.value.lastCheckedAt)
+    }
+
+    private fun page(vararg ids: String, next: String? = null, parent: String = "root", gps: Boolean = false): String {
+        val location = if (gps) ""","location":{"latitude":52.0,"longitude":5.0}""" else ""
+        val items = ids.joinToString { id ->
+            """{"id":"$id","photo":{}$location,"parentReference":{"driveId":"drive","id":"$parent"}}"""
+        }
+        return JSONObject("""{"value":[$items]}""").put("@odata.nextLink", next).toString()
+    }
+
+    @Test fun onlyPreviouslyIndexedIdsCountOnceUntilAllKnownPhotosAreFound() = runTest {
+        dao.upsertAll("root", listOf("a", "b").map { PhotoRow(it, it, "", null, null, null, "/old") })
+        dao.recordCheck("root", 1)
+        lateinit var sync: SyncEngine
+        val calls = mutableListOf<String>()
+        sync = engine { url ->
+            calls.add(url)
+            when {
+                "token=latest" in url || url == "first" -> seed
+                "/children" in url -> page("new", "a", next = "second")
+                url == "second" -> {
+                    assertEquals(IndexPhase.Rescanning("", Progress(1, 2)), sync.state.value.phase)
+                    page("a", next = "third")
+                }
+                url == "third" -> {
+                    assertEquals(IndexPhase.Rescanning("", Progress(1, 2)), sync.state.value.phase)
+                    page("b", next = "fourth")
+                }
+                else -> {
+                    assertEquals(3, sync.state.value.indexed)
+                    assertEquals(IndexPhase.Scanning("", 3), sync.state.value.phase)
+                    page("more")
+                }
+            }
+        }
+        sync.refresh(root)
+        assertEquals(6, calls.size)
+        assertEquals(IndexPhase.Idle, sync.state.value.phase)
+        assertEquals(4, sync.state.value.indexed)
+    }
+
+    @Test fun interruptedFirstScanRestartsWithoutAPercentageOrOldFolder() = runTest {
+        val interrupted = engine { url ->
+            when {
+                "token=latest" in url -> seed
+                "/children" in url -> page("a", "a", next = "broken")
+                else -> throw IOException()
+            }
+        }
+        interrupted.refresh(root)
+        assertTrue(interrupted.state.value.phase is IndexPhase.Failed)
+        assertEquals(1, interrupted.state.value.indexed)
+        assertNull(dao.lastCheckedAt("root"))
+        interrupted.reset()
+        val secondPage = CompletableDeferred<String>()
+        val retry = engine { url ->
+            when {
+                "/children" in url -> page("b", next = "more")
+                url == "more" -> secondPage.await()
+                else -> seed
+            }
+        }
+        val scan = launch { retry.refresh(root) }
+        runCurrent()
+        assertEquals(IndexPhase.Scanning("", 1), retry.state.value.phase)
+        secondPage.complete(page("c"))
+        scan.join()
+        assertEquals(2, retry.state.value.indexed)
+        assertEquals(IndexPhase.Idle, retry.state.value.phase)
+    }
+
+    @Test fun aLargeFlatFolderNeedsOnlyTheNormalPageRequests() = runTest {
+        var requests = 0
+        lateinit var sync: SyncEngine
+        sync = engine { url ->
+            requests++
+            if ("token=latest" in url || url == "first") seed else {
+                val n = url.toIntOrNull() ?: 0
+                assertEquals(IndexPhase.Scanning("", n * 200), sync.state.value.phase)
+                page(*Array(200) { "p$n-$it" }, next = if (n < 9) (n + 1).toString() else null)
+            }
+        }
+        sync.refresh(root)
+        assertEquals(2000, sync.state.value.indexed)
+        assertEquals(12, requests)
+    }
+
+    @Test fun aDeepTreeShowsTheRelativePathWithoutUsingFolderCountsOrExtraRequests() = runTest {
+        val depth = 200
+        fun folder(n: Int): String {
+            val parent = if (n == 1) "root" else (n - 1).toString()
+            return """{"id":"$n","name":"$n","folder":{},"parentReference":{"driveId":"drive","id":"$parent"}}"""
+        }
+        var requests = 0
+        lateinit var sync: SyncEngine
+        sync = engine { url ->
+            requests++
+            val id = url.substringAfter("items/").substringBefore('/').substringBefore('?').toIntOrNull() ?: 0
+            when {
+                "token=latest" in url || url == "first" -> seed
+                "/children" !in url -> folder(id)
+                id < depth -> """{"value":[${folder(id + 1)}]}"""
+                else -> {
+                    assertEquals(IndexPhase.Scanning((1..depth).joinToString("/"), 0), sync.state.value.phase)
+                    page("a", parent = id.toString())
+                }
+            }
+        }
+        sync.refresh(root)
+        assertEquals(1, sync.state.value.indexed)
+        // One listing per folder, the existing ancestry checks, and the two delta calls.
+        assertEquals(depth + 1 + depth * (depth + 1) / 2 + 2, requests)
+    }
+
+    @Test fun onlyTheFinalGeocodingPassTakesOverTheScan() = runTest {
+        val phases = mutableListOf<IndexPhase>()
+        val firstLookup = CompletableDeferred<Unit>()
+        lateinit var sync: SyncEngine
+        val resolver = PlaceResolver { _, _ ->
+            phases.add(sync.state.value.phase)
+            if (phases.size == 1) {
+                firstLookup.complete(Unit)
+                throw IOException()
+            }
+            "Urk"
+        }
+        val updater = IndexUpdater(dao, resolver) { _, _, _ -> }
+        val next = CompletableDeferred<String>()
+        sync = engine(updater) { url ->
+            when {
+                "/children" in url -> page("a", next = "more", gps = true)
+                url == "more" -> next.await()
+                else -> seed
+            }
+        }
+        val scan = launch { sync.refresh(root) }
+        advanceTimeBy(2001)
+        firstLookup.await()
+        next.complete(page("b"))
+        scan.join()
+        assertEquals(listOf(IndexPhase.Scanning("", 1), IndexPhase.ResolvingPlaces(Progress(0, 1))), phases)
+        assertEquals(1, sync.state.value.geocoded)
     }
 
     @Test fun overlappingRefreshesShareTheSameListing() = runTest {

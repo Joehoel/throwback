@@ -3,6 +3,12 @@
 package fyi.kuijper.throwback.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -44,7 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -64,7 +73,6 @@ import androidx.tv.material3.Switch
 import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.UiState
-import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.ui.components.ActionButton
 import fyi.kuijper.throwback.ui.components.MenuLayout
 import fyi.kuijper.throwback.ui.components.Wordmark
@@ -145,43 +153,78 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun IndexStatus(state: SourceStatus) {
-    val text = indexStatusText(state)
-    val color = MaterialTheme.colorScheme
+private fun IndexStatus(text: IndexStatusText) {
     Column {
         Wordmark()
         Spacer(Modifier.height(32.dp))
         Text("Instellingen", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(32.dp))
-        val icon = when {
-            state.failure != null -> Icons.Default.ErrorOutline
-            state.syncing -> Icons.Default.Sync
-            state.lastCheckedAt == null -> Icons.Default.Info
-            else -> Icons.Default.CheckCircleOutline
-        }
-        InfoLine(icon, text.status, if (state.failure != null) color.error else color.primary)
-        text.count?.let { InfoLine(Icons.Default.PhotoLibrary, it, color.primary) }
-        text.places?.let { InfoLine(Icons.Default.LocationOn, it, color.primary) }
+        InfoLine(text.status, text.bar)
+        text.second?.let { InfoLine(it) }
+        text.third?.let { InfoLine(it) }
     }
 }
 
 @Composable
-private fun InfoLine(icon: ImageVector, line: StatusLine, tint: Color) {
+private fun InfoLine(line: StatusLine, bar: IndexBar? = null) {
+    val colors = MaterialTheme.colorScheme
+    val icon = when (line.icon) {
+        IndexIcon.Info -> Icons.Default.Info
+        IndexIcon.Done -> Icons.Default.CheckCircleOutline
+        IndexIcon.Sync -> Icons.Default.Sync
+        IndexIcon.Clock -> Icons.Default.Schedule
+        IndexIcon.Place -> Icons.Default.LocationOn
+        IndexIcon.Photos -> Icons.Default.PhotoLibrary
+        IndexIcon.Folder -> Icons.Default.FolderOpen
+        IndexIcon.Error -> Icons.Default.ErrorOutline
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, null, Modifier.padding(top = 3.dp).size(22.dp), tint = tint)
+        Icon(icon, null, Modifier.padding(top = 3.dp).size(22.dp),
+            tint = if (line.icon == IndexIcon.Error) colors.error else colors.primary)
         Column {
-            Text(line.title, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(line.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (bar is IndexBar.Measured) {
+                    Text("${bar.percent}%", style = MaterialTheme.typography.titleMedium, color = colors.primary)
+                }
+            }
             if (line.detail != null) {
+                val path = line.icon == IndexIcon.Folder
                 Text(
                     line.detail,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
+                    color = colors.onSurfaceVariant,
+                    maxLines = if (path) 1 else 4,
+                    overflow = if (path) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
                 )
             }
+            if (bar != null) ProgressBar(bar)
             Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+@Composable
+private fun ProgressBar(bar: IndexBar) {
+    val color = MaterialTheme.colorScheme.primary
+    val fraction = (bar as? IndexBar.Measured)?.fraction
+    val motion = if (fraction == null) {
+        rememberInfiniteTransition(label = "Index").animateFloat(
+            initialValue = 0f, targetValue = .65f,
+            animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Reverse),
+            label = "Activiteit",
+        )
+    } else null
+    val track = Modifier.padding(top = 10.dp).fillMaxWidth().height(6.dp)
+    Canvas(if (fraction == null) track.progressSemantics() else track.progressSemantics(fraction)) {
+        // Read animation state only in the draw pass, so the menu and focus stay untouched.
+        val inset = size.height / 2
+        val width = size.width - size.height
+        fun point(x: Float) = Offset(inset + x * width, inset)
+        drawLine(color.copy(alpha = .21f), point(0f), point(1f), size.height, StrokeCap.Round)
+        val start = motion?.value ?: 0f
+        val length = fraction ?: .35f
+        if (length > 0) drawLine(color, point(start), point(start + length), size.height, StrokeCap.Round)
     }
 }
 
@@ -240,7 +283,7 @@ private fun SettingRow(
                         style = MaterialTheme.typography.bodyLarge,
                         color = LocalContentColor.current.copy(alpha = .87f),
                         maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
+                        overflow = TextOverflow.StartEllipsis,
                     )
                 }
             }

@@ -19,6 +19,15 @@ fake Graph transport, and generates its own bitmaps. It needs no Microsoft accou
 uses the real Room database and Android Keystore. It drives the picker with D-pad events
 and checks Back while indexing, empty-folder recovery, an expired login, a change of
 account, overlapping roots, a failed image download and removal of the displayed photo.
+In **Instellingen**, it checks that the first scan shows progress without a percentage,
+a rescan shows 75% when six of eight known photos have been found, and focus stays
+on the selected setting as the index updates.
+
+One fixture omits both the OneDrive description and the download link. The test
+checks that the title and date embedded in the JPEG reach the screen and the index.
+[Playback tests](../android/app/src/androidTest/java/fyi/kuijper/throwback/SlideshowTest.kt)
+delay the photo header and check the first frame, stepping during prefetch,
+retry after a timeout, hidden captions and cancellation on revocation.
 Two coordinators exercise the session shared by the Activity and the screensaver.
 
 For an OS-level check on a dedicated test device, use only a disposable account with
@@ -63,6 +72,12 @@ Emulator results alone cannot establish performance on the physical box.
 Check pause with the controls open, next/previous while paused, rapid changes of
 direction and a return from standby. Verify that captions follow the new image,
 the paused photo stays still, and portraits dissolve evenly across the screen.
+
+On a KPN box with a 1080p app window and UHD output, open **Instellingen**
+and press Back. Repeat once. The first photo after each return must
+fill the screen immediately. Check the buffer dimensions as well as the visible
+result. On the DIW7022 all four corners of a 4K buffer passed PixelCopy even
+when the TV only filled a quarter of the screen.
 
 ## Check an update without changing the TV
 

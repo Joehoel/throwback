@@ -91,7 +91,7 @@ class PhotosTest {
     }
 
     @Test fun anUnscannedExclusionIsNotAnEmptyAlbum() = runBlocking {
-        album.status.value = SourceStatus(syncing = true)
+        album.status.value = SourceStatus(phase = IndexPhase.Scanning("", 0))
         val query = all.photos - album.photos
         suspend fun initial() = Selection(query).initialKeys { id ->
             if (id == all.scopeId) listOf(photo) else emptyList()
