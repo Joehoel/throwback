@@ -22,10 +22,8 @@ import { Array, Effect, Option, Record, Result, Schema, Stream } from "effect"
 import { audience } from "../Auth.ts"
 import { UnsafeDeployment } from "../Errors.ts"
 import { retryMissing } from "./Application.ts"
+import { Graph } from "./Graph.ts"
 import { ClientId, ObjectId } from "./Ids.ts"
-import { graphId } from "./Manifest.ts"
-
-export const ownedBy = "18a4783c-866b-4cc7-a460-3d5e5662c884"
 
 interface Access {
   applicationId: ObjectId
@@ -54,7 +52,7 @@ const read = ({ applicationId, clients, principalId }: Target) => {
         retryMissing,
       ),
       grants: Stream.runCollect(listAppRoleAssignments.items(principal)).pipe(retryMissing),
-      graph: getServicePrincipalByAppId({ appId: graphId }),
+      graph: getServicePrincipalByAppId({ appId: Graph.appId }),
       me: getUser({ select: ["id"] }),
       owned: Stream.runCollect(listOwnedObjects.items(principal)).pipe(retryMissing),
       spOwners: Stream.runCollect(listPrincipalOwners.items(principal)).pipe(retryMissing),
@@ -104,7 +102,7 @@ function changes(props: Target, live: Effect.Success<ReturnType<typeof read>>) {
     return unsafe("Cannot resolve the Microsoft Graph service principal.")
   }
 
-  const grant = { appRoleId: ownedBy, principalId, resourceId: graph.id }
+  const grant = { appRoleId: Graph.applicationReadWriteOwnedBy.id, principalId, resourceId: graph.id }
 
   if (!Array.every(grants, matchesFields(grant))) {
     return unsafe("Unexpected application permissions on the deployment identity.")
@@ -173,7 +171,7 @@ export const accessProvider = provideResource(DeploymentAccess, {
   }),
   reconcile: Effect.fn(function* ({ news }) {
     const live = yield* observe(news)
-    const odataId = `https://graph.microsoft.com/v1.0/directoryObjects/${news.principalId}`
+    const odataId = `${Graph.apiBaseUrl}/directoryObjects/${news.principalId}`
 
     for (const applicationId of live.owners) {
       yield* createRefOwners({ applicationId, odataId }).pipe(noRetry)

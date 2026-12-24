@@ -6,11 +6,9 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { Clients, originalTv } from "./Clients.ts"
 import { Deployment } from "./Deployment.ts"
 import { Application, applicationProvider } from "./entra/Application.ts"
+import { Graph } from "./entra/Graph.ts"
 import type { TenantId } from "./entra/Ids.ts"
 import type { Target } from "./entra/Manifest.ts"
-
-const filesRead = { id: "10465720-29dd-4523-a11a-6a75c743c9d9", type: "Scope" }
-const filesReadWrite = { id: "5c28f0bf-8a70-41f1-8ab2-9032436ddb65", type: "Scope" }
 
 export interface Targets {
   mcp: Target
@@ -32,7 +30,7 @@ const make = Effect.gen(function* () {
       },
       Effect.gen(function* () {
         const screen = yield* Application("TV", {
-          access: [filesRead],
+          access: [Graph.filesRead],
           audience: "PersonalMicrosoftAccount",
           displayName: "Throwback TV",
           reservedIds: "appId" in mcp ? [mcp.appId] : [],
@@ -40,7 +38,7 @@ const make = Effect.gen(function* () {
         })
 
         const desktop = yield* Application("MCP", {
-          access: [filesRead, filesReadWrite],
+          access: [Graph.filesRead, Graph.filesReadWrite],
           audience: "PersonalMicrosoftAccount",
           displayName: "Throwback MCP",
           reservedIds: "appId" in tv ? [tv.appId, originalTv] : [originalTv],

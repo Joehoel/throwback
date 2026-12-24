@@ -75,6 +75,21 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
   const elevated = [...required, "Directory.Read.All", "AppRoleAssignment.ReadWrite.All"]
   const roleEndpoint = "/v1.0/me/transitiveMemberOf/graph.directoryRole"
 
+  it.effect.each(["0", "65536", "8417/other"])("rejects callback port %s before sign-in", (port) =>
+    Effect.gen(function* () {
+      const error = yield* accessToken(
+        Auth.management({
+          bootstrap: false,
+          clientId: ClientId.make(tenant),
+          tenantId: TenantId.make(tenant),
+        }),
+      ).pipe(settings({ THROWBACK_CALLBACK_PORT: port }), Effect.flip)
+
+      expect(error._tag).toBe("Auth.AccessDenied")
+      expect(error.message).toContain("THROWBACK_CALLBACK_PORT")
+    }),
+  )
+
   it.effect.each([
     { bootstrap: false, expected: approved, mode: "local", reads: [], scopes: required },
     {
@@ -86,6 +101,14 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
       tokenScope: "https://graph.microsoft.com/Application.ReadWrite.All",
     },
     { bootstrap: true, expected: approved, mode: "github", reads: [roleEndpoint], scopes: elevated },
+    {
+      bootstrap: true,
+      expected: approved,
+      mode: "global-admin",
+      port: "9417",
+      reads: [roleEndpoint],
+      scopes: elevated,
+    },
     {
       bootstrap: true,
       expected: { error: "Auth.AccessDenied", message: expect.stringContaining("Application.ReadWrite.All") },
@@ -106,7 +129,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
     },
   ])(
     "uses PKCE and checks the requested permissions for $mode",
-    ({ bootstrap, expected, mode, reads, scopes, tokenScope }) =>
+    ({ bootstrap, expected, mode, port, reads, scopes, tokenScope }) =>
       Effect.gen(function* () {
         const ui = makeNonInteractive()
         const queries: Array<string> = []
@@ -120,6 +143,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
             tenantId: TenantId.make(tenant),
           }),
         ).pipe(
+          settings(port === undefined ? {} : { THROWBACK_CALLBACK_PORT: port }),
           Effect.provideService(Interaction, {
             ...ui,
             browserLogin(options) {
@@ -135,10 +159,12 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
             if (url.origin === "https://graph.microsoft.com") {
               queries.push(url.pathname)
 
-              return Response.json({
-                value:
-                  mode === "missing-role" ? [] : [{ roleTemplateId: "e8611ab8-c189-46e8-94e1-60213ab1f814" }],
-              })
+              const roleTemplateId =
+                mode === "global-admin"
+                  ? "62e90394-69f5-4237-9190-012177145e10"
+                  : "e8611ab8-c189-46e8-94e1-60213ab1f814"
+
+              return Response.json({ value: mode === "missing-role" ? [] : [{ roleTemplateId }] })
             }
 
             tokens.push(request)
@@ -156,6 +182,9 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
           }),
         )
 
+        const redirect = `http://localhost:${port ?? "8417"}/callback`
+
+        expect(authorize.get("redirect_uri")).toBe(redirect)
         expect(authorize.get("code_challenge_method")).toBe("S256")
         expect(authorize.get("code_challenge")).toBeTruthy()
         expect(new Set(Str.split(authorize.get("scope") ?? "", " "))).toEqual(new Set(scopes))
@@ -166,7 +195,10 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Auth", (it) => {
 
         const encoded = yield* Effect.promise(() => tokens[0].text())
 
-        expect(new URLSearchParams(encoded).get("code_verifier")).toBeTruthy()
+        const body = new URLSearchParams(encoded)
+
+        expect(body.get("redirect_uri")).toBe(redirect)
+        expect(body.get("code_verifier")).toBeTruthy()
         expect(queries).toEqual(reads)
         expect(result).toEqual(expected)
       }),

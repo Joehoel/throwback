@@ -16,7 +16,7 @@ interface SetupRequest {
 
 const save = (clients: Clients) =>
   LocalClients.Service.use((local) => local.save(clients)).pipe(
-    Effect.andThen(Console.log("Saved public client IDs to android/throwback.local.properties.")),
+    Effect.flatMap((file) => Console.log(`Saved public client IDs to ${file}.`)),
   )
 
 const configure = Effect.fn("Provisioning.configure")(function* (request: SetupRequest) {

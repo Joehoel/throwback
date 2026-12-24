@@ -6,6 +6,7 @@ import { CliError } from "effect/cli"
 import { isPlatformError } from "effect/PlatformError"
 
 import { Auth } from "./Auth.ts"
+import { clientKeys } from "./Clients.ts"
 import { RegistrationConflict, RegistrationMissing, UnsafeDeployment } from "./Errors.ts"
 
 const isPublicError = Schema.is(
@@ -23,7 +24,7 @@ const errorMessage = Match.type<unknown>().pipe(
   Match.when(CliError.isCliError, () => "Usage: bun run setup [--local | --official]"),
   Match.when(
     Match.instanceOf(Config.ConfigError),
-    () => "Check THROWBACK_TV_CLIENT_ID and THROWBACK_MCP_CLIENT_ID. Use distinct client IDs.",
+    () => `Check ${clientKeys.tv} and ${clientKeys.mcp}. Use distinct client IDs.`,
   ),
   Match.when(
     Schema.isSchemaError,

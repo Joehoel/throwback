@@ -8,7 +8,9 @@ import { Deployment } from "../Deployment.ts"
 import { credentials, forkUntilRetry, guid, missing, ok, withGraph, type Handler } from "../test/graph.ts"
 import { Application, applicationProvider } from "./Application.ts"
 import { ClientId } from "./Ids.ts"
-import { changes, graphId, manifest, type Registration } from "./Manifest.ts"
+import { changes, manifest, type Registration } from "./Manifest.ts"
+
+const graphId = "00000003-0000-0000-c000-000000000000"
 
 const spec: Registration = {
   access: [{ id: guid(9), type: "Scope" }],

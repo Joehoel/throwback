@@ -41,6 +41,10 @@ Met `bun run setup --official` vanuit de hoofdmap verwijder je de lokale overrid
 Voor een eigen distributie neem je de twee publieke ID’s na controle op in
 [android/throwback.properties](../android/throwback.properties). De release bouwt uit
 de beoordeelde commit. Gradle leest geen GitHub-variabelen en start geen deployment.
+De wizard en Gradle lezen de sleutelnamen en de oorspronkelijke tv-ID uit
+[client-properties.json](../infra/client-properties.json). Laat die ID ook bij een
+eigen distributie staan. De tv gebruikt hem om bestaande aanmeldingen te herkennen
+en MCP mag deze ID nooit gebruiken.
 
 ## Maak of beheer registraties
 
@@ -53,6 +57,10 @@ mag beheren. Er is geen Azure CLI of client secret nodig.
    aparte, single-tenant app voor lokaal beheer. Voeg onder **Authentication** het
    platform **Mobile and desktop applications** met redirect
    `http://localhost:8417/callback` toe. Gebruik hiervoor geen Throwback-productclient.
+   Is poort 8417 bezet, kies dan een vrije poort voor de lokale aanmelding, bijvoorbeeld
+   met `THROWBACK_CALLBACK_PORT=9417 bun run setup`. De host blijft `localhost` en het
+   pad blijft `/callback`. [Entra negeert de poort bij het vergelijken van localhost-URL’s](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url#localhost-exceptions).
+   Registreer daarom geen tweede URL voor die poort.
 2. Geef deze beheerclient gedelegeerde Microsoft Graph-toestemming voor
    `Application.ReadWrite.All`. Geef alleen voor de GitHub-bootstrap ook
    `Directory.Read.All` en `AppRoleAssignment.ReadWrite.All`. Laat de beheerder die
