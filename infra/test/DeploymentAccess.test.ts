@@ -1,5 +1,5 @@
 import * as UI from "alchemy/Interaction"
-import { Clients, TenantId } from "../Clients.ts"
+import { Clients, ObjectId, TenantId } from "../Clients.ts"
 import { GitHubBootstrap } from "../GitHubBootstrap.ts"
 import { AlchemyContext } from "alchemy/AlchemyContext"
 import { expect, it } from "@effect/vitest"
@@ -10,9 +10,13 @@ import { DeploymentAccess, accessProvider, ownedBy } from "../entra/DeploymentAc
 import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph.ts"
 
 const subject = "repo:example@1/test@2"
-const target = { applicationId: guid(1), principalId: guid(2), clients: [guid(3), guid(4)], subject, environment: "throwback-infra" }
+const clients = Schema.decodeSync(Clients)({ tv: guid(3), mcp: guid(4) })
+const target = {
+  applicationId: Schema.decodeSync(ObjectId)(guid(1)), principalId: Schema.decodeSync(ObjectId)(guid(2)),
+  clients: [clients.tv, clients.mcp], subject, environment: "throwback-infra",
+}
 
-function plan(principalId: string | null = target.principalId) {
+function plan(principalId: ObjectId | null = target.principalId) {
   const stack = Stack("Bootstrap", {
     state: inMemoryState(), providers: accessProvider.pipe(Layer.provideMerge(credentials)),
   }, Effect.gen(function* () {
@@ -178,7 +182,6 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
     const github = yield* GitHubBootstrap.prepare("example/test", Schema.decodeSync(TenantId)(guid(8))).pipe(
       Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ GITHUB_TOKEN: "github-test" }))),
     )
-    const clients = Schema.decodeSync(Clients)({ tv: guid(3), mcp: guid(4) })
     const ui = UI.makeNonInteractive()
     const apply = (dotAlchemy: string) => github.configure(clients).pipe(
       Effect.provide(credentials),

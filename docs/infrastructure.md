@@ -22,6 +22,7 @@ schrijven bij [foto’s nakijken](design/mcp-server.md).
 bun run setup
 ```
 
+Met `bun run setup --help` zie je de opties zonder je aan te melden.
 Kies **Use my existing public IDs** voor een lokale build zonder wijzigingen in Entra.
 De wizard schrijft alleen twee publieke ID’s naar `android/throwback.local.properties`.
 Gradle gebruikt het bestand bij de volgende build. Je kunt het ook zelf maken of met
@@ -73,7 +74,7 @@ mag beheren. Er is geen Azure CLI of client secret nodig.
    de publieke ID’s lokaal klaar. GitHub krijgt een afzonderlijk plan en een tweede
    bevestiging. Trek tijdelijke beheerrechten na afloop weer in.
 
-De [applicatiestack](../infra/alchemy.run.ts) beheert de naam, het accounttype,
+De [applicatiestack](../infra/Registrations.ts) beheert de naam, het accounttype,
 publieke clientflows, v2-tokens en gedelegeerde Graph-machtigingen. Entra staat voor
 registraties met uitsluitend persoonlijke Microsoft-accounts geen service principal
 toe. Alleen de deployment-app krijgt er een in de eigen tenant. De tv vraagt
@@ -101,7 +102,7 @@ kan ook door andere workflows op die branch worden aangevraagd.
    alleen de standaard [GitHub OIDC-subjects](https://docs.github.com/en/actions/reference/security/oidc)
    op github.com ondersteund, met of zonder onveranderlijke numerieke ID’s.
 2. Kies GitHub in de wizard. Vul `eigenaar/repository` in en controleer het subject en
-   de goedkeurder. De [bootstrap](../infra/bootstrap.ts) maakt de deployment-app,
+   de goedkeurder. De [bootstrap](../infra/GitHubBootstrap.ts) maakt de deployment-app,
    service principal, eigenaarschap van beide apps en de federatieve koppeling aan.
    Controleer na afloop de GitHub-omgeving. Verwijder het tijdelijke token uit je
    shell en trek het in.
@@ -113,7 +114,11 @@ kan ook door andere workflows op die branch worden aangevraagd.
 De workflow gebruikt vijf publieke repositoryvariabelen. `THROWBACK_TENANT_ID`
 en `THROWBACK_DEPLOY_CLIENT_ID` kiezen de beheeridentiteit. `THROWBACK_TV_CLIENT_ID`
 en `THROWBACK_MCP_CLIENT_ID` kiezen de twee bestaande registraties.
-`THROWBACK_DEPLOY_SUBJECT` schakelt de job in. Entra controleert de werkelijke
+De bootstrap publiceert deze ID’s pas nadat de toegang is gecontroleerd.
+Bij de eerste installatie schakelt `THROWBACK_DEPLOY_SUBJECT` de job in zodra
+alle vier de ID’s zijn opgeslagen. Als een herconfiguratie wordt afgebroken,
+controleer dan alle vier de variabelen voordat je een volgende run goedkeurt.
+Entra controleert de werkelijke
 issuer, het exacte subject en de audience `api://AzureADTokenExchange`.
 Alleen de deploymentjob krijgt `id-token: write`. PR’s draaien de lokale controles.
 De release en APK-signing staan hier los van.
@@ -125,6 +130,9 @@ Graph-applicatierechten uitdelen.
 
 ## Migratie en herstel
 
+- **Onleesbare lokale configuratie** — controleer beide ID’s in
+  `android/throwback.local.properties`. Met `bun run setup --local` kun je ze
+  vervangen uit de omgeving. Met `bun run setup --official` verwijder je de override.
 - **Bestaande tv** — behoud de oorspronkelijke client-ID. De tv kan dan haar bestaande
   koppeling gebruiken. Een ID-wijziging vraagt opnieuw om aanmelding. De geverifieerde
   drive en map blijven bewaard. Voer op de computer na de splitsing opnieuw

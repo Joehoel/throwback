@@ -5,9 +5,9 @@ import * as Retry from "@distilled.cloud/microsoft/Retry"
 import { Resource } from "alchemy"
 import { isResolved } from "alchemy/Diff"
 import * as Provider from "alchemy/Provider"
-import { Effect, Result, Schema, Stream } from "effect"
+import { Effect, Option, Result, Schema, Stream } from "effect"
 import { audience } from "../Auth.ts"
-import { ObjectId } from "../Clients.ts"
+import { ClientId, ObjectId } from "../Clients.ts"
 import { UnsafeDeployment } from "../Errors.ts"
 import { graphId } from "./Manifest.ts"
 import { retryMissing } from "./Application.ts"
@@ -16,9 +16,9 @@ import { retryMissing } from "./Application.ts"
 export const ownedBy = "18a4783c-866b-4cc7-a460-3d5e5662c884"
 
 interface Access {
-  applicationId: string
-  principalId: string | null
-  clients: string[]
+  applicationId: ObjectId
+  principalId: ObjectId | null
+  clients: ClientId[]
   subject: string
   environment: string
 }
@@ -26,7 +26,9 @@ interface Access {
 interface DeploymentAccess extends Resource<"Entra.DeploymentAccess", Access, { subject: string }> {}
 export const DeploymentAccess = Resource<DeploymentAccess>("Entra.DeploymentAccess")
 
-const read = (applicationId: string, principalId: string, clients: string[]) => {
+type Target = Access & { principalId: ObjectId }
+
+const read = ({ applicationId, principalId, clients }: Target) => {
   const principal = { servicePrincipalId: principalId }
   return Effect.all({
     me: Me.getUser({ select: ["id"] }),
@@ -40,11 +42,13 @@ const read = (applicationId: string, principalId: string, clients: string[]) => 
   }, { concurrency: 3 })
 }
 
-const clientObjects = Schema.is(Schema.Tuple([ObjectId, ObjectId]))
+const personal = Schema.Struct({ id: ObjectId, appId: ClientId, signInAudience: Schema.Literal("PersonalMicrosoftAccount") })
+const clientPair = Schema.decodeUnknownOption(Schema.Tuple([personal, personal]))
 const unsafe = (message: string) => Result.fail(new UnsafeDeployment({ message }))
 
 // A predictable registration name is not proof of control. Validate the entire grant before writing.
-function changes(props: Access, principalId: string, live: Effect.Success<ReturnType<typeof read>>) {
+function changes(props: Target, live: Effect.Success<ReturnType<typeof read>>) {
+  const { principalId } = props
   const { me, appOwners, spOwners, credentials, graph, grants, owned, apps } = live
   if (!me.id || [...appOwners, ...spOwners].some(owner => owner.id !== me.id)) {
     return unsafe("Review deployment owners before granting permissions.")
@@ -58,15 +62,16 @@ function changes(props: Access, principalId: string, live: Effect.Success<Return
     c.subject !== subject || c.audiences?.length !== 1 || c.audiences[0] !== audience)) {
     return unsafe("Review conflicting deployment credentials in Entra.")
   }
-  if (!graph.id) return unsafe("Cannot resolve the Microsoft Graph service principal.")
+  if (!Schema.is(ObjectId)(graph.id)) return unsafe("Cannot resolve the Microsoft Graph service principal.")
   if (grants.some(g => g.appRoleId !== ownedBy || g.resourceId !== graph.id || g.principalId !== principalId)) {
     return unsafe("Unexpected application permissions on the deployment identity.")
   }
-  const clients: unknown = apps.map(app => app.id)
-  if (!clientObjects(clients) || clients[0] === clients[1] || clients.some(id => id === props.applicationId) ||
-    apps.some((app, index) => app.appId !== props.clients[index] || app.signInAudience !== "PersonalMicrosoftAccount")) {
+  const pair = Option.getOrUndefined(clientPair(apps))
+  if (!pair || pair[0].id === pair[1].id ||
+    pair.some((app, index) => app.id === props.applicationId || app.appId !== props.clients[index])) {
     return unsafe("Expected separate personal-account clients.")
   }
+  const clients = pair.map(app => app.id)
   if (owned.some(row => !clients.some(id => id === row.id))) {
     return unsafe("Deployment owns other objects. Review in Entra.")
   }
@@ -81,10 +86,11 @@ function changes(props: Access, principalId: string, live: Effect.Success<Return
 }
 
 const observe = Effect.fn("Entra.observeAccess")(function* (props: Access) {
-  const { applicationId, principalId, clients } = props
+  const { principalId } = props
   if (!principalId) return yield* new UnsafeDeployment({ message: "Missing deployment service principal." })
-  const live = yield* read(applicationId, principalId, clients)
-  return yield* Effect.fromResult(changes(props, principalId, live))
+  const target = { ...props, principalId }
+  const live = yield* read(target)
+  return yield* Effect.fromResult(changes(target, live))
 })
 
 export const accessProvider = Provider.succeed(DeploymentAccess, {

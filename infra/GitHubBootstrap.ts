@@ -91,7 +91,7 @@ export const prepare = Effect.fn("GitHubBootstrap.prepare")(function* (slug: str
         "Configure this environment, grant Application.ReadWrite.OwnedBy and enable deployments?",
     })
   })
-  return { repo, configure }
+  return { configure }
 })
 
 export * as GitHubBootstrap from "./GitHubBootstrap.ts"

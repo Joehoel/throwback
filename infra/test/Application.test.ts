@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing"
 import { Effect, Fiber, Layer, Result, Schema } from "effect"
 import { application, applicationProvider } from "../entra/Application.ts"
 import { changes, graphId, manifest, type Registration } from "../entra/Manifest.ts"
+import { Deployment } from "../Deployment.ts"
 import { ClientId } from "../Clients.ts"
 import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph.ts"
 
@@ -142,6 +143,10 @@ it.effect("protects the registration when a stack is destroyed", () => {
     const stack = Alchemy.Stack("Test", {
       state, providers: applicationProvider.pipe(Layer.provideMerge(credentials)),
     }, Effect.void)
+    const rejected = yield* Effect.flip(Deployment.execute(stack, {
+      _tag: "Bootstrap", stage: "test", message: "Must not ask",
+    }))
+    expect(rejected.message).toMatch(/destructive plan|protected/i)
     const result = yield* Alchemist.plan({ stack, stage: "test", operation: "destroy" }).pipe(
       Effect.flatMap(Alchemist.apply), Effect.result,
     )

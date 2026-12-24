@@ -45,3 +45,19 @@ draai de relevante tests en vergelijk het resultaat met dit plan.
    foutmeldingen. Documenteer beheer, beperkingen, migratie en het architectuurbesluit.
    Voer de live proef uit met wegwerpregistraties en een testbibliotheek in een
    afzonderlijke testtenant. Houd de resultaten van offline en live tests gescheiden.
+
+## Refactor van de infrastructuur
+
+De zeven stappen houden de bestaande commandoregel, resourcenamen, stages en
+opslag van Alchemy intact. De [architectuurkeuzes](../adr/0034-entra.md) en
+[beheerhandleiding](../infrastructure.md) beschrijven het resultaat.
+
+0. Leg de bestaande CLI, bevoegdheden en schrijfoperaties vast in regressietests.
+1. Deel de ID-schema’s en isoleer de lokale configuratie in `LocalClients`.
+2. Lever SDK-credentials via Layers voor interactief beheer en GitHub OIDC.
+3. Scheid Graph-aanvragen, pure beslisregels en herstel in de Entra-providers.
+4. Houd registratiebeheer en GitHub-bootstrap apart. Activeer de workflow pas
+   na de toegangscontrole en publicatie van alle ID’s.
+5. Gebruik één scope per plan. Scheid wizard, CLI en veilige foutrapportage.
+6. Verifieer de SDK-contracten met gesimuleerde diensten, de CLI met Bun en
+   de applicaties met de repositorycontrole.

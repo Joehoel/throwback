@@ -13,7 +13,7 @@ function message(cause: Cause.Cause<unknown>) {
   if (Cause.hasInterruptsOnly(cause) || error instanceof UI.TerminalCancelled) return "Setup cancelled."
   if (error instanceof UI.NonInteractiveTerminal) return "Open an interactive terminal or use --local or --official."
   if (CliError.isCliError(error)) return "Usage: bun run setup [--local | --official]"
-  if (error instanceof Config.ConfigError) return "Check settings and IDs. TV and MCP need distinct client IDs."
+  if (error instanceof Config.ConfigError) return "Check THROWBACK_TV_CLIENT_ID and THROWBACK_MCP_CLIENT_ID. Use distinct client IDs."
   if (Schema.isSchemaError(error)) return "Check the tenant and client IDs. Use separate registrations for TV and MCP."
   if (isPlatformError(error)) return "Check file permissions and connectivity."
   if (error instanceof Auth.AccessDenied || error instanceof UnsafeDeployment ||

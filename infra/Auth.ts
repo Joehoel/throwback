@@ -66,7 +66,7 @@ export const githubActions = Layer.unwrap(Effect.gen(function* () {
   const { tenantId, clientId } = yield* Config.all({
     tenantId: Config.schema(TenantId, "AZURE_TENANT_ID"),
     clientId: Config.schema(ClientId, "AZURE_CLIENT_ID"),
-  })
+  }).pipe(Effect.mapError(() => new AccessDenied({ message: "Check AZURE_TENANT_ID and AZURE_CLIENT_ID." })))
   const assertion = yield* detectOidcToken({ token: "OIDC_TOKEN", audience: "AZURE_OIDC_AUDIENCE" }).pipe(
     Effect.provide(ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ AZURE_OIDC_AUDIENCE: audience }), { asPrimary: true })),
   )

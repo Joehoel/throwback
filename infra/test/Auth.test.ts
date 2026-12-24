@@ -1,3 +1,4 @@
+import { http } from "./graph.ts"
 import * as Interaction from "alchemy/Interaction"
 import * as Alchemist from "alchemy/Alchemist"
 import { expect, it } from "@effect/vitest"
@@ -28,10 +29,10 @@ it.effect("exchanges the runner assertion for Graph in the selected tenant", () 
   const result = yield* login({
     GITHUB_ACTIONS: "true", ACTIONS_ID_TOKEN_REQUEST_URL: "https://example.test/oidc",
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request", AZURE_OIDC_AUDIENCE: "conflicting",
-  }).pipe(Effect.provideService(FetchHttpClient.Fetch, (async (url, init) => {
-    requests.push(new Request(url, init))
+  }).pipe(http(request => {
+    requests.push(request)
     return Response.json(requests.length === 1 ? { value: "assertion" } : { access_token: "access", expires_in: 3600 })
-  }) as typeof fetch))
+  }))
   expect(requests[0].url).toBe("https://example.test/oidc?audience=" + encodeURIComponent(audience))
   expect(requests[1].url).toBe(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`)
   const body = new URLSearchParams(yield* Effect.promise(() => requests[1].text()))
@@ -59,16 +60,16 @@ it.effect("uses PKCE for setup and requests elevated scopes only for bootstrap",
           return options.manualCode!.exchange("code")
         },
       }),
-      Effect.provideService(FetchHttpClient.Fetch, (async (url, init) => {
-        if (String(url).startsWith("https://graph.microsoft.com/")) {
-          expect(String(url)).toContain("transitiveMemberOf/graph.directoryRole")
+      http(async request => {
+        if (request.url.startsWith("https://graph.microsoft.com/")) {
+          expect(request.url).toContain("transitiveMemberOf/graph.directoryRole")
           expect(bootstrap).toBe(true)
           return Response.json({ value: mode === "missing-role" ? [] : [{ roleTemplateId: "e8611ab8-c189-46e8-94e1-60213ab1f814" }] })
         }
-        expect(String(url)).toContain(tenant + "/oauth2/v2.0/token")
-        expect(await new Request(url, init).text()).toContain("code_verifier=")
+        expect(request.url).toContain(tenant + "/oauth2/v2.0/token")
+        expect(await request.text()).toContain("code_verifier=")
         return Response.json({ access_token: "access", refresh_token: "discard", expires_in: 3600, scope: mode === "missing-scope" ? "User.Read" : scope })
-      }) as typeof fetch),
+      }),
       Effect.provide(Alchemist.layer()),
     )
     if (mode === "missing-scope") expect((yield* Effect.flip(login)).message).toContain("Application.ReadWrite.All")

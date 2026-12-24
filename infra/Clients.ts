@@ -17,8 +17,13 @@ export const Clients = Schema.Struct({
 }).check(Schema.makeFilter(({ tv, mcp }) => tv !== mcp || "TV and MCP require separate registrations."))
 export type Clients = typeof Clients.Type
 
-export const ClientProperties = Clients.pipe(Schema.encodeKeys({
+const properties = {
   tv: "THROWBACK_TV_CLIENT_ID",
   mcp: "THROWBACK_MCP_CLIENT_ID",
-}))
+} as const
+export const ClientProperties = Clients.pipe(Schema.encodeKeys(properties))
+
+// A previous installation can supply only one ID. Empty fields remain editable in the wizard.
+const hint = Schema.optionalKey(ClientId)
+export const ClientHints = Schema.Struct({ tv: hint, mcp: hint }).pipe(Schema.encodeKeys(properties))
 export const configuredClients = Config.schema(ClientProperties)
