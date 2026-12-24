@@ -1,8 +1,8 @@
-import * as Alchemist from "alchemy/Alchemist"
 import * as UI from "alchemy/Interaction"
-import { Console, Effect, Option, Schema } from "effect"
-import { applications, preview, run } from "./alchemy.run.ts"
-import { bootstrap, repository } from "./bootstrap.ts"
+import { Console, Effect, Layer, Option, Schema } from "effect"
+import { run } from "./alchemy.run.ts"
+import { GitHubBootstrap } from "./GitHubBootstrap.ts"
+import { Registrations } from "./Registrations.ts"
 import { Auth } from "./Auth.ts"
 import { SetupError } from "./Errors.ts"
 import { ClientId, Clients, configuredClients, InstallationName, TenantId } from "./Clients.ts"
@@ -56,23 +56,18 @@ const configure = Effect.fn("Throwback.setup")(function* (args: string[]) {
   const clientId = yield* ask("Admin sign-in client ID (see docs/infrastructure.md)", ClientId)
   if (clientId === tv || clientId === mcp) return yield* new SetupError({ message: "Use a separate admin sign-in client." })
   const github = (yield* confirm("Set up GitHub Actions with OIDC? Requires GITHUB_TOKEN."))
-    ? yield* repository(yield* UI.text({ message: "GitHub owner/repository" })) : undefined
-  const graph = yield* Auth.management({ tenantId, clientId, bootstrap: !!github })
-  const stack = applications(graph, tv ? { appId: tv } : { uniqueName: name + "-tv" },
-    mcp ? { appId: mcp } : { uniqueName: name + "-mcp" })
-  const plan = yield* preview(stack, "local")
-  if (!(yield* confirm(`Apply TV and MCP changes in ${tenantId} and save the public IDs?`))) return
-  const clients = yield* Schema.decodeUnknownEffect(Clients)(yield* Alchemist.apply(plan))
-  yield* save(clients)
-
-  if (github) {
-    // The GitHub providers check live branch policies and variables only during reconcile.
-    const access = yield* preview(bootstrap(graph, tenantId, github, clients), `${tenantId}-${github.repo.id}`, true)
-    yield* Console.log(`${github.repo.subject}:environment:throwback-infra · main · reviewer @${github.repo.reviewer}`)
-    if (yield* confirm("Configure this environment, grant Application.ReadWrite.OwnedBy and enable deployments?")) {
-      yield* Alchemist.apply(access)
-    }
-  }
+    ? yield* GitHubBootstrap.prepare(yield* UI.text({ message: "GitHub owner/repository" }), tenantId) : undefined
+  const graph = Auth.management({ tenantId, clientId, bootstrap: !!github })
+  yield* Effect.gen(function* () {
+    const registrations = yield* Registrations.Service
+    const clients = yield* registrations.configure({
+      tv: tv ? { appId: tv } : { uniqueName: name + "-tv" },
+      mcp: mcp ? { appId: mcp } : { uniqueName: name + "-mcp" },
+    }, tenantId)
+    if (Option.isNone(clients)) return
+    yield* save(clients.value)
+    if (github) yield* github.configure(clients.value)
+  }).pipe(Effect.provide(Registrations.layer.pipe(Layer.provideMerge(graph))))
 })
 
 export const setup = (args: string[], directory = import.meta.dirname + "/../android") =>

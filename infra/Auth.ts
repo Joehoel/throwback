@@ -5,7 +5,7 @@ import * as Me from "@distilled.cloud/microsoft/graph/me"
 import { browserOAuth } from "alchemy/Auth/BrowserOAuth"
 import { makeOAuthClient } from "alchemy/Auth/OAuthFlow"
 import { detectOidcToken } from "alchemy/Auth/OidcToken"
-import { Config, ConfigProvider, Data, Effect, Option, Stream } from "effect"
+import { Config, ConfigProvider, Data, Effect, Layer, Option, Stream } from "effect"
 import { ClientId, TenantId } from "./Clients.ts"
 
 export class AccessDenied extends Data.TaggedError("Auth.AccessDenied")<{ message: string }> {}
@@ -23,7 +23,7 @@ interface Login {
   readonly bootstrap: boolean
 }
 
-export const management = Effect.fn("Entra.login")(function* ({ tenantId, clientId, bootstrap }: Login) {
+const login = Effect.fn("Entra.login")(function* ({ tenantId, clientId, bootstrap }: Login) {
   const base = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0`
   const redirectUri = "http://localhost:8417/callback"
   const client = makeOAuthClient({
@@ -60,7 +60,9 @@ export const management = Effect.fn("Entra.login")(function* ({ tenantId, client
   return graph
 })
 
-export const githubActions = Effect.gen(function* () {
+export const management = (request: Login) => Layer.unwrap(login(request))
+
+export const githubActions = Layer.unwrap(Effect.gen(function* () {
   const { tenantId, clientId } = yield* Config.all({
     tenantId: Config.schema(TenantId, "AZURE_TENANT_ID"),
     clientId: Config.schema(ClientId, "AZURE_CLIENT_ID"),
@@ -76,6 +78,6 @@ export const githubActions = Effect.gen(function* () {
     Effect.provide(Azure.fromClientAssertion({ clientId, tenantId, assertion: Effect.succeed(assertion.token) })),
   )
   return Graph.fromBearerToken({ bearerToken: yield* credentials.token(Graph.GRAPH_SCOPE) })
-})
+}))
 
 export * as Auth from "./Auth.ts"

@@ -5,11 +5,12 @@ import * as Retry from "@distilled.cloud/microsoft/Retry"
 import { Resource } from "alchemy"
 import { isResolved } from "alchemy/Diff"
 import * as Provider from "alchemy/Provider"
-import { Effect, Result, Stream } from "effect"
+import { Effect, Result, Schema, Stream } from "effect"
 import { audience } from "../Auth.ts"
+import { ObjectId } from "../Clients.ts"
 import { UnsafeDeployment } from "../Errors.ts"
 import { graphId } from "./Manifest.ts"
-import { replicate } from "./Application.ts"
+import { retryMissing } from "./Application.ts"
 
 // Application.ReadWrite.OwnedBy. Only the interactive administrator may grant it.
 export const ownedBy = "18a4783c-866b-4cc7-a460-3d5e5662c884"
@@ -29,16 +30,17 @@ const read = (applicationId: string, principalId: string, clients: string[]) => 
   const principal = { servicePrincipalId: principalId }
   return Effect.all({
     me: Me.getUser({ select: ["id"] }),
-    appOwners: Stream.runCollect(Apps.listOwners.items({ applicationId })),
-    spOwners: Stream.runCollect(Principals.listOwners.items(principal)),
-    credentials: Stream.runCollect(Apps.listFederatedIdentityCredentials.items({ applicationId })),
+    appOwners: Stream.runCollect(Apps.listOwners.items({ applicationId })).pipe(retryMissing),
+    spOwners: Stream.runCollect(Principals.listOwners.items(principal)).pipe(retryMissing),
+    credentials: Stream.runCollect(Apps.listFederatedIdentityCredentials.items({ applicationId })).pipe(retryMissing),
     graph: Principals.getServicePrincipalByAppId({ appId: graphId }),
-    grants: Stream.runCollect(Principals.listAppRoleAssignments.items(principal)),
-    owned: Stream.runCollect(Principals.listOwnedObjects.items(principal)),
-    apps: Effect.forEach(clients, appId => Apps.getApplicationByAppId({ appId })),
-  }, { concurrency: 3 }).pipe(Effect.retry(replicate))
+    grants: Stream.runCollect(Principals.listAppRoleAssignments.items(principal)).pipe(retryMissing),
+    owned: Stream.runCollect(Principals.listOwnedObjects.items(principal)).pipe(retryMissing),
+    apps: Effect.forEach(clients, appId => Apps.getApplicationByAppId({ appId }).pipe(retryMissing)),
+  }, { concurrency: 3 })
 }
 
+const clientObjects = Schema.is(Schema.Tuple([ObjectId, ObjectId]))
 const unsafe = (message: string) => Result.fail(new UnsafeDeployment({ message }))
 
 // A predictable registration name is not proof of control. Validate the entire grant before writing.
@@ -60,12 +62,12 @@ function changes(props: Access, principalId: string, live: Effect.Success<Return
   if (grants.some(g => g.appRoleId !== ownedBy || g.resourceId !== graph.id || g.principalId !== principalId)) {
     return unsafe("Unexpected application permissions on the deployment identity.")
   }
-  const clients = apps.map(app => app.id).filter(id => id !== undefined)
-  if (clients.length !== 2 || clients[0] === clients[1] || clients.includes(props.applicationId) ||
+  const clients: unknown = apps.map(app => app.id)
+  if (!clientObjects(clients) || clients[0] === clients[1] || clients.some(id => id === props.applicationId) ||
     apps.some((app, index) => app.appId !== props.clients[index] || app.signInAudience !== "PersonalMicrosoftAccount")) {
     return unsafe("Expected separate personal-account clients.")
   }
-  if (owned.some(row => !row.id || !clients.includes(row.id))) {
+  if (owned.some(row => !clients.some(id => id === row.id))) {
     return unsafe("Deployment owns other objects. Review in Entra.")
   }
   return Result.succeed({

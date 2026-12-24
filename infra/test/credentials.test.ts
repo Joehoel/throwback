@@ -1,7 +1,7 @@
 import * as Interaction from "alchemy/Interaction"
 import * as Alchemist from "alchemy/Alchemist"
 import { expect, it } from "@effect/vitest"
-import { ConfigProvider, Effect, Layer, Redacted, Schema } from "effect"
+import { ConfigProvider, Effect, Redacted, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import * as Graph from "@distilled.cloud/microsoft/Credentials"
 import { Auth, audience } from "../Auth.ts"
@@ -10,7 +10,7 @@ import { ClientId, TenantId } from "../Clients.ts"
 const tenant = "00000000-0000-0000-0000-000000000001"
 const token = Graph.Credentials.pipe(Effect.flatten, Effect.map(config => config.bearerToken))
 const login = (vars: Record<string, string>) => token.pipe(
-  Effect.provide(Layer.unwrap(Auth.githubActions)),
+  Effect.provide(Auth.githubActions),
   Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({
     AZURE_TENANT_ID: tenant, AZURE_CLIENT_ID: "00000000-0000-0000-0000-000000000002",
     ...vars,
@@ -46,9 +46,9 @@ it.effect("uses PKCE for setup and requests elevated scopes only for bootstrap",
     const ui = Interaction.makeNonInteractive()
     let scope = ""
     const login = token.pipe(
-      Effect.provide(Layer.unwrap(Auth.management({
+      Effect.provide(Auth.management({
         tenantId: Schema.decodeSync(TenantId)(tenant), clientId: Schema.decodeSync(ClientId)(tenant), bootstrap,
-      }))),
+      })),
       Effect.provideService(Interaction.Interaction, {
         ...ui, terminal: { ...ui.terminal, input: true },
         browserLogin(options) {

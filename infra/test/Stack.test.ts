@@ -1,19 +1,19 @@
 import { expect, it } from "@effect/vitest"
-import * as Alchemist from "alchemy/Alchemist"
-import { Effect, Schema } from "effect"
-import { applications, preview } from "../alchemy.run.ts"
+import { Effect, Layer, Schema } from "effect"
+import { Registrations } from "../Registrations.ts"
 import { graphId } from "../entra/Manifest.ts"
-import { Clients } from "../Clients.ts"
+import { Clients, TenantId } from "../Clients.ts"
 import { credentials, guid, missing, ok, withGraph } from "./graph.ts"
 
 const { tv, mcp } = Schema.decodeSync(Clients)({ tv: guid(1), mcp: guid(2) })
-const stack = () => applications(credentials, { appId: tv }, { appId: mcp })
+const layer = Registrations.layer.pipe(Layer.provide(credentials))
+const sync = Registrations.Service.use(service => service.sync({ tv, mcp }, true)).pipe(Effect.provide(layer))
 
 it.effect("declares separate delegated grants and leaves a second runner with zero writes", () => {
   const changes = new Map<string, Record<string, unknown>>()
   const writes: string[] = []
   return Effect.gen(function* () {
-    for (let n = 0; n < 2; n++) yield* Alchemist.apply(yield* preview(stack(), "prod"))
+    for (let n = 0; n < 2; n++) yield* sync
     expect(writes.sort()).toEqual([tv, mcp])
     function grants(id: string) {
       return (changes.get(id)!.requiredResourceAccess as { resourceAppId: string, resourceAccess: object[] }[])[0]
@@ -39,7 +39,7 @@ it.effect("declares separate delegated grants and leaves a second runner with ze
 
 it.effect("the whole plan fails before apply if the other app is missing", () =>
   Effect.gen(function* () {
-    const error = yield* Effect.flip(preview(stack(), "prod"))
+    const error = yield* Effect.flip(sync)
     expect(error.message).toContain("Cannot find Throwback MCP")
   }).pipe(withGraph((method, path) => {
     expect(method).toBe("GET")
@@ -50,8 +50,10 @@ it.effect("the whole plan fails before apply if the other app is missing", () =>
 it.effect("never adds MCP scopes when a recovered registration resolves to the pinned TV ID", () => {
   const writes: string[] = []
   return Effect.gen(function* () {
-    const mixed = applications(credentials, { appId: tv }, { uniqueName: "fork-mcp" })
-    const failure = yield* Effect.flip(preview(mixed, "test"))
+    const mixed = Registrations.Service.use(service => service.configure({
+      tv: { appId: tv }, mcp: { uniqueName: "fork-mcp" },
+    }, Schema.decodeSync(TenantId)(guid(5))))
+    const failure = yield* Effect.flip(mixed).pipe(Effect.provide(layer))
     expect(failure.message).toContain("separate registrations")
     expect(writes).toEqual([])
   }).pipe(withGraph((method, path) => {

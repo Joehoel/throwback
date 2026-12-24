@@ -1,12 +1,11 @@
-import * as GitHub from "@alchemy.run/github"
+import * as UI from "alchemy/Interaction"
 import { Clients, TenantId } from "../Clients.ts"
-import { bootstrap } from "../bootstrap.ts"
+import { GitHubBootstrap } from "../GitHubBootstrap.ts"
 import { AlchemyContext } from "alchemy/AlchemyContext"
-import { preview } from "../alchemy.run.ts"
 import { expect, it } from "@effect/vitest"
 import { inMemoryState, RemovalPolicy, Stack } from "alchemy"
 import * as Alchemist from "alchemy/Alchemist"
-import { Effect, FileSystem, Layer, Schema } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Option, Schema } from "effect"
 import { DeploymentAccess, accessProvider, ownedBy } from "../entra/DeploymentAccess.ts"
 import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph.ts"
 
@@ -80,6 +79,18 @@ it.effect("only grants ownership of the clients, then the owned-by role and the 
   }).pipe(withGraph(handle))
 })
 
+it.effect("rejects malformed or duplicate client object IDs before granting ownership", () =>
+  Effect.gen(function* () {
+    for (const id of ["", "invalid", guid(6)]) {
+      const { handle, writes } = directory()
+      const error = yield* Effect.flip(plan()).pipe(withGraph((method, path, body, request) =>
+        path.includes(guid(3)) ? Response.json({ id, appId: guid(3), signInAudience: "PersonalMicrosoftAccount" })
+          : handle(method, path, body, request)))
+      expect(error.message).toContain("separate personal-account clients")
+      expect(writes).toEqual([])
+    }
+  }))
+
 it.effect("refuses a credential for another repository before granting access", () => {
   const { handle, writes, trusts } = directory()
   trusts.push({ name: "throwback-actions", subject: "repo:someone/else" })
@@ -92,11 +103,14 @@ it.effect("refuses a credential for another repository before granting access", 
 it.live("retries a newly created principal before granting permissions", () => {
   const { handle, writes } = directory()
   let pending = true
+  let meReads = 0
   return Effect.gen(function* () {
     yield* Alchemist.apply(yield* plan())
     expect(pending).toBe(false)
+    expect(meReads).toBe(2) // One check during planning and one immediately before granting.
     expect(writes).toHaveLength(4)
   }).pipe(withGraph((method, path, body, request) => {
+    if (path === "/me") meReads++
     if (pending && path === "/servicePrincipals/" + target.principalId + "/owners") {
       pending = false
       return missing()
@@ -109,10 +123,17 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
   const { handle, writes, trusts } = directory()
   const variables = new Map<string, string>()
   let branch = false
+  let denyVariable = true
+  let otherOwner = false
   let deployment: object | undefined
   let sp: object | undefined
   const github: Handler = (method, path, body, request) => {
     expect(request.headers.get("authorization")).toMatch(/github-test$/)
+    if (path === "/user") return Response.json({ login: "reviewer" })
+    if (path.endsWith("/oidc/customization/sub")) return Response.json({ use_default: true, use_immutable_subject: true })
+    if (path === "/repos/example/test") return Response.json({
+      id: 2, owner: { login: "example", id: 1 }, full_name: "example/test", name: "test",
+    })
     if (path === "/users/reviewer") return Response.json({ id: 11, login: "reviewer" })
     if (path.endsWith("/throwback-infra") && method === "PUT") {
       expect(body.reviewers).toEqual([{ type: "User", id: 11 }])
@@ -131,6 +152,11 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
         : Response.json({ message: "Not Found" }, { status: 404 })
     }
     expect(path).toBe("/repos/example/test/actions/variables")
+    expect(trusts).toHaveLength(1)
+    if (denyVariable && body.name === "THROWBACK_DEPLOY_CLIENT_ID") {
+      return Response.json({ message: "Forbidden" }, { status: 403 })
+    }
+    if (body.name === "THROWBACK_DEPLOY_SUBJECT") expect(variables.size).toBe(4)
     variables.set(String(body.name), String(body.value))
     return Response.json({}, { status: 201 })
   }
@@ -143,17 +169,25 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
     if (path === "/servicePrincipals") return Response.json(sp = { id: target.principalId }, { status: 201 })
     if (path.includes(guid(10))) return sp ? Response.json(sp) : missing()
     if (method === "POST") expect(branch).toBe(true)
+    if (otherOwner && path.endsWith("/owners")) return Response.json({ value: [{ id: guid(99) }] })
     return handle(method, path, body, request)
   }
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const dotAlchemy = yield* fs.makeTempDirectoryScoped()
-    const stack = bootstrap(credentials, Schema.decodeSync(TenantId)(guid(8)), {
-      github: GitHub.fromToken("github-test"),
-      repo: { owner: "example", repository: "test", subject, id: 2, reviewer: "reviewer" },
-    }, Schema.decodeUnknownSync(Clients)({ tv: guid(3), mcp: guid(4) }))
-    const apply = (dotAlchemy: string) => preview(stack, "test", true).pipe(Effect.flatMap(Alchemist.apply),
-      Effect.provideService(AlchemyContext, { dotAlchemy, dev: false, adopt: false }), Effect.scoped)
+    const github = yield* GitHubBootstrap.prepare("example/test", Schema.decodeSync(TenantId)(guid(8))).pipe(
+      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ GITHUB_TOKEN: "github-test" }))),
+    )
+    const clients = Schema.decodeSync(Clients)({ tv: guid(3), mcp: guid(4) })
+    const ui = UI.makeNonInteractive()
+    const apply = (dotAlchemy: string) => github.configure(clients).pipe(
+      Effect.provide(credentials),
+      Effect.provideService(UI.Interaction, { ...ui, prompt: { ...ui.prompt, confirm: () => Effect.succeed(true) } }),
+      Effect.provideService(AlchemyContext, { dotAlchemy, dev: false, adopt: false }),
+    )
+    yield* Effect.flip(apply(dotAlchemy))
+    expect(variables.has("THROWBACK_DEPLOY_SUBJECT")).toBe(false)
+    denyVariable = false
     yield* apply(dotAlchemy)
     expect(variables.size).toBe(5)
     expect(variables.get("THROWBACK_DEPLOY_SUBJECT")).toBe(subject + ":environment:throwback-infra")
@@ -167,7 +201,13 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
     expect(writes).toEqual([`/applications/${target.applicationId}/federatedIdentityCredentials`])
     writes.length = 0
     const recovered = yield* apply(yield* fs.makeTempDirectoryScoped())
-    expect(recovered.deployment).toBe(guid(10))
+    expect(Option.getOrThrow(recovered).deployment).toBe(guid(10))
+    expect(writes).toEqual([])
+    // A cold checkout must recheck owners before repairing an already active repository.
+    variables.delete("THROWBACK_TV_CLIENT_ID")
+    otherOwner = true
+    yield* Effect.flip(apply(yield* fs.makeTempDirectoryScoped()))
+    expect(variables.has("THROWBACK_TV_CLIENT_ID")).toBe(false)
     expect(writes).toEqual([])
     const files = yield* fs.readDirectory(dotAlchemy, { recursive: true })
     const state = files.filter(path => path.endsWith(".json"))

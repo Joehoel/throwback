@@ -1,9 +1,11 @@
 import { expect, it } from "@effect/vitest"
-import { ConfigProvider, Effect } from "effect"
+import { ConfigProvider, Effect, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { repository } from "../bootstrap.ts"
+import { GitHubBootstrap } from "../GitHubBootstrap.ts"
+import { TenantId } from "../Clients.ts"
+import { guid } from "./graph.ts"
 
-const resolve = (policy: object, name = "test") => repository("example/test").pipe(
+const resolve = (policy: object, name = "test") => GitHubBootstrap.prepare("example/test", Schema.decodeSync(TenantId)(guid(5))).pipe(
   Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ GITHUB_TOKEN: "test" }))),
   Effect.provideService(FetchHttpClient.Fetch, (async (url, init) => {
     const request = new Request(url, init)
@@ -26,5 +28,5 @@ it.live("pins OIDC to the fork's actual default subject and the authenticated Gi
   for (const invalid of [
     resolve({ use_default: false }), resolve({ use_default: true, sub_claim_prefix: "repo:other/test" }),
     resolve({ use_default: true }, "renamed"),
-  ]) expect((yield* Effect.flip(invalid))._tag).toBe("Throwback.SetupError")
+  ]) expect((yield* Effect.flip(invalid))._tag).toBe("Entra.UnsafeDeployment")
 }))

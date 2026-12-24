@@ -33,7 +33,7 @@ const readApp = (target: Target) => "appId" in target
 
 const observe = Effect.fn("Entra.observe")(function* (props: Registration, previous?: Identity, created = false) {
   const target = props.target
-  const app = yield* (created ? readApp(target).pipe(Effect.retry(replicate))
+  const app = yield* (created ? readApp(target).pipe(retryMissing)
     : readApp(target).pipe(Effect.catchTag("ResourceNotFound", () => Effect.undefined)))
   if (!app) {
     if (previous || "appId" in target) return yield* new RegistrationMissing({ app: props.displayName })
@@ -66,14 +66,14 @@ const observe = Effect.fn("Entra.observe")(function* (props: Registration, previ
 })
 
 // Graph replicates a new registration asynchronously. Only retry known, temporary misses.
-export const replicate = {
+export const retryMissing = <A, E extends { _tag: string }, R>(effect: Effect.Effect<A, E, R>) => Effect.retry(effect, {
   schedule: Schedule.exponential("300 millis"), times: 6,
-  while: (e: { _tag: string }) => e._tag === "ResourceNotFound" || e._tag === "NoBackingApplicationObject",
-}
+  while: e => e._tag === "ResourceNotFound" || e._tag === "NoBackingApplicationObject",
+})
 
 const createPrincipal = (appId: ClientId) => Principals.createServicePrincipal({ appId }).pipe(
   Retry.none,
-  Effect.retry(replicate),
+  retryMissing,
   Effect.flatMap(sp => principalId(sp.id)),
 )
 
