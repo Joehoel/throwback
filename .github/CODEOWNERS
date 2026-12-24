@@ -4,6 +4,9 @@
 /android/gradle/ @Joehoel
 /android/gradlew* @Joehoel
 /android/src/test/ @Joehoel
+/android/core/ @Joehoel
+/android/onedrive/ @Joehoel
+/android/mcp/ @Joehoel
 /android/app/build.gradle.kts @Joehoel
 /android/app/src/main/AndroidManifest.xml @Joehoel
 /android/app/src/main/res/xml/ @Joehoel
@@ -11,5 +14,6 @@
 /android/app/src/main/java/fyi/kuijper/throwback/engine/ @Joehoel
 /android/app/src/main/java/fyi/kuijper/throwback/MainViewModel.kt @Joehoel
 /android/app/src/main/java/fyi/kuijper/throwback/AppContainer.kt @Joehoel
+/android/app/src/main/java/fyi/kuijper/throwback/MarkOutbox.kt @Joehoel
 /android/app/src/test/ @Joehoel
 /android/app/src/androidTest/ @Joehoel

@@ -54,6 +54,7 @@ tasks.register("checkDocumentation") {
 }
 
 tasks.register("verify") {
+    dependsOn(":core:test", ":onedrive:test", ":mcp:test", ":mcp:installDist")
     group = "verification"
     description = "Run repository checks, unit tests, Android lint, APK checks and desktop packaging."
     dependsOn("checkDocumentation", "checkReleasePolicy")

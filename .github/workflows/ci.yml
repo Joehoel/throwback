@@ -53,6 +53,9 @@ jobs:
           path: |
             android/build/reports/tests/
             android/app/build/reports/tests/
+            android/core/build/reports/tests/
+            android/mcp/build/reports/tests/
+            android/onedrive/build/reports/tests/
             android/remote/build/reports/tests/
             android/tv/build/reports/tests/
             android/app/build/reports/lint-results-*.html

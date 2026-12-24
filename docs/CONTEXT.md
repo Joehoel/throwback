@@ -2,8 +2,8 @@
 
 De familie bekijkt Foto’s uit OneDrive via de Fotoshow op Android TV. De optionele
 [Throwback CLI](../android/tv/src/bundle/README.md) bedient de Fotoshow rechtstreeks
-of via een lokale MCP-server. Voor het beheer van de Bibliotheek is een
-[aparte MCP-server](design/mcp-server.md) gepland. De TV-app werkt zelfstandig.
+of via een lokale MCP-server. Voor het beheer van de Bibliotheek is er een
+[aparte MCP-server](design/mcp-server.md). De TV-app werkt zelfstandig.
 
 ## Indeling van de fotobibliotheek
 
@@ -38,10 +38,20 @@ De map voor één voorval. De mapnaam levert de titel voor de Fotoshow.
 Eén afbeeldingsbestand in een Bron. Hernoemen en verplaatsen binnen die Bron
 behouden de identiteit. Een kopie is een andere Foto.
 
+### Koppeling
+
+Toegang tot één gekozen map of album bij een Bron. Twee koppelingen kunnen toegang
+geven tot dezelfde Foto. Elke koppeling heeft eigen rechten.
+
+### Bronversie
+
+De toestand van één Foto op het moment van beoordeling. Een vervanging kan de
+Bronversie veranderen terwijl het dezelfde Foto blijft.
+
 ## Bestandsmetadata
 
 De [afspraken over de bestandsindeling](adr/0019-bestandsmetadata-als-bron-van-waarheid.md)
-gelden voor de Fotoshow en het geplande fotobeheer.
+gelden voor de Fotoshow en fotobeheer.
 
 ### Opnamedatum
 
@@ -64,6 +74,21 @@ De EXIF-waarde die aangeeft hoe de Foto bij weergave gedraaid of gespiegeld word
 
 ## Fotobeheer via MCP
 
+### Markering
+
+Een verzoek van een kijker om één aspect van een Foto te controleren. De reden
+is Beschrijving, Opnamedatum, Locatie, Oriëntatie of Algemeen.
+
+### Nakijklijst
+
+De openstaande Markeringen. Een Foto kan meer dan één Markering hebben.
+Een zoekresultaat met ontbrekende gegevens staat los van deze lijst.
+
+### Afhandeling
+
+De conclusie van de Curator over één Markering. De Foto kan na beoordeling
+ongewijzigd blijven.
+
 ### Curator
 
 De persoon die de Hoofdmap kiest, bepaalt welke gegevens de AI-agent mag bekijken en
@@ -71,7 +96,7 @@ beslist over wijzigingen.
 
 ### MCP-server
 
-De geplande koppeling tussen de AI-agent van de Curator en de Bibliotheek. De server
+De server verbindt de AI-agent van de Curator met de Bibliotheek. Hij
 controleert de toegang tot Foto’s en biedt afgebakende handelingen aan.
 
 ### Suggestie

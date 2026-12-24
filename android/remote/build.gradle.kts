@@ -10,6 +10,7 @@ java {
 kotlin.compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
 
 dependencies {
+    api(project(":core"))
     api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }

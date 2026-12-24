@@ -1,7 +1,6 @@
 package fyi.kuijper.throwback.remote
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 @Serializable
 data class IndexQuery(val filter: String = "all", val after: String = "", val limit: Int = 10) {
@@ -33,14 +32,8 @@ data class IndexPage(
     val syncing: Boolean, val summary: IndexSummary, val photos: List<IndexedPhoto>, val nextAfter: String?,
 ) {
     companion object {
-        /** writeUTF uses at most three bytes per UTF-16 code unit. Leave room for the envelope and cursor. */
         fun bounded(syncing: Boolean, summary: IndexSummary, rows: List<IndexedPhoto>, limit: Int): IndexPage {
-            var remaining = 17_000
-            val photos = rows.take(limit).takeWhile {
-                remaining -= Json.encodeToString(it).length + 1
-                remaining >= 0
-            }
-            require(photos.isNotEmpty() || rows.isEmpty() || limit == 0)
+            val photos = frameItems(rows, limit)
             val cursor = photos.lastOrNull()?.id?.takeIf { photos.size < rows.size }
             return IndexPage(syncing, summary, photos, cursor)
         }

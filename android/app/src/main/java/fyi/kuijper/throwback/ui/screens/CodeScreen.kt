@@ -35,7 +35,7 @@ import fyi.kuijper.throwback.ui.theme.SpaceL
 import fyi.kuijper.throwback.ui.theme.SpaceS
 
 @Composable
-fun CodeScreen(state: UiState.ShowCode) {
+fun CodeScreen(state: UiState.ShowCode, providerName: String) {
     val qr = rememberQrBitmap(state.code.verificationUri)
     Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -63,7 +63,7 @@ fun CodeScreen(state: UiState.ShowCode) {
                 Wordmark()
                 Spacer(Modifier.height(SpaceL))
                 ScreenHeader(
-                    title = "Koppel je OneDrive",
+                    title = "$providerName koppelen",
                     subtitle = if (qr != null) "Scan de QR-code of ga op je telefoon naar" else "Ga op je telefoon naar",
                 )
                 Spacer(Modifier.height(SpaceS))

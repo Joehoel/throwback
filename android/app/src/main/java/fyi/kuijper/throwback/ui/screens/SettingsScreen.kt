@@ -84,6 +84,7 @@ import fyi.kuijper.throwback.ui.theme.SpaceS
 @Composable
 fun SettingsScreen(
     state: UiState.Settings,
+    providerName: String,
     onSeconds: (Int) -> Unit,
     onShuffle: (Boolean) -> Unit,
     onCaption: (Boolean) -> Unit,
@@ -104,7 +105,7 @@ fun SettingsScreen(
         ) {
             SettingRow(
                 "Fotomap", Icons.Default.FolderOpen, onChangeFolder, Modifier.focusRequester(focus),
-                subtitle = state.folderPath?.let(::breadcrumb) ?: "OneDrive",
+                subtitle = state.folderPath?.let(::breadcrumb) ?: providerName,
             ) {
                 Text("Wijzigen", style = MaterialTheme.typography.labelLarge)
                 Icon(Icons.Default.ChevronRight, null)
@@ -141,13 +142,13 @@ fun SettingsScreen(
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(20.dp))
                 }
             }
-            SettingRow("OneDrive loskoppelen", Icons.Default.LinkOff, { confirmDisconnect = true }) {
+            SettingRow("$providerName loskoppelen", Icons.Default.LinkOff, { confirmDisconnect = true }) {
                 Icon(Icons.Default.ChevronRight, null)
             }
         }
     }
     if (confirmDisconnect) {
-        DisconnectDialog(onCancel = { confirmDisconnect = false }, onDisconnect = onDisconnect)
+        DisconnectDialog(providerName, onCancel = { confirmDisconnect = false }, onDisconnect = onDisconnect)
     }
 }
 
@@ -292,15 +293,18 @@ private fun SettingRow(
 }
 
 @Composable
-private fun DisconnectDialog(onCancel: () -> Unit, onDisconnect: () -> Unit) {
+private fun DisconnectDialog(providerName: String, onCancel: () -> Unit, onDisconnect: () -> Unit) {
     Dialog(onDismissRequest = onCancel) {
         val focus = rememberInitialFocus()
         Column(
             Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp)).padding(SpaceL),
             verticalArrangement = Arrangement.spacedBy(SpaceM),
         ) {
-            Text("OneDrive loskoppelen?", style = MaterialTheme.typography.titleLarge)
-            Text("De fotoshow stopt. Je foto’s blijven in OneDrive staan.", style = MaterialTheme.typography.bodyLarge)
+            Text("$providerName loskoppelen?", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "De fotoshow stopt. Markeringen die nog op deze tv staan worden gewist. Je foto’s blijven bewaard.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(SpaceL)) {
                 ActionButton("Annuleren", Icons.Default.Close, onCancel, Modifier.focusRequester(focus))
                 ActionButton("Loskoppelen", Icons.Default.LinkOff, onDisconnect)

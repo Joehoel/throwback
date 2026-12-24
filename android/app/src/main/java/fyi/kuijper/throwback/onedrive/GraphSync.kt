@@ -19,6 +19,11 @@ internal class GraphSync(private val http: GraphHttp) {
         val untypedDeletions: Set<String> = emptySet(),
     )
 
+    private suspend fun GraphAccess.photo(id: String): PhotoRow? {
+        val item = authorized(id) ?: return null
+        return PhotoParser.toPhotoRow(item.getJSONObject("parentReference").optString("path"), item)
+    }
+
     private data class PendingFolder(val id: String, val relativePath: String)
 
     suspend fun crawl(

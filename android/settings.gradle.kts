@@ -30,3 +30,4 @@ dependencyResolutionManagement {
 rootProject.name = "Throwback"
 include(":app")
 include(":remote", ":tv")
+include(":core", ":onedrive", ":mcp")

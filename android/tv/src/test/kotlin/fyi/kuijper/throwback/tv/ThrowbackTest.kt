@@ -1,5 +1,9 @@
 package fyi.kuijper.throwback.tv
 
+import fyi.kuijper.throwback.library.Mark
+import fyi.kuijper.throwback.library.PhotoId
+import fyi.kuijper.throwback.library.Reason
+import fyi.kuijper.throwback.library.SourceId
 import fyi.kuijper.throwback.remote.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -63,6 +67,32 @@ class ThrowbackTest {
         error("missing_port") { Address.parse("tv") }
         error("invalid_address") { Address.parse("tv:65536") }
         error("invalid_address") { Address.parse("tv;reboot:23") }
+    }
+
+    @Test fun marksOnlyLeaveThePairedDeviceAndAReplayedReceiptCannotRemoveANewerMark() {
+        val first = Mark("first", PhotoId(SourceId("test", "owner", "library"), "item"), Reason.DATE, 1L, "v1")
+        val pending = mutableListOf(first)
+        val paired = object : Link by fake {
+            override fun exchange(command: Command): Reply = when (command.action) {
+                Action.PENDING_MARKS -> Reply(marks = markBatch(pending))
+                Action.ACKNOWLEDGE_MARKS -> {
+                    pending.removeAll { it.id in checkNotNull(command.markIds) }
+                    Reply(marks = emptyList())
+                }
+                else -> error("Unexpected action")
+            }
+        }
+        val local = ThrowbackTv(tv, releases) { paired }
+        assertEquals(listOf(first), local.pendingMarks())
+        val ids = local.pendingMarks().map { it.id }
+        val second = first.copy(id = "second")
+        pending += second
+        repeat(2) { local.acknowledgeMarks(ids) }
+        assertEquals(listOf(second), local.pendingMarks())
+        identity = "another TV"
+        error("device_changed") { local.pendingMarks() }
+        error("device_changed") { local.acknowledgeMarks(listOf(second.id)) }
+        assertEquals(listOf(second), pending)
     }
 
     @Test fun authorizeOnceAndRequireUnambiguousSavedName() {

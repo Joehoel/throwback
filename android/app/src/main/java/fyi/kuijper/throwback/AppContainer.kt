@@ -7,6 +7,7 @@ import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.engine.IndexUpdater
 import fyi.kuijper.throwback.engine.PhotoProvider
 import fyi.kuijper.throwback.engine.SlideshowEngine
+import fyi.kuijper.throwback.library.SourceId
 import fyi.kuijper.throwback.onedrive.OneDrive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +21,11 @@ class AppContainer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = Settings(app)
     val db = AppDatabase.create(app, OneDrive.legacyOwner(app)).photoDao()
+    internal val marks = MarkOutbox(app, db)
     val slideshow = SlideshowEngine(db, scope) { settings.state.value }
     private val places = PlaceResolver(app)
     private val index = IndexUpdater(db, places, slideshow::update)
-    val provider = createProvider(ProviderContext(app, scope, db, index, slideshow::revoke, slideshow::recheckFrame))
+    val provider = createProvider(ProviderContext(app, scope, db, index, slideshow::revoke, slideshow::recheckFrame, marks::forget))
 }
 
 class ProviderContext(
@@ -33,4 +35,5 @@ class ProviderContext(
     val index: IndexUpdater,
     val revoke: (String) -> Unit,
     val recheck: () -> Unit,
+    val forgetMarks: suspend (SourceId) -> Unit,
 )

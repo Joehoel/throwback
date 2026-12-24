@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.tv
 
+import fyi.kuijper.throwback.library.Mark
 import fyi.kuijper.throwback.remote.Action
 import fyi.kuijper.throwback.remote.Command
 import fyi.kuijper.throwback.remote.IndexQuery
@@ -82,11 +83,21 @@ class ThrowbackTv internal constructor(
     fun settings(change: SettingsChange): TvStatus = checkNotNull(send(Command(Action.SETTINGS, change)).status)
     fun photoIndex(query: IndexQuery) = checkNotNull(send(Command(Action.PHOTO_INDEX, index = query)).index)
 
+    /** Only the local importer sees the source identities. Never expose these operations as TV MCP tools. */
+    fun pendingMarks(): List<Mark> = checkNotNull(send(Command(Action.PENDING_MARKS)).marks)
+
+    fun acknowledgeMarks(ids: List<String>) {
+        if (ids.isEmpty()) return
+        val receipt = send(Command(Action.ACKNOWLEDGE_MARKS, markIds = ids))
+        check(receipt.marks?.isEmpty() == true)
+    }
+
     private fun send(command: Command) = connected { link ->
         val reply = link.exchange(command)
         when (reply.error) {
             null -> reply
             "index_unavailable" -> fail("index_unavailable", "Connect an account and choose a folder on the TV first.")
+            "marks_unavailable" -> fail("marks_unavailable", "Check the selected folder and sign-in on the TV.")
             "show_not_ready" -> fail("show_not_ready", "Start the slideshow on the TV first.")
             "not_in_focus" -> fail("not_in_focus", "Bring Throwback to the foreground.")
             else -> fail("invalid_command", "The app did not accept this command.")

@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.library.ExifCaption
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.ImageSize
 import fyi.kuijper.throwback.engine.PhotoUnavailable
@@ -19,10 +20,7 @@ internal class GraphMedia(private val http: GraphHttp, root: LibraryRoot) {
         val bytes = readMetadataHeader { size ->
             val item = access.authorized(photo.id, "$ITEM_FIELDS,@microsoft.graph.downloadUrl") ?: throw OutsideLibrary()
             if (photo.version != null && GraphSchema.version(item) != photo.version) throw OutsideLibrary()
-            // Some personal drives omit the annotation even when explicitly selected.
-            val url = item.optStringOrNull("@microsoft.graph.downloadUrl")
-                ?.takeIf { it.startsWith("https://") } ?: "/me/drive/items/${photo.id}/content"
-            http.getBytes(url, size) { verify(photo) }
+            http.getBytes(GraphSchema.contentLocation(item), size) { verify(photo) }
         } ?: return@withContext null
         val parsed = ExifCaption.read(bytes) ?: return@withContext null
         verify(photo)
