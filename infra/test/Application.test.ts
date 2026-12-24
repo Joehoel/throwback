@@ -104,3 +104,20 @@ it.effect("refreshes the saved principal ID when the service principal is recrea
     return Response.json(path.startsWith("/applications(") ? live : { id: principal })
   }))
 })
+
+it.effect("protects the registration when a stack is destroyed", () => {
+  const state = Alchemy.inMemoryState()
+  return Effect.gen(function* () {
+    yield* Alchemist.apply(yield* plan(existing, state))
+    const stack = Alchemy.Stack("Test", {
+      state, providers: applicationProvider.pipe(Layer.provideMerge(credentials)),
+    }, Effect.void)
+    const result = yield* Alchemist.plan({ stack, stage: "test", operation: "destroy" }).pipe(
+      Effect.flatMap(Alchemist.apply), Effect.result,
+    )
+    expect(result._tag).toBe("Failure")
+  }).pipe(withGraph((method, path) => {
+    expect(method).toBe("GET")
+    return Response.json(path.startsWith("/applications(") ? live : { id: guid(3) })
+  }))
+})

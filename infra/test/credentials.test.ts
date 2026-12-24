@@ -52,6 +52,11 @@ it.effect("uses PKCE for setup and requests elevated scopes only for bootstrap",
         },
       }),
       Effect.provideService(FetchHttpClient.Fetch, (async (url, init) => {
+        if (String(url).startsWith("https://graph.microsoft.com/")) {
+          expect(String(url)).toContain("transitiveMemberOf/graph.directoryRole")
+          expect(bootstrap).toBe(true)
+          return Response.json({ value: [{ roleTemplateId: "e8611ab8-c189-46e8-94e1-60213ab1f814" }] })
+        }
         expect(String(url)).toContain(tenant + "/oauth2/v2.0/token")
         expect(await new Request(url, init).text()).toContain("code_verifier=")
         return Response.json({ access_token: "access", refresh_token: "discard", expires_in: 3600, scope })

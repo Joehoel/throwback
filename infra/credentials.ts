@@ -1,9 +1,10 @@
 import * as Azure from "@distilled.cloud/azure/Credentials"
 import * as Graph from "@distilled.cloud/microsoft/Credentials"
+import * as Me from "@distilled.cloud/microsoft/graph/me"
 import { browserOAuth } from "alchemy/Auth/BrowserOAuth"
 import { makeOAuthClient } from "alchemy/Auth/OAuthFlow"
 import { detectOidcToken } from "alchemy/Auth/OidcToken"
-import { Config, ConfigProvider, Data, Effect, Schema } from "effect"
+import { Config, ConfigProvider, Data, Effect, Schema, Stream } from "effect"
 
 export class SetupError extends Data.TaggedError("Throwback.SetupError")<{ message: string }> {}
 
@@ -31,6 +32,16 @@ export const managementLogin = Effect.fn("Entra.login")(function* (
   for (const permission of permissions) {
     if (!credentials.scopes.some(s => s === permission || s === "https://graph.microsoft.com/" + permission)) {
       return yield* new SetupError({ message: `Missing delegated permission ${permission}.` })
+    }
+  }
+  if (bootstrap) {
+    // Graph application-role grants require Privileged Role Administrator or Global Administrator.
+    const roles = yield* Stream.runCollect(Me.listTransitiveMemberOfAsDirectoryRole.items({
+      consistencyLevel: "eventual", count: true, select: ["roleTemplateId"],
+    })).pipe(Effect.provide(Graph.fromBearerToken({ bearerToken: credentials.access })))
+    if (!roles.some(role => role.roleTemplateId === "e8611ab8-c189-46e8-94e1-60213ab1f814" ||
+      role.roleTemplateId === "62e90394-69f5-4237-9190-012177145e10")) {
+      return yield* new SetupError({ message: "Activate Privileged Role Administrator before configuring GitHub." })
     }
   }
   return credentials.access
