@@ -67,7 +67,7 @@ const observe = Effect.fn("Entra.observeAccess")(function* (props: Access) {
       servicePrincipalId: graph.id, resourceId: graph.id, appRoleId: ownedBy, principalId,
     },
   }
-})
+}, effect => effect.pipe(Effect.retry(replicate)))
 
 export const accessProvider = Provider.succeed(DeploymentAccess, {
   read: Effect.fn(function* ({ olds }) {
@@ -81,7 +81,7 @@ export const accessProvider = Provider.succeed(DeploymentAccess, {
       ? { action: "update" as const } : { action: "noop" as const }
   }),
   reconcile: Effect.fn(function* ({ news }) {
-    const live = yield* observe(news).pipe(Effect.retry(replicate))
+    const live = yield* observe(news)
     const odataId = `https://graph.microsoft.com/v1.0/directoryObjects/${news.principalId}`
     for (const applicationId of live.owners) {
       yield* Apps.createRefOwners({ applicationId, odataId }).pipe(Retry.none)

@@ -40,7 +40,7 @@ export const deploymentLogin = Effect.gen(function* () {
   const tenantId = yield* tenant
   const clientId = yield* Config.schema(Guid, "AZURE_CLIENT_ID")
   const assertion = yield* detectOidcToken({ token: "OIDC_TOKEN", audience: "AZURE_OIDC_AUDIENCE" }).pipe(
-    Effect.provide(ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ AZURE_OIDC_AUDIENCE: audience }))),
+    Effect.provide(ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ AZURE_OIDC_AUDIENCE: audience }), { asPrimary: true })),
   )
   if (assertion?.platform !== "github-actions") {
     return yield* new SetupError({ message: "Expected a GitHub Actions OIDC token for Entra." })

@@ -71,7 +71,7 @@ const readApp = (target: Target) => "appId" in target
 const observe = Effect.fn("Entra.observe")(function* (props: Registration, previous?: Identity, created = false) {
   const target = props.target
   const app = yield* (created ? readApp(target).pipe(Effect.retry(replicate))
-    : readApp(target).pipe(Effect.catchTag("ResourceNotFound", () => Effect.succeed(undefined))))
+    : readApp(target).pipe(Effect.catchTag("ResourceNotFound", () => Effect.undefined)))
   if (!app) {
     if (previous || "appId" in target) return yield* new SetupError({
       message: `Cannot find ${props.displayName} in this tenant. Check the tenant and client ID.`,
@@ -85,7 +85,7 @@ const observe = Effect.fn("Entra.observe")(function* (props: Registration, previ
   const patch = changes(props, app)
   if (patch instanceof SetupError) return yield* patch
   const sp = yield* Principals.getServicePrincipalByAppId({ appId: app.appId }).pipe(
-    Effect.catchTag("ResourceNotFound", () => Effect.succeed(undefined)),
+    Effect.catchTag("ResourceNotFound", () => Effect.undefined),
   )
   if (props.audience === "AzureADMyOrg" && (app.passwordCredentials?.length || app.keyCredentials?.length ||
     sp?.passwordCredentials?.length || sp?.keyCredentials?.length)) {
@@ -111,7 +111,7 @@ export const applicationProvider = Provider.succeed(Application, {
     const live = output?.patch ? output : yield* observe(news, output)
     if (!live?.patch) return
     const fields = Object.keys(live.patch)
-    if (!live.principalId) fields.push("servicePrincipal")
+    if (!live.principalId || live.principalId !== output?.principalId) fields.push("servicePrincipal")
     if (fields.length) yield* Effect.logInfo(`${news.displayName} · ${fields.join(", ")}`)
     return fields.length ? { action: "update" as const } : { action: "noop" as const }
   }),

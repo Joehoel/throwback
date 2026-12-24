@@ -2,7 +2,8 @@ import { bootstrap } from "../bootstrap.ts"
 import { expect, it } from "@effect/vitest"
 import { inMemoryState, RemovalPolicy, Stack } from "alchemy"
 import * as Alchemist from "alchemy/Alchemist"
-import { Effect, Layer, Redacted } from "effect"
+import { TestClock } from "effect/testing"
+import { Effect, Fiber, Layer, Redacted } from "effect"
 import { DeploymentAccess, accessProvider, ownedBy } from "../entra/DeploymentAccess.ts"
 import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph.ts"
 
@@ -79,14 +80,32 @@ it.effect("refuses a credential for another repository before granting access", 
 it.effect("plans the bootstrap with a protected environment, access and non-secret variables", () =>
   Effect.gen(function* () {
     const stack = bootstrap(Redacted.make("test"), guid(8), {
-      owner: "example", repository: "test", subject, id: 2,
+      owner: "example", repository: "test", subject, id: 2, reviewer: "test", token: Redacted.make("github"),
     }, { tv: guid(3), mcp: guid(4) })
     const preview = yield* Alchemist.plan({ stack, stage: "offline-test", operation: "deploy" })
     expect(preview.resources.map(row => row.logicalId).sort()).toEqual([
-      "Access", "Deployment", "Infrastructure", "AZURE_TENANT_ID", "AZURE_CLIENT_ID",
+      "Access", "Deployment", "Infrastructure", "THROWBACK_TENANT_ID", "THROWBACK_DEPLOY_CLIENT_ID",
       "THROWBACK_TV_CLIENT_ID", "THROWBACK_MCP_CLIENT_ID", "THROWBACK_DEPLOY_SUBJECT",
     ].sort())
   }).pipe(withGraph((method) => {
     expect(method).toBe("GET")
     return missing()
   })))
+
+it.effect("retries a newly created principal before granting permissions", () => {
+  const { handle, writes } = directory()
+  let pending = true
+  return Effect.gen(function* () {
+    const run = yield* Effect.forkChild(Effect.flatMap(plan(), Alchemist.apply))
+    yield* TestClock.adjust("1 second")
+    yield* Fiber.join(run)
+    expect(pending).toBe(false)
+    expect(writes).toHaveLength(4)
+  }).pipe(withGraph((method, path, body, request) => {
+    if (pending && path === "/servicePrincipals/" + target.principalId + "/owners") {
+      pending = false
+      return missing()
+    }
+    return handle(method, path, body, request)
+  }))
+})

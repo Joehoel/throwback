@@ -16,9 +16,9 @@ const live = {
   isFallbackPublicClient: true, signInAudience: spec.audience, api: { requestedAccessTokenVersion: 2 },
   requiredResourceAccess: [{ resourceAppId: graphId, resourceAccess: spec.access }],
 }
-function plan(props: Registration) {
+function plan(props: Registration, state = Alchemy.inMemoryState()) {
   const stack = Alchemy.Stack("Test", {
-    state: Alchemy.inMemoryState(), providers: applicationProvider.pipe(Layer.provideMerge(credentials)),
+    state, providers: applicationProvider.pipe(Layer.provideMerge(credentials)),
   }, Effect.gen(function* () {
     const app = yield* application("Example", props)
     return { clientId: app.appId }
@@ -86,5 +86,21 @@ it.effect("resumes a partial setup at the principal and waits for replication", 
     if (method === "GET") return path.startsWith("/applications(") ? Response.json(live) : missing()
     expect(path).toBe("/servicePrincipals")
     return ++attempts === 1 ? missing() : Response.json({ id: guid(3) })
+  }))
+})
+
+it.effect("refreshes the saved principal ID when the service principal is recreated", () => {
+  const state = Alchemy.inMemoryState()
+  let principal = guid(3)
+  return Effect.gen(function* () {
+    yield* Alchemist.apply(yield* plan(spec, state))
+    principal = guid(4)
+    const refresh = yield* plan(spec, state)
+    expect(refresh.resources[0].action).toBe("update")
+    yield* Alchemist.apply(refresh)
+    expect((yield* plan(spec, state)).resources[0].action).toBe("noop")
+  }).pipe(withGraph((method, path) => {
+    expect(method).toBe("GET")
+    return Response.json(path.startsWith("/applications(") ? live : { id: principal })
   }))
 })

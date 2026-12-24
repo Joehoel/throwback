@@ -23,7 +23,7 @@ it.effect("exchanges the runner assertion for Graph in the selected tenant", () 
   const requests: Request[] = []
   const token = yield* login({
     GITHUB_ACTIONS: "true", ACTIONS_ID_TOKEN_REQUEST_URL: "https://example.test/oidc",
-    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request",
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request", AZURE_OIDC_AUDIENCE: "conflicting",
   }).pipe(Effect.provideService(FetchHttpClient.Fetch, (async (url, init) => {
     requests.push(new Request(url, init))
     return Response.json(requests.length === 1 ? { value: "assertion" } : { access_token: "access", expires_in: 3600 })

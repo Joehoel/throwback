@@ -1,9 +1,10 @@
 import type { Clients } from "./alchemy.run.ts"
 import * as GitHub from "@alchemy.run/github"
 import * as Actions from "@distilled.cloud/github/actions"
-import * as Git from "@distilled.cloud/github/Credentials"
+import * as Users from "@distilled.cloud/github/users"
 import * as Repos from "@distilled.cloud/github/repos"
 import * as Graph from "@distilled.cloud/microsoft/Credentials"
+import * as Provider from "alchemy/Provider"
 import { RemovalPolicy, Stack, localState } from "alchemy"
 import { Config, Effect, Layer, type Redacted } from "effect"
 import { SetupError } from "./credentials.ts"
@@ -14,9 +15,10 @@ export const repository = Effect.fn("GitHub.repository")(function* (slug: string
   const [owner, repo] = slug.split("/")
   if (!/^[\w.-]+\/[\w.-]+$/.test(slug)) return yield* new SetupError({ message: "Expected owner/repository." })
   const token = yield* Config.Redacted("GITHUB_TOKEN")
-  const [info, policy] = yield* Effect.all([
+  const [info, policy, reviewer] = yield* Effect.all([
     Repos.get({ owner, repo }), Actions.getCustomOidcSubClaimForRepo({ owner, repo }),
-  ]).pipe(Effect.provide(Git.credentials({ token })))
+    Users.getAuthenticated({}),
+  ]).pipe(Effect.provide(GitHub.fromToken(token)))
   const name = info.owner.login
   const immutable = `repo:${name}@${info.owner.id}/${info.name}@${info.id}`
   const legacy = `repo:${info.full_name}`
@@ -24,7 +26,7 @@ export const repository = Effect.fn("GitHub.repository")(function* (slug: string
   if (!policy.use_default || ![immutable, legacy].includes(subject) || info.full_name.toLowerCase() !== slug.toLowerCase()) {
     return yield* new SetupError({ message: "Check the GitHub repository and its OIDC subject settings." })
   }
-  return { owner: name, repository: info.name, subject, id: info.id }
+  return { owner: name, repository: info.name, subject, id: info.id, reviewer: reviewer.login, token }
 })
 
 export function bootstrap(
@@ -33,13 +35,17 @@ export function bootstrap(
 ) {
   const { owner, repository, id, subject } = repo
   const scope = { owner, repository }
+  const github = Layer.effect(GitHub.Providers, Provider.collection([GitHub.Environment, GitHub.Variable])).pipe(
+    Layer.provide(Layer.merge(GitHub.EnvironmentProvider(), GitHub.VariableProvider())),
+  )
   return Stack("ThrowbackBootstrap", {
     state: localState(),
-    providers: Layer.mergeAll(GitHub.providers(), applicationProvider, accessProvider)
-      .pipe(Layer.provideMerge(Graph.fromBearerToken({ bearerToken }))),
+    providers: Layer.mergeAll(github, applicationProvider, accessProvider)
+      .pipe(Layer.provideMerge(Layer.merge(GitHub.fromToken(repo.token), Graph.fromBearerToken({ bearerToken })))),
   }, Effect.gen(function* () {
     const environment = yield* GitHub.Environment("Infrastructure", {
-      ...scope, name: "throwback-infra", deploymentBranchPolicy: { customBranchPolicies: ["main"] },
+      ...scope, name: "throwback-infra", reviewers: { users: [repo.reviewer] },
+      deploymentBranchPolicy: { customBranchPolicies: ["main"] },
     }).pipe(RemovalPolicy.protect())
     const deployment = yield* application("Deployment", {
       target: { uniqueName: `throwback-${id}-actions` }, displayName: `Throwback Actions (${owner}/${repository})`,
@@ -50,7 +56,7 @@ export function bootstrap(
       clients: [clients.tv, clients.mcp], subject, environment: environment.name,
     }).pipe(RemovalPolicy.protect())
     for (const [name, value] of Object.entries({
-      AZURE_TENANT_ID: tenantId, AZURE_CLIENT_ID: deployment.appId,
+      THROWBACK_TENANT_ID: tenantId, THROWBACK_DEPLOY_CLIENT_ID: deployment.appId,
       THROWBACK_TV_CLIENT_ID: clients.tv, THROWBACK_MCP_CLIENT_ID: clients.mcp,
       THROWBACK_DEPLOY_SUBJECT: trust.subject,
     })) {
