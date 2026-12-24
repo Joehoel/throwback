@@ -21,9 +21,11 @@ const command = Command.make(
     if (official) {
       return LocalClients.Service.use((store) => store.reset)
     }
+
     if (local) {
       return configuredClients.pipe(Effect.flatMap(Provisioning.save))
     }
+
     return wizard
   },
 ).pipe(
@@ -37,7 +39,7 @@ const command = Command.make(
 
 const run = Command.runWith(command, { renderErrors: false, version: "source" })
 
-/** @internal */
+/** @stability unstable */
 export const setup = Effect.fn("Throwback.setup")(function* ({
   args,
   directory = import.meta.dirname + "/../android",
@@ -46,6 +48,7 @@ export const setup = Effect.fn("Throwback.setup")(function* ({
   directory?: string
 }) {
   const local = yield* Layer.build(LocalClients.layer(directory))
+
   yield* run(args).pipe(
     Effect.provideService(CliConfig.CliConfig, { builtIns: [GlobalFlag.Help] }),
     Effect.provideContext(local),
@@ -56,6 +59,7 @@ if (import.meta.main) {
   runMain(
     Effect.gen(function* () {
       const ui = yield* Layer.build(interactionLayer())
+
       yield* setup({ args: process.argv.slice(2) }).pipe(Effect.provideContext(ui))
     }),
   )

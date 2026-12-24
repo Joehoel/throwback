@@ -198,7 +198,18 @@
           "effect/http/HttpClient#mapRequest",
           "effect/http/HttpClientRequest#setHeader",
           "effect/testing/TestConsole#errorLines",
-          "effect/testing/TestConsole#layer"
+          "effect/testing/TestConsole#layer",
+          "throwback-infra/Auth#Auth",
+          "throwback-infra/Deployment#Deployment",
+          "throwback-infra/LocalClients#LocalClients",
+          "throwback-infra/Provisioning#Provisioning",
+          "throwback-infra/Registrations#Registrations",
+          "throwback-infra/Wizard#wizard",
+          "throwback-infra/alchemy.run#deploy",
+          "throwback-infra/entra/Application#applicationProvider",
+          "throwback-infra/entra/DeploymentAccess#accessProvider",
+          "throwback-infra/setup#setup",
+          "throwback-infra/test/graph#withGraph"
         ],
         "ignoreEffectSuggestionsInTscExitCode": false
       }

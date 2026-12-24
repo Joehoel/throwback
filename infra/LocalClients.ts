@@ -1,6 +1,6 @@
-import { Array, Config, ConfigProvider, Context, Effect, FileSystem, Layer, Path, Schema, pipe } from "effect"
+import { Config, ConfigProvider, Context, Effect, FileSystem, Layer, Path } from "effect"
 
-import { ClientHints, ClientProperties, type Clients, propertyOrder } from "./Clients.ts"
+import { ClientHints, type Clients, encodeProperties } from "./Clients.ts"
 
 const make = (directory: string) =>
   Effect.gen(function* () {
@@ -17,23 +17,20 @@ const make = (directory: string) =>
     )
 
     const save = Effect.fn("LocalClients.save")(function* (clients: Clients) {
-      const ids = yield* Schema.encodeEffect(ClientProperties)(clients)
-      const contents = pipe(
-        propertyOrder,
-        Array.map((name) => `${name}=${ids[name]}\n`),
-        Array.join(""),
-      )
+      const contents = yield* encodeProperties(clients)
       const temp = yield* fs.makeTempFileScoped({ directory })
+
       yield* fs.writeFileString(temp, contents)
+
       yield* fs.rename(temp, file)
     }, Effect.scoped)
 
     return { load, reset: fs.remove(file, { force: true }), save }
   })
 
-/** @internal */
-export class Service extends Context.Service<Service>()("throwback-infra/LocalClients/Service", { make }) {}
-/** @internal */
-export const layer = (directory: string) => Layer.effect(Service, Service.make(directory))
+class Service extends Context.Service<Service>()("throwback-infra/LocalClients/Service", { make }) {}
 
-export * as LocalClients from "./LocalClients.ts"
+const layer = (directory: string) => Layer.effect(Service, Service.make(directory))
+
+/** @stability unstable */
+export const LocalClients = { layer, Service }
