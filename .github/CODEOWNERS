@@ -17,3 +17,4 @@
 /android/app/src/main/java/fyi/kuijper/throwback/MarkOutbox.kt @Joehoel
 /android/app/src/test/ @Joehoel
 /android/app/src/androidTest/ @Joehoel
+/infra/ @Joehoel

@@ -87,6 +87,10 @@ const observe = Effect.fn("Entra.observe")(function* (props: Registration, previ
   const sp = yield* Principals.getServicePrincipalByAppId({ appId: app.appId }).pipe(
     Effect.catchTag("ResourceNotFound", () => Effect.succeed(undefined)),
   )
+  if (props.audience === "AzureADMyOrg" && (app.passwordCredentials?.length || app.keyCredentials?.length ||
+    sp?.passwordCredentials?.length || sp?.keyCredentials?.length)) {
+    return yield* new SetupError({ message: "Unexpected deployment keys or passwords." })
+  }
   if (!sp?.id && "appId" in target) {
     return yield* new SetupError({ message: `Missing service principal for ${props.displayName}.` })
   }
@@ -94,7 +98,7 @@ const observe = Effect.fn("Entra.observe")(function* (props: Registration, previ
 })
 
 // Graph replicates a new registration asynchronously. Only retry known, temporary misses.
-const replicate = {
+export const replicate = {
   schedule: Schedule.exponential("300 millis"), times: 6,
   while: (e: { _tag: string }) => e._tag === "ResourceNotFound" || e._tag === "NoBackingApplicationObject",
 }
