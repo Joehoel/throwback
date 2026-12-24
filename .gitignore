@@ -20,3 +20,8 @@ android/captures/
 !.env.example
 *.keystore
 *.jks
+
+# Entra / Alchemy
+node_modules/
+.alchemy/
+android/throwback.local.properties

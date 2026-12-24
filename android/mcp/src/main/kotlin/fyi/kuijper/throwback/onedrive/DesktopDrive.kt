@@ -20,10 +20,12 @@ object DesktopDrive {
 
     fun configure(): Unit = runBlocking {
         val console = checkNotNull(System.console()) { "Open an interactive terminal to link OneDrive." }
+        val clientId = OneDriveAuth.desktopId ?: checkNotNull(console.readLine("Public MCP client ID (see docs/infrastructure.md): "))
         val write = console.readLine("Request Files.ReadWrite for approved JPEG edits? Type WRITE to enable [read only]: ") == "WRITE"
-        val code = OneDriveAuth.startDeviceCode(write)
+        val auth = OneDriveAuth.desktop(clientId.trim(), write)
+        val code = auth.startDeviceCode()
         console.printf("Sign in at %s with code %s.%n", code.verificationUri, code.userCode)
-        val tokens = OneDriveAuth.pollForTokens(code)
+        val tokens = auth.pollForTokens(code)
         val graph = OkHttpGraphHttp({ tokens.accessToken })
         val id = graph.account()
         val root = chooseFolder(console, graph, id.library)
@@ -34,7 +36,7 @@ object DesktopDrive {
             require(password.size >= 12)
             repeat = console.readPassword("Repeat passphrase: ")
             check(password.contentEquals(repeat))
-            vault.configure(id, root, images, write, checkNotNull(tokens.refreshToken), password)
+            vault.configure(id, root, images, auth, checkNotNull(tokens.refreshToken), password)
         } finally {
             repeat?.fill('\u0000')
             password.fill('\u0000')
@@ -53,12 +55,12 @@ object DesktopDrive {
             val current = tokens
             if (current != null && current.expiresAtMillis > System.currentTimeMillis()) return@withLock current.accessToken
             val previous = grant.refreshToken()
-            val fresh = OneDriveAuth.refresh(previous, grant.writable)
+            val fresh = grant.auth.refresh(previous)
             fresh.refreshToken?.let { grant.rotate(previous, it) }
             tokens = fresh
             fresh.accessToken
         }
-        return DesktopLibrary(grant.id, grant.root, grant.images, grant.writable,
+        return DesktopLibrary(grant.id, grant.root, grant.images, grant.auth.writable,
             active = grant::checkActive, token = ::accessToken)
     }
 

@@ -22,12 +22,12 @@ private const val HEADER = SALT + NONCE
 private const val MAX_FILE_SIZE = 64 * 1024
 
 /** Reconfiguration generates a new salt and key, even when the folder and passphrase stay the same. */
-internal class DesktopVault(private val file: Path) {
-    fun configure(id: SourceId, root: String, images: Boolean, write: Boolean, token: String, password: CharArray) {
+internal class DesktopVault(private val file: Path, private val expectedClient: String? = OneDriveAuth.desktopId) {
+    fun configure(id: SourceId, root: String, images: Boolean, auth: OneDriveAuth, token: String, password: CharArray) {
         val salt = SecureRandom().generateSeed(SALT)
         val key = derive(password, salt)
         val settings = JSONObject().put("drive", id.library).put("account", id.account).put("root", root)
-            .put("images", images).put("write", write).put("refresh", token)
+            .put("images", images).put("write", auth.writable).put("client", auth.clientId).put("refresh", token)
         locked { save(salt, key, settings) }
     }
 
@@ -42,10 +42,16 @@ internal class DesktopVault(private val file: Path) {
     }
 
     inner class Grant(private val key: SecretKey, settings: JSONObject) {
+        val auth: OneDriveAuth
+        init {
+            val clientId = settings.optString("client")
+            if (clientId.isBlank() || expectedClient != null && clientId != expectedClient) throw OneDriveAuth.ReauthRequired()
+            auth = OneDriveAuth.desktop(clientId, settings.getBoolean("write"))
+        }
+
         val id = SourceId("onedrive", settings.getString("account"), settings.getString("drive"))
         val root = settings.getString("root")
         val images = settings.getBoolean("images")
-        val writable = settings.getBoolean("write")
 
         /** Re-reading authenticates the current configuration and fails closed on disconnect or replacement. */
         fun checkActive() = check(refreshToken().isNotBlank())

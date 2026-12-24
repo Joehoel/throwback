@@ -10,6 +10,9 @@ apart of de agent voorbeelden mag zien en of je na eigen controle wijzigingen wi
 ## Koppelen op de computer
 
 Bouw met JDK 21 en de [Android SDK](../../README.md#build-from-source).
+Zonder meegeleverde MCP-client-ID vraagt `configure` eerst om je eigen publieke
+[MCP-client-ID](../infrastructure.md). Koppel na de overstap van de oude gedeelde
+registratie opnieuw. De tv-koppeling blijft apart.
 Gebruik voor de eerste schrijfproef een aparte map met wegwerpkopieën.
 
 ```sh

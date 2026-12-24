@@ -21,10 +21,15 @@ five seconds to undo. Without number keys, press **↑** and choose a reason.
 The [photo management MCP server](docs/design/mcp-server.md) runs independently
 on your computer. It can import marks from a paired TV, find missing metadata
 and prepare JPEG corrections. Previews and writes require separate opt-ins.
-Each write requires local confirmation.
+Each write requires local confirmation. Until an official MCP client ID is
+published, enter your own public MCP client ID during configuration.
 
 ## Build from source
 
 With JDK 21 and Android SDK Platform 37.2 installed, run `cd android && ./gradlew verify`.
+
+Builds work without Azure access or Bun. To use your own OneDrive registrations,
+run `bun run setup` from the repository root. See [Microsoft Entra setup](docs/infrastructure.md)
+for existing IDs, a new tenant installation and optional GitHub Actions deployment.
 
 [CLI and MCP](android/tv/src/bundle/README.md) · [TV tests](docs/tv-testing.md) · [Releases](docs/release.md) · [Architecture](docs/adr/README.md)

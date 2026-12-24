@@ -20,6 +20,7 @@ val repository = layout.projectDirectory.asFile.parentFile
 tasks.test {
     workingDir(repository)
     inputs.file(repository.resolve(".github/workflows/release.yml"))
+    inputs.file(repository.resolve(".github/workflows/infrastructure.yml"))
 }
 
 tasks.register("checkReleasePolicy") {

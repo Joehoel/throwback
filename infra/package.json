@@ -1,0 +1,40 @@
+{
+  "name": "throwback-infra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "bun run format:check && bun run lint && bun run typecheck && vitest run",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint --deny-warnings",
+    "lsp": "effect-tsgo tsrs --lsp --stdio",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@alchemy.run/github": "2.0.0-beta.88",
+    "@distilled.cloud/azure": "1.0.0-rc.25",
+    "@distilled.cloud/github": "1.0.0-rc.25",
+    "@distilled.cloud/microsoft": "1.0.0-rc.25",
+    "@effect/platform-bun": "4.2.2",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.2"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.2",
+    "@effect/tsgo": "0.79.0",
+    "@effect/vitest": "4.2.2",
+    "@interfere/landmines": "0.5.0",
+    "@nkzw/oxlint-config": "4.2.1",
+    "@types/bun": "1.5.0",
+    "eslint-plugin-perfectionist": "5.14.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.98.0",
+    "tsrs": "7.1.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@distilled.cloud/core": "1.0.0-rc.25",
+    "@distilled.cloud/github": "1.0.0-rc.25"
+  },
+  "packageManager": "bun@1.5.0"
+}

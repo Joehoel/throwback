@@ -1,6 +1,7 @@
 package fyi.kuijper.throwback.mcp
 
 import fyi.kuijper.throwback.onedrive.DesktopDrive
+import fyi.kuijper.throwback.onedrive.OneDriveAuth
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
 import io.modelcontextprotocol.kotlin.sdk.server.StdioServerTransport
@@ -71,7 +72,11 @@ internal fun serve(input: InputStream, output: OutputStream, open: () -> Session
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val code = (e as? ToolError)?.code ?: "unavailable_or_changed"
+                val code = when (e) {
+                    is ToolError -> e.code
+                    is OneDriveAuth.ReauthRequired -> "onedrive_reconfigure_required"
+                    else -> "unavailable_or_changed"
+                }
                 val error = buildJsonObject { put("error", code) }
                 CallToolResult(content = listOf(TextContent(error.toString())), isError = true)
             }

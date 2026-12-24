@@ -20,6 +20,8 @@ internal class TokenStore internal constructor(private val prefs: SharedPreferen
     init {
         // Old installations had neither a verified drive nor a device-bound credential. Relink once.
         if (prefs.contains("refresh_token") || !prefs.contains("drive_id")) clear()
+        // Pre-split credentials were issued to the original TV client only.
+        if (prefs.getString("client_id", OneDriveAuth.originalTvId) != OneDriveAuth.tv.clientId) invalidate()
     }
 
     val identity: DriveIdentity?
@@ -28,7 +30,7 @@ internal class TokenStore internal constructor(private val prefs: SharedPreferen
     val folderId: String? get() = prefs.getString("folder_id", null)
     val isConnected: Boolean get() = identity != null && prefs.contains("credential")
     val sourceId: SourceId?
-        get() = identity?.let { SourceId("onedrive", it.ownerId.orEmpty(), it.id) }
+        get() = identity?.sourceId
     val root: LibraryRoot?
         get() {
             if (!isConnected) return null
@@ -50,6 +52,7 @@ internal class TokenStore internal constructor(private val prefs: SharedPreferen
             if (identity != drive) clear()
             putString("drive_id", drive.id)
             putString("owner_id", drive.ownerId)
+            putString("client_id", OneDriveAuth.tv.clientId)
             putString("credential", credential)
         }
     }
@@ -84,7 +87,12 @@ private object DeviceCredential {
         generateKey()
     }
 
-    private fun DriveIdentity.binding() = "${id}\u0000${ownerId.orEmpty()}".toByteArray()
+    // Keep the original associated data for existing TV logins, and bind fork credentials to their client.
+    private fun DriveIdentity.binding(): ByteArray {
+        val client = OneDriveAuth.tv.clientId
+        val suffix = if (client == OneDriveAuth.originalTvId) "" else "\u0000$client"
+        return "$id\u0000${ownerId.orEmpty()}$suffix".toByteArray()
+    }
 
     fun seal(value: String, drive: DriveIdentity): String = Cipher.getInstance(TRANSFORMATION).run {
         init(Cipher.ENCRYPT_MODE, key() ?: generate())

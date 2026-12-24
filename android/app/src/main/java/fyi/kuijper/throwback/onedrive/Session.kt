@@ -29,7 +29,7 @@ internal class Session(
             tokens?.let { if (it.expiresAtMillis > System.currentTimeMillis()) return it.accessToken }
             generation
         }
-        val renewed = OneDriveAuth.refresh(store.refreshToken())
+        val renewed = OneDriveAuth.tv.refresh(store.refreshToken())
         currentCoroutineContext().ensureActive()
         synchronized(this) {
             if (generation != startedAt || !store.isConnected) throw OneDriveAuth.ReauthRequired()
@@ -41,9 +41,9 @@ internal class Session(
 
     suspend fun signIn(ui: ConnectionUi, expected: DriveIdentity? = null) {
         val startedAt = synchronized(this) { generation }
-        val dc = OneDriveAuth.startDeviceCode()
+        val dc = OneDriveAuth.tv.startDeviceCode()
         ui.showCode(SignInCode(dc.userCode, dc.verificationUri))
-        val candidate = OneDriveAuth.pollForTokens(dc)
+        val candidate = OneDriveAuth.tv.pollForTokens(dc)
         // No shared token or cached data becomes available before this independent lookup succeeds.
         val identity = GraphClient(OkHttpGraphHttp({ candidate.accessToken })).identity()
         if (expected != null && identity != expected) {
