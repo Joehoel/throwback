@@ -74,7 +74,9 @@ mag beheren. Er is geen Azure CLI of client secret nodig.
    bevestiging. Trek tijdelijke beheerrechten na afloop weer in.
 
 De [applicatiestack](../infra/alchemy.run.ts) beheert de naam, het accounttype,
-publieke clientflows, v2-tokens en gedelegeerde Graph-machtigingen. De tv vraagt
+publieke clientflows, v2-tokens en gedelegeerde Graph-machtigingen. Entra staat voor
+registraties met uitsluitend persoonlijke Microsoft-accounts geen service principal
+toe. Alleen de deployment-app krijgt er een in de eigen tenant. De tv vraagt
 `Files.Read`. MCP vraagt standaard `Files.Read` en pas na de keuze `WRITE`
 `Files.ReadWrite`. Beide gebruiken `offline_access`. Een client-ID is openbaar.
 Een andere app kan hem gebruiken in een toestemmingsverzoek. Controleer het verzoek

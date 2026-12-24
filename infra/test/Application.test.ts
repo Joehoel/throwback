@@ -16,6 +16,11 @@ const live = {
   isFallbackPublicClient: true, signInAudience: spec.audience, api: { requestedAccessTokenVersion: 2 },
   requiredResourceAccess: [{ resourceAppId: graphId, resourceAccess: spec.access }],
 }
+const deployment = { ...spec, audience: "AzureADMyOrg" as const, access: [{ type: "Role", id: guid(9) }] }
+const deployed = {
+  ...live, signInAudience: deployment.audience, isFallbackPublicClient: false,
+  requiredResourceAccess: [{ resourceAppId: graphId, resourceAccess: deployment.access }],
+}
 function plan(props: Registration, state = Alchemy.inMemoryState()) {
   const stack = Alchemy.Stack("Test", {
     state, providers: applicationProvider.pipe(Layer.provideMerge(credentials)),
@@ -26,23 +31,20 @@ function plan(props: Registration, state = Alchemy.inMemoryState()) {
   return Alchemist.plan({ stack, stage: "test", operation: "deploy" })
 }
 
-it.effect("uses Graph's unique key, recovers after loss of state and never writes on a cold no-op", () => {
+it.effect("creates and recovers a personal account registration without a service principal", () => {
   let app: object | undefined
-  let principal: object | undefined
   const writes: string[] = []
   const graph: Handler = (method, path, body, request) => {
-    if (method === "GET") {
-      const row = path.startsWith("/applications(") ? app : principal
-      return row ? Response.json(row) : missing()
+    if (path.startsWith("/servicePrincipals")) {
+      return method === "GET" ? missing() : Response.json({
+        error: { code: "Request_BadRequest", message: "Personal Microsoft accounts only" },
+      }, { status: 400 })
     }
+    if (method === "GET") return app ? Response.json(app) : missing()
     writes.push(method + " " + path)
-    if (method === "PATCH") {
-      expect(request.headers.get("prefer")).toBe("create-if-missing")
-      app = { ...body, appId: guid(1), id: guid(2) }
-      return Response.json(app, { status: 201 })
-    }
-    principal = { id: guid(3), ...body }
-    return Response.json(principal, { status: 201 })
+    expect(request.headers.get("prefer")).toBe("create-if-missing")
+    app = { ...body, appId: guid(1), id: guid(2) }
+    return Response.json(app, { status: 201 })
   }
   return Effect.gen(function* () {
     const first = yield* plan(spec)
@@ -51,15 +53,16 @@ it.effect("uses Graph's unique key, recovers after loss of state and never write
     expect(app).toEqual(live)
     yield* Alchemist.apply(yield* plan(spec))
     yield* Alchemist.apply(yield* plan(existing))
-    expect(writes).toEqual(["PATCH /applications(uniqueName='throwback-test')", "POST /servicePrincipals"])
+    expect(writes).toEqual(["PATCH /applications(uniqueName='throwback-test')"])
   }).pipe(withGraph(graph))
 })
 
 it.effect("repairs only the fields that changed", () => {
   const writes: object[] = []
-  return plan(existing).pipe(Effect.flatMap(Alchemist.apply), withGraph((method, path, body) => {
-    if (method === "GET") return Response.json(path.startsWith("/applications(")
-      ? { ...live, isFallbackPublicClient: false, web: { redirectUris: ["https://example.test/"] } } : { id: guid(3) })
+  return plan(existing).pipe(Effect.flatMap(Alchemist.apply), withGraph((method, _path, body) => {
+    if (method === "GET") return Response.json({
+      ...live, isFallbackPublicClient: false, web: { redirectUris: ["https://example.test/"] },
+    })
     writes.push(body)
     return ok()
   }), Effect.tap(() => Effect.sync(() => expect(writes).toEqual([{ isFallbackPublicClient: true }]))))
@@ -75,15 +78,15 @@ it.effect("refuses a missing pinned app, a conflicting key or an unexpected gran
   }
 }))
 
-it.effect("resumes a partial setup at the principal and waits for replication", () => {
+it.effect("resumes a partial deployment registration at the principal and waits for replication", () => {
   let attempts = 0
   return Effect.gen(function* () {
-    const apply = yield* Effect.forkChild(Alchemist.apply(yield* plan(spec)))
+    const apply = yield* Effect.forkChild(Alchemist.apply(yield* plan(deployment)))
     while (!apply.pollUnsafe()) yield* TestClock.adjust("1 second")
     yield* Fiber.join(apply)
     expect(attempts).toBe(2)
   }).pipe(withGraph((method, path) => {
-    if (method === "GET") return path.startsWith("/applications(") ? Response.json(live) : missing()
+    if (method === "GET") return path.startsWith("/applications(") ? Response.json(deployed) : missing()
     expect(path).toBe("/servicePrincipals")
     return ++attempts === 1 ? missing() : Response.json({ id: guid(3) })
   }))
@@ -93,15 +96,15 @@ it.effect("refreshes the saved principal ID when the service principal is recrea
   const state = Alchemy.inMemoryState()
   let principal = guid(3)
   return Effect.gen(function* () {
-    yield* Alchemist.apply(yield* plan(spec, state))
+    yield* Alchemist.apply(yield* plan(deployment, state))
     principal = guid(4)
-    const refresh = yield* plan(spec, state)
+    const refresh = yield* plan(deployment, state)
     expect(refresh.resources[0].action).toBe("update")
     yield* Alchemist.apply(refresh)
-    expect((yield* plan(spec, state)).resources[0].action).toBe("noop")
+    expect((yield* plan(deployment, state)).resources[0].action).toBe("noop")
   }).pipe(withGraph((method, path) => {
     expect(method).toBe("GET")
-    return Response.json(path.startsWith("/applications(") ? live : { id: principal })
+    return Response.json(path.startsWith("/applications(") ? deployed : { id: principal })
   }))
 })
 
@@ -116,8 +119,8 @@ it.effect("protects the registration when a stack is destroyed", () => {
       Effect.flatMap(Alchemist.apply), Effect.result,
     )
     expect(result._tag).toBe("Failure")
-  }).pipe(withGraph((method, path) => {
+  }).pipe(withGraph(method => {
     expect(method).toBe("GET")
-    return Response.json(path.startsWith("/applications(") ? live : { id: guid(3) })
+    return Response.json(live)
   }))
 })

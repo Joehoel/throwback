@@ -31,7 +31,6 @@ it.effect("previews an existing TV and new MCP, writes only after confirmation a
   const ui = UI.makeNonInteractive()
   const writes: string[] = []
   let desktop: object | undefined
-  let principal: object | undefined
   let confirmed = false
   const interactive = {
     ...ui,
@@ -56,7 +55,7 @@ it.effect("previews an existing TV and new MCP, writes only after confirmation a
     expect(writes).toEqual([])
     confirmed = true
     yield* setup([], dir)
-    expect(writes.sort()).toEqual(["/applications(uniqueName='fork-mcp')", "/applications/" + guid(3), "/servicePrincipals"])
+    expect(writes.sort()).toEqual(["/applications(uniqueName='fork-mcp')", "/applications/" + guid(3)])
     expect(yield* fs.readFileString(file)).toBe(`THROWBACK_TV_CLIENT_ID=${guid(1)}\nTHROWBACK_MCP_CLIENT_ID=${guid(2)}\n`)
   }).pipe(
     Effect.provideService(UI.Interaction, interactive),
@@ -69,13 +68,12 @@ it.effect("previews an existing TV and new MCP, writes only after confirmation a
       expect(url.host).toBe("graph.microsoft.com")
       const path = decodeURIComponent(url.pathname.slice(5))
       if (request.method === "GET") {
-        if (path.includes(guid(1))) return Response.json(path.startsWith("/applications") ?
-          { appId: guid(1), id: guid(3), signInAudience: "PersonalMicrosoftAccount" } : { id: guid(4) })
-        const row = path.startsWith("/applications") ? desktop : principal
-        return row ? Response.json(row) : missing()
+        if (path.includes(guid(1))) return Response.json({
+          appId: guid(1), id: guid(3), signInAudience: "PersonalMicrosoftAccount",
+        })
+        return desktop ? Response.json(desktop) : missing()
       }
       writes.push(path)
-      if (path === "/servicePrincipals") return Response.json(principal = { id: guid(6) }, { status: 201 })
       if (path.includes("uniqueName")) desktop = { ...await request.json(), appId: guid(2), id: guid(5) }
       return ok()
     }) as typeof fetch),

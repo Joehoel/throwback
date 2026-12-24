@@ -22,7 +22,7 @@ export interface Registration {
 interface Identity {
   appId: string
   objectId: string
-  principalId: string
+  principalId: string | null
   // Only present on a fresh read. Reuse this observation during planning.
   patch?: Omit<Apps.UpdateApplicationRequest, "applicationId">
 }
@@ -88,17 +88,21 @@ const observe = Effect.fn("Entra.observe")(function* (props: Registration, previ
   }
   const patch = changes(props, app)
   if (patch instanceof SetupError) return yield* patch
+  const identity = { appId: app.appId, objectId: app.id, patch }
+  // Entra rejects service principals for apps that only support personal Microsoft accounts.
+  if (props.audience === "PersonalMicrosoftAccount") return { ...identity, principalId: null }
+
   const sp = yield* Principals.getServicePrincipalByAppId({ appId: app.appId }).pipe(
     Effect.catchTag("ResourceNotFound", () => Effect.undefined),
   )
-  if (props.audience === "AzureADMyOrg" && (app.passwordCredentials?.length || app.keyCredentials?.length ||
-    sp?.passwordCredentials?.length || sp?.keyCredentials?.length)) {
+  if (app.passwordCredentials?.length || app.keyCredentials?.length ||
+    sp?.passwordCredentials?.length || sp?.keyCredentials?.length) {
     return yield* new SetupError({ message: "Unexpected deployment keys or passwords." })
   }
   if (!sp?.id && "appId" in target) {
     return yield* new SetupError({ message: `Missing service principal for ${props.displayName}.` })
   }
-  return { appId: app.appId, objectId: app.id, principalId: sp?.id ?? "", patch }
+  return { ...identity, principalId: sp?.id ?? null }
 })
 
 // Graph replicates a new registration asynchronously. Only retry known, temporary misses.
@@ -115,7 +119,9 @@ export const applicationProvider = Provider.succeed(Application, {
     const live = output?.patch ? output : yield* observe(news, output)
     if (!live?.patch) return
     const fields = Object.keys(live.patch)
-    if (!live.principalId || live.principalId !== output?.principalId) fields.push("servicePrincipal")
+    if (news.audience === "AzureADMyOrg" && (!live.principalId || live.principalId !== output?.principalId)) {
+      fields.push("servicePrincipal")
+    }
     if (fields.length) yield* Effect.logInfo(`${news.displayName} · ${fields.join(", ")}`)
     return fields.length ? { action: "update" as const } : { action: "noop" as const }
   }),
@@ -136,7 +142,8 @@ export const applicationProvider = Provider.succeed(Application, {
       yield* Apps.updateApplication({ applicationId: live.objectId, ...live.patch })
     }
     const { appId, objectId } = live
-    const principalId = live.principalId || (yield* Principals.createServicePrincipal({ appId })
+    if (news.audience === "PersonalMicrosoftAccount") return { appId, objectId, principalId: null }
+    const principalId = live.principalId ?? (yield* Principals.createServicePrincipal({ appId })
       .pipe(Retry.none, Effect.retry(replicate))).id
     if (!principalId) return yield* new SetupError({ message: "Incomplete Entra response." })
     return { appId, objectId, principalId }

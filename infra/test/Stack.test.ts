@@ -32,7 +32,7 @@ it.effect("declares separate delegated grants and leaves a second runner with ze
       return ok()
     }
     expect(method).toBe("GET")
-    if (path.startsWith("/servicePrincipals")) return Response.json({ id: guid(9) })
+    expect(path).toMatch(/^\/applications\(/)
     return Response.json({ appId, id: appId, signInAudience: "PersonalMicrosoftAccount", ...changes.get(appId) })
   }))
 })
@@ -56,7 +56,7 @@ it.effect("never adds MCP scopes when a recovered registration resolves to the p
     expect(writes).toEqual([])
   }).pipe(withGraph((method, path) => {
     if (method !== "GET") writes.push(method)
-    if (path.startsWith("/servicePrincipals")) return Response.json({ id: guid(9) })
+    expect(path).toMatch(/^\/applications\(/)
     return Response.json({ appId: tv, id: guid(3), tags: ["fork-mcp"], signInAudience: "PersonalMicrosoftAccount" })
   }))
 })

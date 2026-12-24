@@ -14,7 +14,7 @@ export const ownedBy = "18a4783c-866b-4cc7-a460-3d5e5662c884"
 
 interface Access {
   applicationId: string
-  principalId: string
+  principalId: string | null
   clients: string[]
   subject: string
   environment: string
@@ -25,6 +25,7 @@ export const DeploymentAccess = Resource<DeploymentAccess>("Entra.DeploymentAcce
 
 const observe = Effect.fn("Entra.observeAccess")(function* (props: Access) {
   const { applicationId, principalId, clients } = props
+  if (!principalId) return yield* new SetupError({ message: "Missing deployment service principal." })
   const subject = `${props.subject}:environment:${props.environment}`
   const credential = {
     applicationId, name: "throwback-actions", subject,

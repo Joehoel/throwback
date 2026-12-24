@@ -11,11 +11,11 @@ import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph
 const subject = "repo:example@1/test@2"
 const target = { applicationId: guid(1), principalId: guid(2), clients: [guid(3), guid(4)], subject, environment: "throwback-infra" }
 
-function plan() {
+function plan(principalId: string | null = target.principalId) {
   const stack = Stack("Bootstrap", {
     state: inMemoryState(), providers: accessProvider.pipe(Layer.provideMerge(credentials)),
   }, Effect.gen(function* () {
-    const access = yield* DeploymentAccess("Access", target).pipe(RemovalPolicy.protect())
+    const access = yield* DeploymentAccess("Access", { ...target, principalId }).pipe(RemovalPolicy.protect())
     return { subject: access.subject }
   }))
   return Alchemist.plan({ stack, stage: "test", operation: "deploy" })
@@ -49,6 +49,14 @@ function directory() {
   }
   return { writes, handle, grants, trusts }
 }
+
+it.effect("refuses deployment access without a tenant service principal", () =>
+  Effect.gen(function* () {
+    const { handle, writes } = directory()
+    const error = yield* Effect.flip(plan(null)).pipe(withGraph(handle))
+    expect(error.message).toContain("Missing deployment service principal")
+    expect(writes).toEqual([])
+  }))
 
 it.effect("only grants ownership of the clients, then the owned-by role and the exact environment", () => {
   const { handle, writes, grants, trusts } = directory()
