@@ -82,7 +82,10 @@ class PhotosTest {
 
     @Test fun aKnownDateWinsAcrossOverlappingAlbumsInEitherOrder() = runBlocking {
         val unknown = photo.copy(taken = null, year = null, metadataRead = false)
-        for (query in listOf(all.photos + album.photos, album.photos + all.photos)) {
+        for (query in listOf(
+            all.photos + album.photos, album.photos + all.photos,
+            all.photos intersect album.photos, album.photos intersect all.photos,
+        )) {
             val selection = Selection(query.onThisDay(MonthDay.of(6, 15)))
             val keys = selection.initialKeys { id -> listOf(if (id == all.scopeId) unknown else photo) }
             assertEquals(photo.taken, keys.single().taken)

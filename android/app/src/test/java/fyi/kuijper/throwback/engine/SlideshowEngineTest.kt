@@ -47,6 +47,29 @@ class SlideshowEngineTest {
         override suspend fun metadata(photo: PhotoRow) = error("No metadata expected")
     }
 
+    @Test fun localExclusionsPlayFromTheIndexBeforeTheFirstRefreshCompletes() = runTest {
+        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        resume.complete(Unit)
+        source.status.value = SourceStatus(IndexPhase.CheckingChanges)
+        engine.play(source.photos - source.photos.folder("Private"), Order.Chronological)
+        runCurrent()
+        assertEquals(listOf("a"), requested)
+    }
+
+    @Test fun subtractingAnUnrelatedAccountCannotBlockPlayback() = runTest {
+        val unrelated = object : PhotoSource by source {
+            override val id = source.id.copy(account = "other")
+            override val scopeId = "other"
+            override val photos get() = Photos.from(this)
+            override suspend fun refresh() = error("An unrelated library must not be opened")
+        }
+        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        resume.complete(Unit)
+        engine.play(source.photos - unrelated.photos, Order.Chronological)
+        runCurrent()
+        assertEquals(listOf("a"), requested)
+    }
+
     @Test fun shuffleStartsWithDateAndDescriptionDuringSync() = runTest {
         val bare = PhotoRow("bare", "scan.jpg", "Texel", null, null, null, "/Texel")
         val known = bare.copy(id = "known", year = 2024, taken = "2024-06-15T12:00:00",

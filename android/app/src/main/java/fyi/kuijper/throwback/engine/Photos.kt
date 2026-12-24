@@ -50,17 +50,20 @@ class Photos private constructor(
 
     operator fun plus(other: Photos) = combine(other) { left, right, rows ->
         when {
-            left is Match.Selected && right is Match.Selected -> {
-                // Pick the best available date for this version, regardless of album order.
-                val a = rows.getValue(left.source)
-                val b = rows.getValue(right.source)
-                if (a.version != null && a.version == b.version && b.dateQuality > a.dateQuality) right else left
-            }
+            left is Match.Selected && right is Match.Selected -> preferKnownDate(left, right, rows)
             left is Match.Selected -> left
             right is Match.Selected -> right
             left is Match.Pending -> left
             else -> right
         }
+    }
+
+    private fun preferKnownDate(
+        left: Match.Selected, right: Match.Selected, rows: Map<PhotoSource, PhotoKey>,
+    ): Match.Selected {
+        val a = rows.getValue(left.source)
+        val b = rows.getValue(right.source)
+        return if (a.version != null && a.version == b.version && b.dateQuality > a.dateQuality) right else left
     }
 
     private val PhotoKey.dateQuality: Int get() = when {
@@ -70,30 +73,38 @@ class Photos private constructor(
         else -> 0
     }
 
-    infix fun intersect(other: Photos) = combine(other) { left, right, _ ->
+    infix fun intersect(other: Photos) = combine(other) { left, right, rows ->
         when {
+            left is Match.Selected && right is Match.Selected -> preferKnownDate(left, right, rows)
             left is Match.Excluded || right is Match.Excluded -> Match.Excluded
             right is Match.Pending -> right
             else -> left
         }
     }
 
-    operator fun minus(other: Photos) = combine(other, other.sources) { left, right, rows ->
-        when {
-            left is Match.Excluded || right is Match.Selected -> Match.Excluded
-            // An unscanned, missing membership on the same drive cannot prove exclusion.
-            other.sources.any { source ->
-                source !in rows && rows.keys.any { it.id == source.id } && source.status.value.lastCheckedAt == null
-            } -> Match.Excluded
-            right is Match.Pending -> right
-            else -> left
+    operator fun minus(other: Photos): Photos {
+        // Only a separate selection on the same library can hide an as-yet unindexed membership.
+        val relevant = other.sources.filterTo(linkedSetOf()) { right -> sources.any { it.id == right.id } }
+        if (relevant.isEmpty()) return this
+        val separate = relevant.filter { right -> sources.any { it.id == right.id && it != right } }
+        return Photos(sources + relevant, exclusions + separate) { rows ->
+            val left = evaluate(rows)
+            val right = other.evaluate(rows)
+            when {
+                left is Match.Excluded || right is Match.Selected -> Match.Excluded
+                separate.any { source ->
+                    source !in rows && rows.keys.any { it.id == source.id } && source.status.value.lastCheckedAt == null
+                } -> Match.Excluded
+                right is Match.Pending -> right
+                else -> left
+            }
         }
     }
 
     private fun combine(
-        other: Photos, exclude: Set<PhotoSource> = emptySet(),
+        other: Photos,
         operation: (Match, Match, Map<PhotoSource, PhotoKey>) -> Match,
-    ) = Photos(sources + other.sources, exclusions + other.exclusions + exclude) { rows ->
+    ) = Photos(sources + other.sources, exclusions + other.exclusions) { rows ->
         operation(evaluate(rows), other.evaluate(rows), rows)
     }
 
