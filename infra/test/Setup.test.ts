@@ -1,9 +1,10 @@
 import { vi } from "vitest"
-import { run } from "../alchemy.run.ts"
+import { report } from "../Runtime.ts"
+import { TestConsole } from "effect/testing"
 import { expect, it } from "@effect/vitest"
 import * as Alchemist from "alchemy/Alchemist"
 import * as UI from "alchemy/Interaction"
-import { ConfigProvider, Effect, FileSystem } from "effect"
+import { ConfigProvider, Effect, Exit, FileSystem } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { setup } from "../setup.ts"
 import { guid, missing, ok } from "./graph.ts"
@@ -25,6 +26,8 @@ it.effect("uses only distinct public IDs locally and restores the checked-in def
     yield* Effect.flip(configure("0BB9B8C8-A9E6-475D-B44F-74521E46AAF1"))
     yield* Effect.flip(setup(["--local", "--official"], dir))
     yield* Effect.flip(setup(["--unknown"], dir))
+    yield* Effect.flip(setup(["--official", "--official"], dir))
+    yield* Effect.flip(setup(["--no-local"], dir))
     expect(yield* fs.readFileString(file)).toBe(`THROWBACK_TV_CLIENT_ID=${guid(1)}\nTHROWBACK_MCP_CLIENT_ID=${guid(2)}\n`)
     yield* setup(["--official"], dir)
     expect(yield* fs.exists(file)).toBe(false)
@@ -32,6 +35,22 @@ it.effect("uses only distinct public IDs locally and restores the checked-in def
   }).pipe(Effect.provideService(FetchHttpClient.Fetch, (async _input => http()) as typeof fetch),
     Effect.provide(Alchemist.layer()), Effect.scoped)
 })
+
+it.effect("help and reset work even with a malformed local file and no credentials", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const dir = yield* fs.makeTempDirectoryScoped()
+    const file = dir + "/throwback.local.properties"
+    yield* fs.writeFileString(file, "THROWBACK_TV_CLIENT_ID=broken")
+    yield* setup(["--help"], dir)
+    expect(yield* fs.readFileString(file)).toContain("broken")
+    yield* Effect.flip(setup(["--local"], dir))
+    yield* setup(["--official"], dir)
+    expect(yield* fs.exists(file)).toBe(false)
+  }).pipe(
+    Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+    Effect.provide(Alchemist.layer()),
+  ))
 
 it.effect("previews an existing TV and new MCP, writes only after confirmation and saves both IDs", () => {
   const ui = UI.makeNonInteractive()
@@ -87,16 +106,15 @@ it.effect("previews an existing TV and new MCP, writes only after confirmation a
   )
 })
 
-it.each(["secret-response", "Throwback.SetupError"])("keeps untrusted %s errors out of CLI output", async _tag => {
-  const prior = process.exitCode
-  const report = vi.spyOn(console, "error").mockImplementation(() => {})
-  try {
-    await run(Effect.fail({ _tag, message: "Authorization: Bearer private-token" }))
-    expect(process.exitCode).toBe(1)
-    expect(report).toHaveBeenCalledOnce()
-    expect(JSON.stringify(report.mock.calls)).not.toMatch(/secret-response|Throwback.SetupError|private-token/)
-  } finally {
-    report.mockRestore()
-    process.exitCode = prior
-  }
-})
+it.effect("reports once without leaking SDK errors or trusting forged tags", () =>
+  Effect.gen(function* () {
+    for (const _tag of ["secret-response", "Auth.AccessDenied", "Entra.UnsafeDeployment"]) {
+      const result = yield* Effect.fail({ _tag, message: "Authorization: Bearer private-token" }).pipe(
+        Effect.tapCause(report), Effect.exit,
+      )
+      expect(Exit.isFailure(result)).toBe(true)
+    }
+    const errors = yield* TestConsole.errorLines
+    expect(errors).toHaveLength(3)
+    expect(JSON.stringify(errors)).not.toMatch(/secret-response|AccessDenied|UnsafeDeployment|private-token/)
+  }).pipe(Effect.provide(TestConsole.layer)))

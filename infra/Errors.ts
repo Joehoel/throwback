@@ -1,7 +1,5 @@
 import { Data } from "effect"
 
-export class SetupError extends Data.TaggedError("Throwback.SetupError")<{ message: string }> {}
-
 export class RegistrationMissing extends Data.TaggedError("Entra.RegistrationMissing")<{ app: string }> {
   get message() { return `Cannot find ${this.app} in this tenant. Check the tenant and client ID.` }
 }

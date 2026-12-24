@@ -1,0 +1,53 @@
+import * as UI from "alchemy/Interaction"
+import { Console, Effect, Option, Schema } from "effect"
+import { ClientId, Clients, InstallationName, TenantId } from "./Clients.ts"
+import { LocalClients } from "./LocalClients.ts"
+import { Provisioning } from "./Provisioning.ts"
+
+const ask = <A>(message: string, schema: Schema.Codec<A, string>, initialValue?: string) =>
+  UI.text({
+    message, initialValue,
+    validate: value => Option.isSome(Schema.decodeUnknownOption(schema)(value)) ? undefined : "Invalid " + message,
+  }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)))
+
+const confirm = (message: string) => UI.confirm({ message, initialValue: false })
+
+export const wizard = Effect.gen(function* () {
+  const local = yield* LocalClients.Service
+  const route = yield* UI.select({
+    message: "Throwback · OneDrive setup",
+    options: [
+      { value: "manage", label: "Create or manage registrations in my Entra tenant" },
+      { value: "ids", label: "Use my existing public IDs without changing Entra" },
+      { value: "official", label: "Use the checked-in configuration" },
+    ],
+  })
+  if (route === "official") {
+    if (yield* confirm("Remove the local client ID override?")) yield* local.reset
+    return
+  }
+
+  const current = Option.getOrUndefined(yield* local.load)
+  const manage = route === "manage"
+  if (manage) yield* Console.log("Leave a client ID empty to create or recover it by installation name.")
+  const selection = (schema: typeof ClientId) => manage ? Schema.Union([schema, Schema.Literal("")]) : schema
+  const tv = yield* ask("TV client ID", selection(ClientId), current?.tv)
+  const mcp = yield* ask("MCP client ID", selection(Clients.fields.mcp), current?.mcp)
+  if (tv && mcp) {
+    const clients = yield* Schema.decodeUnknownEffect(Clients)({ tv, mcp })
+    if (!manage) return yield* Provisioning.save(clients)
+  }
+
+  const name = tv && mcp ? "" : yield* ask("Installation name in this tenant", InstallationName, "throwback")
+  const tenantId = yield* ask("Tenant ID", TenantId)
+  const clientId = yield* ask("Admin sign-in client ID (see docs/infrastructure.md)", ClientId)
+  const repository = (yield* confirm("Set up GitHub Actions with OIDC? Requires GITHUB_TOKEN."))
+    ? yield* UI.text({ message: "GitHub owner/repository" }) : undefined
+  yield* Provisioning.configure({
+    tenantId, clientId, repository,
+    targets: {
+      tv: tv ? { appId: tv } : { uniqueName: name + "-tv" },
+      mcp: mcp ? { appId: mcp } : { uniqueName: name + "-mcp" },
+    },
+  })
+})
