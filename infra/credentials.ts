@@ -4,12 +4,11 @@ import * as Me from "@distilled.cloud/microsoft/graph/me"
 import { browserOAuth } from "alchemy/Auth/BrowserOAuth"
 import { makeOAuthClient } from "alchemy/Auth/OAuthFlow"
 import { detectOidcToken } from "alchemy/Auth/OidcToken"
-import { Config, ConfigProvider, Data, Effect, Schema, Stream } from "effect"
+import { Config, ConfigProvider, Data, Effect, Stream } from "effect"
+import { ClientId, TenantId } from "./Clients.ts"
 
 export class SetupError extends Data.TaggedError("Throwback.SetupError")<{ message: string }> {}
 
-// Entra's well-known app IDs are GUIDs, not necessarily RFC 9562 UUIDs.
-export const Guid = Schema.String.check(Schema.isPattern(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i))
 export const audience = "api://AzureADTokenExchange"
 
 export const managementLogin = Effect.fn("Entra.login")(function* (
@@ -47,8 +46,8 @@ export const managementLogin = Effect.fn("Entra.login")(function* (
 })
 
 export const deploymentLogin = Effect.gen(function* () {
-  const tenantId = yield* Config.schema(Guid, "AZURE_TENANT_ID")
-  const clientId = yield* Config.schema(Guid, "AZURE_CLIENT_ID")
+  const tenantId = yield* Config.schema(TenantId, "AZURE_TENANT_ID")
+  const clientId = yield* Config.schema(ClientId, "AZURE_CLIENT_ID")
   const assertion = yield* detectOidcToken({ token: "OIDC_TOKEN", audience: "AZURE_OIDC_AUDIENCE" }).pipe(
     Effect.provide(ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ AZURE_OIDC_AUDIENCE: audience }), { asPrimary: true })),
   )

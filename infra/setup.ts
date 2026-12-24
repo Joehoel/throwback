@@ -1,23 +1,22 @@
-import { parseEnv } from "node:util"
 import * as Alchemist from "alchemy/Alchemist"
 import * as UI from "alchemy/Interaction"
-import { Console, Effect, FileSystem, Schema } from "effect"
-import { applications, checkClients, configuredClients, preview, run, type Clients } from "./alchemy.run.ts"
+import { Console, Effect, Option, Schema } from "effect"
+import { applications, preview, run } from "./alchemy.run.ts"
 import { bootstrap, repository } from "./bootstrap.ts"
-import { Guid, managementLogin, SetupError } from "./credentials.ts"
+import { managementLogin, SetupError } from "./credentials.ts"
+import { ClientId, Clients, configuredClients, InstallationName, TenantId } from "./Clients.ts"
+import { LocalClients } from "./LocalClients.ts"
 
-const validId = Schema.is(Guid)
-const askId = (message: string, initialValue?: string, optional = false) => UI.text({
-  message, initialValue,
-  validate: value => (optional && !value) || validId(value) ? undefined : "Enter an application or tenant GUID.",
-}).pipe(Effect.map(value => value.toLowerCase()))
+const ask = <A>(message: string, schema: Schema.Codec<A, string>, initialValue?: string) =>
+  UI.text({
+    message, initialValue,
+    validate: value => Option.isSome(Schema.decodeUnknownOption(schema)(value)) ? undefined : "Invalid " + message,
+  }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)))
 
 const confirm = (message: string) => UI.confirm({ message, initialValue: false })
 
-export const setup = Effect.fn("Throwback.setup")(function* (args: string[], directory = import.meta.dirname + "/../android") {
-  const fs = yield* FileSystem.FileSystem
-  const file = directory + "/throwback.local.properties"
-  const local = yield* fs.exists(file)
+const configure = Effect.fn("Throwback.setup")(function* (args: string[]) {
+  const local = yield* LocalClients.Service
   const flag = args.join(" ")
   if (flag && flag !== "--local" && flag !== "--official") {
     return yield* new SetupError({ message: "Usage: bun run setup [--local | --official]" })
@@ -31,33 +30,29 @@ export const setup = Effect.fn("Throwback.setup")(function* (args: string[], dir
     ],
   }))
   if (route === "--official") {
-    if (local && (flag || (yield* confirm("Remove the local client ID override?")))) yield* fs.remove(file)
+    if (flag || (yield* confirm("Remove the local client ID override?"))) yield* local.reset
     return
   }
 
-  const save = Effect.fn(function* ({ tv, mcp }: Clients) {
-    yield* checkClients(tv, mcp)
-    const temp = yield* fs.makeTempFileScoped({ directory })
-    yield* fs.writeFileString(temp, `THROWBACK_TV_CLIENT_ID=${tv}\nTHROWBACK_MCP_CLIENT_ID=${mcp}\n`)
-    yield* fs.rename(temp, file)
-    yield* Console.log("Saved public client IDs to android/throwback.local.properties.")
-  })
+  const save = (clients: Clients) => local.save(clients).pipe(
+    Effect.andThen(Console.log("Saved public client IDs to android/throwback.local.properties.")),
+  )
   if (route === "--local") return yield* save(yield* configuredClients)
 
-  const current = local ? parseEnv(yield* fs.readFileString(file)) : {}
+  const current = Option.getOrUndefined(yield* local.load)
   const manage = route === "manage"
   if (manage) yield* Console.log("Leave a client ID empty to create or recover it by installation name.")
-  const tv = yield* askId("TV client ID", current.THROWBACK_TV_CLIENT_ID, manage)
-  const mcp = yield* askId("MCP client ID", current.THROWBACK_MCP_CLIENT_ID, manage)
-  if (!manage) return yield* save({ tv, mcp })
-  yield* checkClients(tv, mcp)
+  const selection = (schema: typeof ClientId) => manage ? Schema.Union([schema, Schema.Literal("")]) : schema
+  const tv = yield* ask("TV client ID", selection(ClientId), current?.tv)
+  const mcp = yield* ask("MCP client ID", selection(Clients.fields.mcp), current?.mcp)
+  if (tv && mcp) {
+    const clients = yield* Schema.decodeUnknownEffect(Clients)({ tv, mcp })
+    if (!manage) return yield* save(clients)
+  }
 
-  const name = tv && mcp ? "" : yield* UI.text({
-    message: "Installation name in this tenant", initialValue: "throwback",
-    validate: s => /^[a-z][a-z0-9-]{0,40}$/.test(s) ? undefined : "Use lowercase letters, digits and hyphens.",
-  })
-  const tenantId = yield* askId("Tenant ID")
-  const clientId = yield* askId("Admin sign-in client ID (see docs/infrastructure.md)")
+  const name = tv && mcp ? "" : yield* ask("Installation name in this tenant", InstallationName, "throwback")
+  const tenantId = yield* ask("Tenant ID", TenantId)
+  const clientId = yield* ask("Admin sign-in client ID (see docs/infrastructure.md)", ClientId)
   if (clientId === tv || clientId === mcp) return yield* new SetupError({ message: "Use a separate admin sign-in client." })
   const repo = (yield* confirm("Set up GitHub Actions with OIDC? Requires GITHUB_TOKEN."))
     ? yield* repository(yield* UI.text({ message: "GitHub owner/repository" })) : undefined
@@ -66,7 +61,7 @@ export const setup = Effect.fn("Throwback.setup")(function* (args: string[], dir
     mcp ? { appId: mcp } : { uniqueName: name + "-mcp" })
   const plan = yield* preview(stack, "local")
   if (!(yield* confirm(`Apply TV and MCP changes in ${tenantId} and save the public IDs?`))) return
-  const clients = yield* Alchemist.apply(plan)
+  const clients = yield* Schema.decodeUnknownEffect(Clients)(yield* Alchemist.apply(plan))
   yield* save(clients)
 
   if (repo) {
@@ -78,5 +73,8 @@ export const setup = Effect.fn("Throwback.setup")(function* (args: string[], dir
     }
   }
 })
+
+export const setup = (args: string[], directory = import.meta.dirname + "/../android") =>
+  configure(args).pipe(Effect.provide(LocalClients.layer(directory)))
 
 if (import.meta.main) await run(setup(process.argv.slice(2)))

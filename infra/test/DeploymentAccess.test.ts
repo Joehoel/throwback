@@ -1,10 +1,11 @@
+import { Clients } from "../Clients.ts"
 import { bootstrap } from "../bootstrap.ts"
 import { AlchemyContext } from "alchemy/AlchemyContext"
 import { preview } from "../alchemy.run.ts"
 import { expect, it } from "@effect/vitest"
 import { inMemoryState, RemovalPolicy, Stack } from "alchemy"
 import * as Alchemist from "alchemy/Alchemist"
-import { Effect, FileSystem, Layer, Redacted } from "effect"
+import { Effect, FileSystem, Layer, Redacted, Schema } from "effect"
 import { DeploymentAccess, accessProvider, ownedBy } from "../entra/DeploymentAccess.ts"
 import { credentials, guid, missing, ok, withGraph, type Handler } from "./graph.ts"
 
@@ -147,7 +148,7 @@ it.live("repairs deleted GitHub protection before restoring federation on a warm
     const dotAlchemy = yield* fs.makeTempDirectoryScoped()
     const stack = bootstrap(Redacted.make("entra-test"), guid(8), {
       owner: "example", repository: "test", subject, id: 2, reviewer: "reviewer", token: Redacted.make("github-test"),
-    }, { tv: guid(3), mcp: guid(4) })
+    }, Schema.decodeUnknownSync(Clients)({ tv: guid(3), mcp: guid(4) }))
     const apply = (dotAlchemy: string) => preview(stack, "test", true).pipe(Effect.flatMap(Alchemist.apply),
       Effect.provideService(AlchemyContext, { dotAlchemy, dev: false, adopt: false }), Effect.scoped)
     yield* apply(dotAlchemy)

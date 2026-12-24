@@ -1,4 +1,4 @@
-import type { Clients } from "./alchemy.run.ts"
+import type { Clients } from "./Clients.ts"
 import * as GitHub from "@alchemy.run/github"
 import * as Actions from "@distilled.cloud/github/actions"
 import * as Users from "@distilled.cloud/github/users"
