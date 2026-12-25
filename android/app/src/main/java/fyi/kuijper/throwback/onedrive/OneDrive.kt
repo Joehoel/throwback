@@ -7,7 +7,6 @@ import fyi.kuijper.throwback.ProviderContext
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.ConnectionUi
 import fyi.kuijper.throwback.engine.FolderBrowser
-import fyi.kuijper.throwback.engine.ImageSize
 import fyi.kuijper.throwback.engine.PhotoProvider
 import fyi.kuijper.throwback.engine.PhotoSource
 import fyi.kuijper.throwback.engine.PhotoUnavailable
@@ -145,25 +144,15 @@ internal class OneDrive(
             if (path != folderPath) store.selectFolder(selectionId, path)
         }
 
-        override suspend fun reconnect(ui: ConnectionUi) {
-            if (id != store.sourceId || selectionId != store.folderId) throw PhotoUnavailable()
-            if (!store.isConnected) session.signIn(ui, store.identity)
-        }
-
-        override suspend fun disconnect() {
-            checkActive()
-            this@OneDrive.disconnect()
-        }
-
-        override suspend fun prepare(photo: PhotoRow, size: ImageSize): PreparedPhoto {
+        override suspend fun prepare(photo: PhotoRow): PreparedPhoto {
             checkActive()
             require(photo.rootId == scopeId)
             val image = downloads.withPermit {
                 authenticated {
                     loadSlide(context.app, {
                         checkActive()
-                        media.thumbnailUrl(photo, size) ?: throw GraphFailure(404)
-                    }, photo.id, size.longestEdge, decoder)
+                        media.thumbnailUrl(photo) ?: throw GraphFailure(404)
+                    }, photo.id, decoder)
                 }
             }
             return PreparedPhoto(image) {

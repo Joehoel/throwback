@@ -22,6 +22,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import fyi.kuijper.throwback.MainViewModel
+import fyi.kuijper.throwback.ThrowbackApp
 import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.ui.screens.ShowCanvas
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
@@ -35,6 +36,7 @@ class ThrowbackDreamService : DreamService(), LifecycleOwner, ViewModelStoreOwne
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val store = ViewModelStore()
+    private val slideshow get() = (application as ThrowbackApp).container.slideshow
     private val savedStateController = SavedStateRegistryController.create(this)
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
@@ -53,6 +55,9 @@ class ThrowbackDreamService : DreamService(), LifecycleOwner, ViewModelStoreOwne
         isFullscreen = true
         isScreenBright = true
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+        // Nobody can resume a show here that was paused in the app.
+        slideshow.setPaused(false)
+        slideshow.hostStarted()
 
         val view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@ThrowbackDreamService)
@@ -76,6 +81,7 @@ class ThrowbackDreamService : DreamService(), LifecycleOwner, ViewModelStoreOwne
     }
 
     override fun onDetachedFromWindow() {
+        slideshow.hostStopped()
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         store.clear()
         super.onDetachedFromWindow()

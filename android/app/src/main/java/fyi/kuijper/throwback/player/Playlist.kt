@@ -9,18 +9,7 @@ sealed interface Playlist {
     fun next(): String?
     fun previous(): String?
     fun window(ahead: Int, behind: Int): List<String>
-    fun append(ids: List<String>)
     fun remove(ids: List<String>)
-
-    companion object {
-        fun ordered(ids: List<String>): Playlist = LinearPlaylist(ids)
-
-        fun shuffled(
-            ids: List<String>,
-            random: Random,
-            folderOf: (String) -> String? = { null },
-        ): Playlist = ShufflePlaylist(ids, random, folderOf)
-    }
 }
 
 internal class LinearPlaylist(ids: List<String>, startAt: String? = null) : Playlist {
@@ -28,11 +17,6 @@ internal class LinearPlaylist(ids: List<String>, startAt: String? = null) : Play
     private var index = order.indexOf(startAt).coerceAtLeast(0)
     override val current get() = order.getOrNull(index)
     override val size get() = order.size
-
-    override fun append(ids: List<String>) {
-        val existing = order.toHashSet()
-        ids.filterTo(order, existing::add)
-    }
 
     override fun remove(ids: List<String>) {
         val gone = ids.toHashSet()
@@ -94,7 +78,7 @@ internal class ShufflePlaylist(
         folders.getOrPut(folderOf(id)) { ArrayList() }.add(id)
     }
 
-    override fun append(ids: List<String>) {
+    fun append(ids: List<String>) {
         if (ids.isEmpty()) return
         val before = size
         for (id in ids) if (library.add(id)) add(id)

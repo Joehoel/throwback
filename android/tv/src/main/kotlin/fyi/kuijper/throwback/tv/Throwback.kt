@@ -43,9 +43,14 @@ class Throwback internal constructor(
     }
 }
 
-private fun <T> withLink(factory: (Address) -> Link, address: Address, operation: (Link) -> T): T =
+/** Reading back and sending an APK over slow Wi-Fi takes minutes. A stalled socket still ends sooner. */
+private const val APK_SECONDS = 300L
+
+private fun <T> withLink(
+    factory: (Address) -> Link, address: Address, seconds: Long = 60, operation: (Link) -> T,
+): T =
     withTvError("connection_failed", "Check the TV address, debugging authorization and connection port.") {
-        factory(address).use { link -> bounded(60) { operation(link) } }
+        factory(address).use { link -> bounded(seconds) { operation(link) } }
     }
 
 class ThrowbackTv internal constructor(
@@ -55,7 +60,7 @@ class ThrowbackTv internal constructor(
 ) {
     val name: String get() = target.name
 
-    private fun <T> connected(block: (Link) -> T): T = withLink(connectLink, target.address) {
+    private fun <T> connected(seconds: Long = 60, block: (Link) -> T): T = withLink(connectLink, target.address, seconds) {
         if (it.identity() != target.identity) fail("device_changed", "The saved address now points to another TV.")
         block(it)
     }
@@ -118,16 +123,16 @@ class ThrowbackTv internal constructor(
     /** Read-only. A later installation always makes its own check against the live TV. */
     fun checkInstallation(updateOnly: Boolean = false): InstallationCheck =
         withRelease(latestRelease()) { _, candidate ->
-            connected { compareApks(it.installedApk(), candidate, updateOnly) }
+            connected(APK_SECONDS) { compareApks(it.installedApk(), candidate, updateOnly) }
         }
 
     internal fun checkLocal(source: Path): InstallationCheck = withLocalApk(source) { _, candidate ->
-        connected { compareApks(it.installedApk(), candidate, updateOnly = false) }
+        connected(APK_SECONDS) { compareApks(it.installedApk(), candidate, updateOnly = false) }
     }
 
     /** A matching version name is insufficient. Only the exact signed release can skip approval and download. */
     fun install(updateOnly: Boolean = false, approve: (String, String) -> Boolean): Installation {
-        val installed = connected { it.installedApk() }
+        val installed = connected(APK_SECONDS) { it.installedApk() }
         checkTarget(installed, RELEASE_SIGNER, updateOnly)
         val release = latestRelease()
         if (installed?.digest == release.digest) return Installation(release.version, changed = false)
@@ -146,7 +151,7 @@ class ThrowbackTv internal constructor(
 
     private fun installVerified(
         apk: Path, candidate: ApkInfo, expectedVersion: String?, updateOnly: Boolean,
-    ): Installation = connected { link ->
+    ): Installation = connected(APK_SECONDS) { link ->
         // Check the device and its installed package again after the prompt and any download.
         val check = compareApks(link.installedApk(), candidate, updateOnly)
         val changed = check.action != InstallAction.CURRENT

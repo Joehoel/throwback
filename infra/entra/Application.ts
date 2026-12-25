@@ -80,10 +80,6 @@ const inspect = Effect.fn("Entra.inspect")(function* (
     return yield* UnsafeDeployment.make({ message: "Unexpected deployment keys or passwords." })
   }
 
-  if (sp?.id === undefined && "appId" in target) {
-    return yield* UnsafeDeployment.make({ message: `Missing service principal for ${props.displayName}.` })
-  }
-
   return { ...identity, principalId: sp !== undefined ? yield* principalId(sp.id) : null }
 })
 

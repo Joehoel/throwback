@@ -9,13 +9,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.IOException
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SlideshowEngineTest {
@@ -41,17 +41,19 @@ class SlideshowEngineTest {
         override val scopeId = "root"
         override val status = MutableStateFlow(SourceStatus())
         override suspend fun refresh() = Unit
-        override suspend fun reconnect(ui: ConnectionUi) = error("No login expected")
-        override suspend fun disconnect() = error("No logout expected")
-        override suspend fun prepare(photo: PhotoRow, size: ImageSize) = error("No image expected")
+        override suspend fun prepare(photo: PhotoRow) = error("No image expected")
         override suspend fun metadata(photo: PhotoRow) = error("No metadata expected")
     }
 
+    private fun TestScope.engine(db: PhotoDao = dao) =
+        SlideshowEngine(db, backgroundScope, { testScheduler.currentTime * 1_000_000L }) { settings }.apply { hostStarted() }
+
     @Test fun localExclusionsPlayFromTheIndexBeforeTheFirstRefreshCompletes() = runTest {
-        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        val engine = engine()
         resume.complete(Unit)
         source.status.value = SourceStatus(IndexPhase.CheckingChanges)
-        engine.play(source.photos - source.photos.folder("Private"), Order.Chronological)
+        settings = settings.copy(shuffle = false)
+        engine.play(source.photos - source.photos.folder("Private"))
         runCurrent()
         assertEquals(listOf("a"), requested)
     }
@@ -63,9 +65,10 @@ class SlideshowEngineTest {
             override val photos get() = Photos.from(this)
             override suspend fun refresh() = error("An unrelated library must not be opened")
         }
-        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        val engine = engine()
         resume.complete(Unit)
-        engine.play(source.photos - unrelated.photos, Order.Chronological)
+        settings = settings.copy(shuffle = false)
+        engine.play(source.photos - unrelated.photos)
         runCurrent()
         assertEquals(listOf("a"), requested)
     }
@@ -79,7 +82,7 @@ class SlideshowEngineTest {
             override suspend fun playlist(rootId: String) = rows
         }
         source.status.value = SourceStatus(IndexPhase.CheckingChanges)
-        val engine = SlideshowEngine(catalog, backgroundScope) { settings }
+        val engine = engine(catalog)
         repeat(4) {
             engine.play(source.photos)
             runCurrent()
@@ -89,16 +92,17 @@ class SlideshowEngineTest {
     }
 
     @Test fun pauseUsesOnlyElapsedPlaybackTimeEvenAcrossMultipleDeadlines() = runTest {
-        val engine = SlideshowEngine(dao, backgroundScope, { testScheduler.currentTime * 1_000_000L }) { settings }
+        val engine = engine()
         resume.complete(Unit)
-        engine.play(source.photos, Order.Chronological, interval = 6.seconds)
+        settings = settings.copy(slideSeconds = 6, shuffle = false)
+        engine.play(source.photos)
         runCurrent()
         assertEquals(listOf("a"), requested)
         advanceTimeBy(2000)
-        engine.pause()
+        engine.setPaused(true)
         advanceTimeBy(30000)
-        engine.pause()
-        engine.resume()
+        engine.setPaused(true)
+        engine.setPaused(false)
         advanceTimeBy(3999)
         assertEquals(listOf("a"), requested)
         advanceTimeBy(1)
@@ -106,8 +110,27 @@ class SlideshowEngineTest {
         assertEquals(listOf("a", "b"), requested)
     }
 
+    @Test fun nothingLoadsWithoutAVisibleHost() = runTest {
+        settings = settings.copy(shuffle = false)
+        val engine = engine()
+        resume.complete(Unit)
+        engine.play(source.photos)
+        runCurrent()
+        // The screensaver takes over from the app without a gap or a second loop.
+        engine.hostStarted()
+        engine.hostStopped()
+        advanceTimeBy(8001)
+        assertEquals(listOf("a", "b"), requested)
+        engine.hostStopped()
+        advanceTimeBy(10 * 60_000)
+        assertEquals(listOf("a", "b"), requested)
+        engine.hostStarted()
+        runCurrent()
+        assertEquals(listOf("a", "b", "a"), requested)
+    }
+
     @Test fun shuffleChangeDuringLoadingAppliesToTheFirstPlaylist() = runTest {
-        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        val engine = engine()
         val opening = launch { engine.play(source.photos) }
         loading.await()
         settings = settings.copy(shuffle = false)
@@ -122,7 +145,7 @@ class SlideshowEngineTest {
     }
 
     @Test fun changesDuringLoadingAreReplayedInOrder() = runTest {
-        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        val engine = engine()
         val opening = launch { engine.play(source.photos) }
         loading.await()
         engine.update("root", listOf(PhotoKey("c", "/", null, null, "c")), listOf("a", "b"))
@@ -134,7 +157,7 @@ class SlideshowEngineTest {
     }
 
     @Test fun resetInvalidatesAnUnfinishedPlaylistAndItsBufferedChanges() = runTest {
-        val engine = SlideshowEngine(dao, backgroundScope) { settings }
+        val engine = engine()
         val opening = launch { engine.play(source.photos) }
         loading.await()
         engine.update("root", listOf(PhotoKey("c", "/", null, null, "c")), emptyList())

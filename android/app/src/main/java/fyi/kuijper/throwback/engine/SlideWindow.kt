@@ -19,6 +19,7 @@ internal class SlideWindow<T>(
 
     private inner class Request(fetch: suspend () -> T) {
         var bytes = 0L
+        var failed = false
 
         // Insert into the window before a synchronous load can finish on Main.immediate.
         val task = scope.async(start = CoroutineStart.LAZY) {
@@ -31,6 +32,7 @@ internal class SlideWindow<T>(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failed = true
                 Result.failure(e)
             }
         }
@@ -44,6 +46,8 @@ internal class SlideWindow<T>(
     ): R {
         priority = listOf(id) + neighbours
         for (old in requests.keys.toList()) if (old !in priority) discard(old)
+        // A prefetch that failed during a brief outage says nothing about the connection now.
+        if (requests[id]?.failed == true) discard(id)
         val current = requests.getOrPut(id) { Request(loadCurrent) }
         val value = current.task.await().getOrElse {
             discard(id)

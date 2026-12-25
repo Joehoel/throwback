@@ -56,6 +56,9 @@ class SlideWindowTest {
         assertEquals("a", window.show("a", listOf("b")) { it })
         runCurrent()
         assertTrue(runCatching { window.show("b", emptyList()) { it } }.exceptionOrNull() is IOException)
+        assertEquals("a", window.show("a", listOf("b")) { it })
+        runCurrent()
+        // Back online: the failed prefetch must not be replayed when its turn comes.
         fail = false
         assertEquals("b", window.show("b", emptyList()) { it })
     }

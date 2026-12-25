@@ -88,7 +88,7 @@ object ExifCaption {
 private val captionWhitespace = Regex("[\\p{Cntrl}\\s]+")
 
 /** Strip control/NUL chars (incl. the UTF-16 null terminator), normalize whitespace; null if empty. */
-internal fun cleanCaption(value: String?): String? = value
+fun cleanCaption(value: String?): String? = value
     ?.let(::repairLatin1Utf8)
     ?.replace(captionWhitespace, " ")
     ?.trim()

@@ -45,10 +45,16 @@ interface GraphHttp {
     }
 }
 
+private const val CALL_TIMEOUT_MS = 30_000L
+
 val oneDriveHttp = OkHttpClient.Builder()
     .followSslRedirects(false)
-    .callTimeout(30, TimeUnit.SECONDS)
+    .callTimeout(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
     .build()
+
+/** A photo can be 50 MiB. Allow 100 kB/s on top of the usual limit. A stalled socket still ends sooner. */
+fun OkHttpClient.forTransfer(bytes: Int): OkHttpClient =
+    newBuilder().callTimeout(CALL_TIMEOUT_MS + bytes / 100, TimeUnit.MILLISECONDS).build()
 
 /** A JSON error message may include part of a login response or a private download link. */
 fun Response.readJson(): JSONObject = try {
@@ -95,15 +101,9 @@ class OkHttpGraphHttp(
                 throw GraphFailure(502)
             }
             // Some hosts ignore Range. Never buffer the whole file, even for a 200 response.
-            val bytes = ByteArray(byteCount)
-            val input = response.body.byteStream()
-            var offset = 0
-            while (offset < byteCount) {
-                val n = input.read(bytes, offset, byteCount - offset)
-                if (n < 0) break
-                offset += n
-            }
-            if (offset == byteCount) bytes else bytes.copyOf(offset)
+            val source = response.body.source()
+            source.request(byteCount.toLong())
+            source.buffer.readByteArray(minOf(byteCount.toLong(), source.buffer.size))
         }
     }
 
@@ -125,7 +125,11 @@ class OkHttpGraphHttp(
             throw GraphFailure(502)
         }
         val builder = Request.Builder().url(url)
-        val client = if (resolveContent) contentLookup else http
+        val client = when {
+            resolveContent -> contentLookup
+            byteCount != null -> http.forTransfer(byteCount)
+            else -> http
+        }
         if (byteCount != null) builder.header("Range", "bytes=0-${byteCount - 1}")
         for (attempt in 0..MAX_RETRIES) {
             val request = if (download) builder.build() else builder.header("Authorization", "Bearer ${accessToken()}").build()

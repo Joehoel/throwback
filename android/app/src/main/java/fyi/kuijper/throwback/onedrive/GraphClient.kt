@@ -6,6 +6,7 @@ import fyi.kuijper.throwback.engine.FolderBrowser
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 import java.io.IOException
 
 /**
@@ -31,23 +32,16 @@ internal class GraphClient(private val http: GraphHttp) : FolderBrowser {
         null
     }
 
-
     /**
      * A OneDrive "special folder" (e.g. "cameraroll" or "photos"), or null if it doesn't exist on
      * this account. With only Files.Read, Graph returns 404 for a missing special folder —
      * [GraphHttp.getJsonOrNull] turns that into "absent".
      */
-    suspend fun specialFolder(name: String): Folder? {
-        val o = http.getJsonOrNull("/me/drive/special/$name?%24select=id,name,folder") ?: return null
-        val folder = o.optJSONObject("folder") ?: return null
-        return Folder(
-            id = o.getString("id"),
-            name = o.getString("name"),
-            childCount = folder.optInt("childCount", 0),
-        )
-    }
+    private suspend fun specialFolder(name: String): Folder? =
+        http.getJsonOrNull("/me/drive/special/$name?%24select=id,name,folder")?.let(::folder)
 
-    suspend fun identity() = http.driveIdentity()
+    private fun folder(o: JSONObject): Folder? =
+        o.optJSONObject("folder")?.let { Folder(o.getString("id"), o.getString("name"), it.optInt("childCount", 0)) }
 
     override suspend fun listFolders(folderId: String?): List<Folder> {
         val first = if (folderId == null) {
@@ -58,16 +52,7 @@ internal class GraphClient(private val http: GraphHttp) : FolderBrowser {
         // $-parameters URL-encoded (%24) to avoid Kotlin string-template interpolation.
         val out = ArrayList<Folder>()
         http.paginate("$first?%24select=id,name,folder&%24top=200") { page ->
-            for (o in page.driveItems()) {
-                val folder = o.optJSONObject("folder") ?: continue // folders only
-                out.add(
-                    Folder(
-                        id = o.getString("id"),
-                        name = o.getString("name"),
-                        childCount = folder.optInt("childCount", 0),
-                    )
-                )
-            }
+            page.driveItems().mapNotNullTo(out, ::folder)
         }
         return out.sortedBy { it.name.lowercase() }
     }

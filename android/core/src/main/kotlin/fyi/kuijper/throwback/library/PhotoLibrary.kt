@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.library
 
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import java.time.MonthDay
 
 private val yearPattern = Regex("(?:19|20)[0-9]{2}")
@@ -42,15 +43,13 @@ class Browse internal constructor(
     internal val folders: List<Entry>,
     internal val entries: List<Entry> = emptyList(),
     internal val cursor: String? = null,
-    internal val recursive: Boolean = true,
 )
 
 data class Results<T>(val items: List<T>, val more: Browse?)
 
 /** Only ever searches one authenticated grant. The TV can keep its own incremental index. */
 class PhotoLibrary(val source: LibrarySource) {
-    fun start(folder: String = source.root, recursive: Boolean = true, year: Int? = null) =
-        Browse(listOf(Entry(folder, "", true, year)), recursive = recursive)
+    fun start(folder: String = source.root, year: Int? = null) = Browse(listOf(Entry(folder, "", true, year)))
 
     suspend fun get(ref: PhotoRef): Photo {
         val details = inspect(ref.photo.item)
@@ -84,9 +83,14 @@ class PhotoLibrary(val source: LibrarySource) {
         position: Browse, limit: Int, missing: Reason? = null, years: IntRange? = null, day: MonthDay? = null,
     ): Results<Photo> = page(position, limit) { entry ->
         if (entry.folder) return@page null
-        val details = inspect(entry.id)
-        if (missing == Reason.DESCRIPTION && details.description != null) return@page null
-        val photo = describe(details)
+        val photo = try {
+            val details = inspect(entry.id)
+            if (missing == Reason.DESCRIPTION && details.description != null) return@page null
+            describe(details)
+        } catch (_: PhotoUnavailable) {
+            // One photo that left the folder since its listing must not block the rest of the page.
+            return@page null
+        }
         val taken = photo.embedded?.original
         val inspected = photo.embedded?.complete == true
         val date = Capture(taken, taken?.take(4)?.toIntOrNull() ?: entry.year?.takeIf { inspected }, inspected)
@@ -110,14 +114,14 @@ class PhotoLibrary(val source: LibrarySource) {
         while (count < minOf(25, page.entries.size)) {
             val raw = page.entries[count++]
             val entry = raw.copy(year = folders.first().year ?: raw.year ?: if (raw.folder) folderYear(raw.name) else null)
-            if (entry.folder && position.recursive) folders.add(entry)
+            if (entry.folder) folders.add(entry)
             select(entry)?.let(items::add)
             if (items.size == limit) break
         }
         val remaining = page.entries.drop(count)
         if (remaining.isEmpty() && page.next == null) folders.removeAt(0)
         source.verifyFolder(folder)
-        val next = if (folders.isEmpty()) null else Browse(folders, remaining, page.next, position.recursive)
+        val next = if (folders.isEmpty()) null else Browse(folders, remaining, page.next)
         return Results(items, next)
     }
 }

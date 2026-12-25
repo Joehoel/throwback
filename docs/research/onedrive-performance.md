@@ -15,6 +15,11 @@ kost 300 ms virtuele tijd met vier gelijktijdige verzoeken van 100 ms. Beide tes
 gebruiken een gesimuleerde Graph-verbinding. De controles via de ouderketen blijven
 van kracht. De proef met één padverzoek hieronder staat nog open.
 
+Intussen gebouwd zijn de scan die eerst één tak volgt, voorrang voor de zichtbare Foto,
+een begrensd beeldvenster, vier gelijktijdige detailverzoeken, één actie per ID over alle
+pagina’s en `Range` op de tijdelijke download-URL. Het [ontwerp van de Fotoshow](../design/fotoshow.md)
+beschrijft de huidige werking.
+
 ## Onderzoeksplan bij de nulmeting
 
 **Begin bij de toegangscontrole.** Die zit ook bij een volledig vooruitgeladen Foto
@@ -81,21 +86,9 @@ bevatten. Vraag pas na een geslaagde controle een miniatuur op.
 
 ## 2. De eerste Foto vinden
 
-De [huidige scan](https://github.com/Joehoel/throwback/blob/aba866ad8f5493d8c8e74bc1859449f82049d54d/android/app/src/main/java/fyi/kuijper/throwback/onedrive/GraphSync.kt#L18)
-bezoekt alle jaarmappen voordat de eerste Gebeurtenis aan de beurt komt. In een
-synthetische boom met twintig jaarmappen, elk met één Gebeurtenis en daarin één Foto,
-kostte dat **44 verzoeken** tot de eerste fotorij. Eén voor de Hoofdmap, tweemaal
-twintig voor de jaarmappen en drie voor de eerste Gebeurtenis. Door eerst één tak
-te volgen is het doel **6 verzoeken** met dezelfde oudercontroles. De telling begint
-na het eventuele eerste hervatpunt en eindigt vóór de beelddownload.
+De eerste fotorij kost in een synthetische boom met twintig jaarmappen **6 verzoeken**,
+tegen 44 bij de nulmeting.
 
-- **Lege index.** Vraag waar mogelijk eerst een hervatpunt voor de Hoofdmap. Verwerk
-  iedere pagina direct. Daal af naar een kansrijk album. Wissel na een begrensd aantal
-  verzoeken van tak als de eerste tak leeg of uitzonderlijk diep is. Verdeel het werk
-  na de eerste speelbare Foto over de overige jaren voor afwisseling in de Fotoshow.
-- **Bestaande index.** Maak zoals nu de afspeelvolgorde lokaal en ververs op de
-  achtergrond. Meet de opbouw van de afspeellijst apart. Blijf de toegang tot de
-  gekozen Foto vlak voor de weergave controleren.
 - **Beeldformaat.** Behoud eerst de bestaande `c1920x1920`-miniatuur op aanvraag.
   Graph beschrijft [aangepaste maten en het meeleveren van miniaturen](https://learn.microsoft.com/en-us/graph/api/driveitem-list-thumbnails?view=graph-rest-1.0)
   afzonderlijk. De combinatie vereist een proef. Voor alle kinderen miniaturen opvragen
@@ -104,22 +97,7 @@ na het eventuele eerste hervatpunt en eindigt vóór de beelddownload.
 
 ### Voorrang en geheugen
 
-[SlideWindow](https://github.com/Joehoel/throwback/blob/aba866ad8f5493d8c8e74bc1859449f82049d54d/android/app/src/main/java/fyi/kuijper/throwback/engine/SlideWindow.kt#L15)
-deelt al lopende aanvragen. Het start wel de buren voordat de laatste controle van
-de zichtbare Foto klaar is. Reserveer ruimte voor die controle en annuleer achterhaalde
-aanvragen bij snel bladeren. Probeer deze beginwaarden en meet ook met kleinere vensters.
-
-```kotlin
-OneDrivePolicy(
-    concurrentMetadataRequests = 4,
-    concurrentImageDownloads = 2,
-    prefetchAhead = 2,
-    retainBehind = 1,
-    decodedImageBudget = 48.mebibytes,
-)
-```
-
-Dit zijn proefwaarden. Vier vierkante beelden van 1920 pixels in
+Vier vierkante beelden van 1920 pixels in
 [`ARGB_8888`](https://developer.android.com/reference/android/graphics/Bitmap.Config#ARGB_8888)
 vragen samen al 56,25 MiB. Overgangen en vervaagde achtergronden vragen extra ruimte.
 Meet de [werkelijke geheugentoewijzing](https://developer.android.com/reference/android/graphics/Bitmap#getAllocationByteCount())
@@ -137,21 +115,13 @@ veroorzaken wanneer Graph de bovenliggende mappen meestuurt.
    op iedere pagina. Bewaar map-ID, ouder-ID en naam. Vergelijk structuur en actuele
    toegang. Bij een verplaatsing kunnen alle onderliggende Foto’s geraakt zijn zonder
    dat ze in de feed staan. Controleer de getroffen tak opnieuw.
-2. Bewaar over alle pagina’s alleen de laatste actie per ID. Vraag ontbrekende details
-   pas daarna op. Controleer onbekende verwijderingen in groepen in de lokale index.
-   Een tekstwijziging kan het Onderschrift bijwerken zonder alle beelden te wissen.
+2. Een tekstwijziging kan het Onderschrift bijwerken zonder alle beelden te wissen.
    Een nieuwe bestandsversie of gewijzigde weergaveoriëntatie maakt het betrokken beeld ongeldig.
-3. Vergelijk twee en vier gelijktijdige detailverzoeken met kleine batches. Twaalf
-   seriële verzoeken van elk 100 ms kostten in de synthetische proef 1.200 ms virtuele
-   tijd. Met vier tegelijk is 300 ms het theoretische minimum onder die aannames.
-   Vertraag de achtergrondtaken van hetzelfde account bij 429 of 503. Respecteer
+3. Vertraag de achtergrondtaken van hetzelfde account bij 429 of 503. Respecteer
    `Retry-After` en herhaal alleen mislukte deelverzoeken.
 4. Volg de ontvangen paginalinks. Leg de volledige wijzigingen en het nieuwe hervatpunt
    samen vast. Bij een afgebroken pagina of mislukte detailaanvraag blijft de vorige
    geldige stand behouden. Start bij een verlopen cursor (410) opnieuw binnen de Hoofdmap.
-5. Gebruik bij een lege update de bestaande tellingen. Vraag alleen ontbrekende
-   plaatsnamen op als er nog werk ligt. De huidige verversing leest tweemaal de
-   statistieken en controleert ook bij een ongewijzigde index alle openstaande locaties.
 
 ### Als delta op de Hoofdmap ontbreekt
 
@@ -178,12 +148,6 @@ behouden zonder de speler te laten herstarten.
 
 ## 4. EXIF één keer per bestandsversie lezen
 
-De [parser](https://github.com/Joehoel/throwback/blob/aba866ad8f5493d8c8e74bc1859449f82049d54d/android/app/src/main/java/fyi/kuijper/throwback/onedrive/PhotoParser.kt#L32)
-kiest nu eerst het mapjaar. De [chronologische volgorde](https://github.com/Joehoel/throwback/blob/aba866ad8f5493d8c8e74bc1859449f82049d54d/android/app/src/main/java/fyi/kuijper/throwback/player/PhotoOrder.kt#L56)
-gebruikt dat jaar, terwijl het [Onderschrift](https://github.com/Joehoel/throwback/blob/aba866ad8f5493d8c8e74bc1859449f82049d54d/android/app/src/main/java/fyi/kuijper/throwback/ui/screens/SlideshowCanvas.kt#L132)
-de aangeleverde datum voorrang geeft. Een scan kan dus bij 1998 staan en 2024 tonen.
-[ADR-0031](../adr/0031-opnamedatum-uit-exif.md) geeft beide dezelfde Opnamedatum.
-
 De [Graph-fotogegevens](https://learn.microsoft.com/en-us/graph/api/resources/photo?view=graph-rest-1.0)
 bevatten `takenDateTime`. Microsoft garandeert geen exacte overeenkomst met
 [EXIF `DateTimeOriginal`](https://developer.android.com/reference/androidx/exifinterface/media/ExifInterface#TAG_DATETIME_ORIGINAL).
@@ -196,18 +160,6 @@ Bij [19.967 Foto’s](gps-coverage.md) zou alleen al 128 KiB per bestand ongevee
 voor Opnamedatum, ingesloten Beschrijving, Locatie en Oriëntatie. Behoud de afzonderlijke
 [voorrangsregels voor de Beschrijving](../adr/0019-bestandsmetadata-als-bron-van-waarheid.md).
 
-- Bewaar per veld de gevonden waarde of de bevestigde afwezigheid. Nu kan een Foto
-  zonder tekst iedere Ronde een nieuwe aanvraag veroorzaken. Een time-out, onvolledige
-  lezing of onbekend formaat laat de uitkomst open. Een mislukte tekstlezing hoeft een
-  geldige Opnamedatum niet ongedaan te maken.
-- Koppel de resultaten aan account, drive, item-ID, [inhoudsversie `cTag`](https://learn.microsoft.com/en-us/graph/api/resources/driveitem?view=graph-rest-1.0#properties)
-  en versie van de parser. Gebruik eventueel `eTag` als terugval. Zonder betrouwbare versie
-  vervalt blijvend hergebruik. Bereken het eventuele mapjaar opnieuw bij verplaatsing.
-- De app stuurt `Range` nu naar `/content`. Microsoft schrijft voor om
-  [het bytebereik op de tijdelijke download-URL](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0#partial-range-downloads)
-  op te vragen. Vraag die URL zo nodig mee bij een verse toegangscontrole. Gebruik
-  hem direct na goedkeuring via HTTPS zonder het Graph-token. Bewaar of log de URL
-  nergens. Controleer de versie voordat een resultaat in de index komt.
 - De [huidige lezer](https://github.com/Joehoel/throwback/blob/aba866ad8f5493d8c8e74bc1859449f82049d54d/android/app/src/main/java/fyi/kuijper/throwback/onedrive/DescriptionResolver.kt#L30)
   kan 128 + 256 + 512 + 1.024 KiB lezen voor de eerste MiB. Vergelijk dit met één
   begrensde JPEG-stroom die stopt bij de eerste beeldgegevens. Controleer bij 206 het

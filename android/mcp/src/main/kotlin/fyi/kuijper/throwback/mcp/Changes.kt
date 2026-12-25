@@ -49,8 +49,10 @@ internal class Changes(
         journal.locked { if (pending().any { it.photo == ref.photo }) throw ToolError("verification_required") }
         val (details, original) = source.original(ref)
         val edited = try {
+            // The approval window has to show the original. Refuse now if it cannot.
+            preview(original)
             JpegEditor.edit(original, edits)
-        } catch (_: IllegalArgumentException) {
+        } catch (_: Exception) {
             throw ToolError("unsupported_edit")
         }
         if (edited.size > MAX_JPEG || edited.contentEquals(original)) throw ToolError("no_supported_change")
@@ -72,7 +74,7 @@ internal class Changes(
 
     suspend fun apply(key: String): PhotoRef {
         val (ref, edits, record) = proposals.remove(key) ?: throw ToolError("expired_proposal")
-        if (source.editor == null) throw ToolError("read_only")
+        val editor = source.editor ?: throw ToolError("read_only")
         val (details, original) = source.original(ref)
         val edited = JpegEditor.edit(original, edits)
         check(original.digest() == record.original && edited.digest() == record.expected)
@@ -83,7 +85,6 @@ internal class Changes(
             val previous = pending()
             if (previous.any { it.photo == ref.photo }) throw ToolError("verification_required")
             source.verify(ref)
-            val editor = source.editor ?: throw ToolError("read_only")
             val updated = editor.replace(ref, edited) {
                 journal.save(Json.encodeToString(previous + record))
             }

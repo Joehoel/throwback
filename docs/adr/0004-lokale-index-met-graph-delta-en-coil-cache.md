@@ -6,7 +6,7 @@ Gekozen architectuur (volgt Google's aanbevolen "netwerk → database → UI"-pa
 
 - **Room (SQLite)** is de lokale index en bron van waarheid; de Fotoshow speelt uitsluitend uit de index.
 - **Microsoft Graph `delta`** (`/me/drive/root/delta`, delegated, scope `Files.Read`) vult de index. De eerste crawl streamt pagina's binnen — afspelen begint zodra de eerste pagina er is. De `@odata.deltaLink` wordt bewaard; volgende keren halen we alleen wijzigingen op. Geen webhooks (bestaan niet voor consumenten-OneDrive) — we pollen delta bij opstart.
-- **Coil** verzorgt beeldladen met een geheugen- + schijfcache met harde maximum-grootte. We laden TV-formaat thumbnails (~1920px) i.p.v. volle resolutie. Thumbnail-/download-URL's zijn kortlevend en worden niet opgeslagen — vlak vóór weergave ververs je ze per `id`.
+- **Coil** verzorgt beeldladen met een begrensde geheugencache. We laden TV-formaat thumbnails (~1920px) i.p.v. volle resolutie. Thumbnail-/download-URL's zijn kortlevend en worden niet opgeslagen — vlak vóór weergave ververs je ze per `id`.
 - **Afspeellijst** in geheugen: een geschudde lijst van foto-`id`'s + `currentIndex` (O(1) vooruit/terug), met een prefetch-venster rond de huidige positie.
 
 ## Considered Options
@@ -26,7 +26,6 @@ In de [proef met één map](https://github.com/Joehoel/throwback/blob/4d35c001ae
 Gevolgen voor het ontwerp:
 - **Initiële index gaat via een recursieve `children`-crawl** in plaats van delta. `children` levert per foto de `description`, en tijdens het aflopen kennen we per map al de gebeurtenis + jaar (uit het pad). Streamt map-voor-map, dus afspelen kan vroeg starten.
 - **Delta blijft een latere optimalisatie** voor goedkoop incrementeel verversen — eventueel hybride: delta om te detecteren *wat* veranderde, en alleen voor die items de `description` bijhalen (per `GET`/`$batch`).
-- Implementatiedetail: de lokale index is **handgeschreven SQLite** (`PhotoDb`) i.p.v. Room — zelfde rol, geen KSP/annotation-processing (lager bouwrisico met AGP 9).
 
 ## Update 2 (2026-05-29) — hybride delta-verversing, ingebedde EXIF-bijschriften, geocoden bij indexeren
 
@@ -39,35 +38,19 @@ Empirisch onderzocht op de echte familie-bibliotheek (read-only via het toestel-
   `ImageDescription` + XMP `dc:description`/`dc:title`. Oudere foto's hadden dat nog wél in
   `driveItem.description` (OneDrive extraheerde het toen). **Gevolg:** als `driveItem.description` leeg is,
   lezen we het bijschrift uit de ingebedde metadata. EXIF/XMP zit vooraan in de JPEG (binnen ~16 KB), dus
-  een Range-`GET` van de eerste 32 KB volstaat — geen volledige download. Zie `ExifCaption` /
-  `EmbeddedCaptionText`. Geen extra Graph-scope nodig (`Files.Read` mag content lezen).
-- **Hybride verversing.** Eerste keer (en na een logica-upgrade, via een `reconcile_tag` in `meta`) een
-  volledige `children`-crawl; daarna seedt `token=latest` een `@odata.deltaLink` en draait een
-  periodieke (10 min) delta-lus die alleen wijzigingen ophaalt. Delta levert geen `description`, dus per
-  gewijzigd item halen we het volledige item op (+ dezelfde EXIF-fallback). Verwijderingen komen als
-  `deleted`-facet binnen en vallen uit de lopende afspeellijst. Nieuwe/bewerkte foto's verschijnen
-  zónder herstart (de show leest elke dia opnieuw uit de index).
-- **Locatie wordt bij het indexeren gegeocodet** naar een plaats-label (kolom `place`, schema v3),
-  i.p.v. per weergave op de main-flow. Label: straat (+ huisnummer), plaats, land alleen indien buiten
-  NL; zinloze "Unnamed Road" valt weg. Zie `PlaceResolver` / `PlaceLabel`.
-- **Migratie is additief** (`ALTER TABLE ADD COLUMN`) i.p.v. de index droppen, zodat een upgrade de grote
-  bibliotheek niet opnieuw hoeft te downloaden.
+  een begrensde Range-`GET` volstaat — geen volledige download. Zie `ExifCaption` /
+  `readMetadataHeader`. Geen extra Graph-scope nodig (`Files.Read` mag content lezen).
+- **Hybride verversing.** De eerste keer een volledige `children`-crawl; daarna haalt een periodieke
+  (10 min) delta alleen wijzigingen op. Delta levert geen `description`, dus per gewijzigd item halen
+  we het volledige item op. Verwijderingen vallen uit de lopende afspeellijst.
+- **Locatie wordt bij het indexeren gegeocodet** naar een plaats-label (kolom `place`) i.p.v. per
+  weergave. Zie `PlaceResolver` / `PlaceLabel`.
 
-## Update 3 (2026-05-30) — terug naar Room (KSP werkt op AGP 9), geocoden ontkoppeld + geclusterd
+## Update 3 (2026-05-30) — Room, geocoden ontkoppeld + geclusterd
 
-De handgeschreven SQLite (`PhotoDb`) was rommelig: bij elke schemawijziging het versienummer in de
-`SQLiteOpenHelper`-constructor bumpen + losse `if (col !in cols)`-checks in één `onUpgrade`, plus
-positionele cursor-mapping. Daarom terug naar het oorspronkelijke plan: **Room**.
-
-- **KSP blijkt te werken met AGP 9.0.1** (de reden uit Update 1 om Room te mijden vervalt). KSP
-  registreert zijn gegenereerde bronnen via de `kotlin.sourceSets`-DSL, die AGP 9's ingebouwde Kotlin
-  standaard blokkeert; de gedocumenteerde flag `android.disallowKotlinSourceSets=false` lost dat op.
-  Geverifieerd: `kspDebugKotlin` + `copyRoomSchemas` + `assembleDebug` slagen.
-- **Migraties via Room.** `version` bumpen + een `@AutoMigration` toevoegen; Room genereert de SQL uit
-  de geëxporteerde schema's (`app/schemas`) en draait 'm zelf — geen handmatige versie-detectie meer.
-  De index is een herbouwbare cache (OneDrive is bron van waarheid, ADR-0001), dus geen backward-compat:
-  `fallbackToDestructiveMigration` voor het zeldzame ontbrekende-migratie-geval (één re-crawl). De
-  legacy `claimUnassigned`-toewijzing is daarmee dode code en geschrapt.
+- **Handgeschreven Room-migraties**, met de geëxporteerde schema's in `app/schemas` als controle.
+  De index is een herbouwbare cache (OneDrive is bron van waarheid, ADR-0001). Ontbreekt een migratie,
+  dan volgt `fallbackToDestructiveMigration` met één re-crawl.
 - **Eén model.** `PhotoRow` is tegelijk domeinmodel én Room-`@Entity` — geen aparte entity + mapper +
   doorgeef-wrapper (die voegde niets toe). De `@Dao` ís de persistentie-interface; de engines praten er
   rechtstreeks tegenaan via suspend-functies (Room dispatcht zelf, dus de `withContext(Dispatchers.IO)`

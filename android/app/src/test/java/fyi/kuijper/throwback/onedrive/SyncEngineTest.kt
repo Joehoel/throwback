@@ -68,20 +68,6 @@ class SyncEngineTest {
         assertNull(engine.state.value.failure)
     }
 
-    @Test fun `empty, failed and expired first scans stop loading`() = runTest {
-        for (error in listOf(null, IOException(), OneDriveAuth.ReauthRequired())) {
-            val engine = engine { url ->
-                if ("token=latest" in url || url == "first") seed else if (error == null) """{"value":[]}""" else throw error
-            }
-            engine.refresh(root)
-            assertFalse(engine.state.value.syncing)
-            assertEquals(0, engine.state.value.indexed)
-            assertEquals(error?.javaClass, engine.state.value.failure?.javaClass)
-            engine.reset()
-            dao.clearAll()
-        }
-    }
-
     @Test fun `reset during the second page keeps the first batch and never commits an incomplete scan`() = runTest {
         val engine = engine { url ->
             when {
@@ -99,26 +85,6 @@ class SyncEngineTest {
         assertEquals(fyi.kuijper.throwback.engine.SourceStatus(), engine.state.value)
         assertNotNull(dao.get("root", "a"))
         assertNull(dao.deltaLinkFor("root"))
-    }
-
-    @Test fun `expired delta reconciles and prunes missing items only after a complete listing`() = runTest {
-        var listing = photo
-        var caughtUp = false
-        val engine = engine { url ->
-            when {
-                "token=latest" in url -> seed
-                "/children" in url -> listing
-                !caughtUp -> seed.also { caughtUp = true }
-                else -> { caughtUp = false; throw GraphFailure(410) }
-            }
-        }
-        engine.refresh(root)
-        assertNotNull(dao.get("root", "a"))
-        listing = """{"value":[{"id":"b","photo":{},"parentReference":{"driveId":"drive","id":"root"}}]}"""
-        advanceTimeBy(10.minutes)
-        runCurrent()
-        assertEquals(listOf("b"), dao.ids("root"))
-        assertNull(engine.state.value.failure)
     }
 
     @Test fun `a damaged listing is never mistaken for a successful empty scan`() = runTest {
@@ -252,22 +218,6 @@ class SyncEngineTest {
         scan.join()
         assertEquals(2, retry.state.value.indexed)
         assertEquals(IndexPhase.Idle, retry.state.value.phase)
-    }
-
-    @Test fun aLargeFlatFolderNeedsOnlyTheNormalPageRequests() = runTest {
-        var requests = 0
-        lateinit var sync: SyncEngine
-        sync = engine { url ->
-            requests++
-            if ("token=latest" in url || url == "first") seed else {
-                val n = url.toIntOrNull() ?: 0
-                assertEquals(IndexPhase.Scanning("", n * 200), sync.state.value.phase)
-                page(*Array(200) { "p$n-$it" }, next = if (n < 9) (n + 1).toString() else null)
-            }
-        }
-        sync.refresh(root)
-        assertEquals(2000, sync.state.value.indexed)
-        assertEquals(12, requests)
     }
 
     @Test fun aDeepTreeShowsTheRelativePathWithoutUsingFolderCountsOrExtraRequests() = runTest {

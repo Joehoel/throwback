@@ -78,9 +78,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     // Load errors are routed via handleError (re-login etc.).
     private val picker = FolderPicker(provider.browser, viewModelScope, ::handleError)
 
-    // Determined synchronously at start from SharedPreferences: connected → Booting (Loading), never the
-    // connect screen. Avoids the connect-screen flash that occurred when the initial value was
-    // NeedsConnect while the async DB read was still running.
+    // Read synchronously, so a connected TV never flashes the connect screen.
     private val navFlow = MutableStateFlow<Nav>(
         if (provider.account.value == Account.Connected) Nav.Booting else Nav.Connect
     )
@@ -212,6 +210,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
 
     fun openFolder(crumb: Crumb) = picker.open(crumb)
     fun back() = picker.back()
+    fun reloadFolders() = picker.openRoot()
     fun selectSuggestion(suggestion: FolderSuggestion) = onFolderChosen(Crumb(suggestion.id, suggestion.name))
     fun selectCurrentFolder() { picker.chooseCurrent()?.let(::onFolderChosen) }
 

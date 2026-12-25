@@ -19,7 +19,7 @@ object DesktopDrive {
     private val vault = DesktopVault(file)
 
     fun configure(): Unit = runBlocking {
-        val console = checkNotNull(System.console()) { "Open an interactive terminal to link OneDrive." }
+        val console = checkNotNull(terminal()) { "Open an interactive terminal to link OneDrive." }
         val clientId = OneDriveAuth.desktopId ?: checkNotNull(console.readLine("Public MCP client ID (see docs/infrastructure.md): "))
         val write = console.readLine("Request Files.ReadWrite for approved JPEG edits? Type WRITE to enable [read only]: ") == "WRITE"
         val auth = OneDriveAuth.desktop(clientId.trim(), write)
@@ -64,8 +64,14 @@ object DesktopDrive {
             active = grant::checkActive, token = ::accessToken)
     }
 
+    // JDK 22 to 24 also return a console when stdin is a pipe. For serve that is the MCP stream itself.
+    // Older versions lack isTerminal and only return an interactive console.
+    private fun terminal(): Console? = System.console()?.takeIf { console ->
+        Console::class.java.methods.find { it.name == "isTerminal" }?.invoke(console) != false
+    }
+
     private fun askPassword(): CharArray {
-        System.console()?.let { return checkNotNull(it.readPassword("Local Throwback passphrase: ")) }
+        terminal()?.let { return checkNotNull(it.readPassword("Local Throwback passphrase: ")) }
         check(!GraphicsEnvironment.isHeadless())
         var password: CharArray? = null
         SwingUtilities.invokeAndWait {

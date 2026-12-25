@@ -34,6 +34,7 @@ class FolderPicker(
     val state: StateFlow<State> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var interrupted = false
 
     fun cancel() { loadJob?.cancel() }
 
@@ -42,13 +43,15 @@ class FolderPicker(
         _state.value = State()
     }
 
+    /** Choosing a folder can interrupt its listing. Without a new one the folder looks empty. */
     fun cancelPreparing() {
-        _state.value = state.value.copy(selected = null)
+        if (interrupted) load(state.value.path) else _state.value = state.value.copy(selected = null)
     }
 
     /** Keep the picker visible while the first photos arrive. */
     fun markPreparing(selected: Crumb) {
         cancel()
+        interrupted = state.value.loading
         _state.value = _state.value.copy(selected = selected, loading = false)
     }
 

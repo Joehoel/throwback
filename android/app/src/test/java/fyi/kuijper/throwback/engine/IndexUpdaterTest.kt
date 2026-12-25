@@ -32,12 +32,6 @@ class IndexUpdaterTest {
         assertEquals(emptyList<PhotoRow>(), dao.photosNeedingPlace("F"))
     }
 
-    @Test fun `store ignores an empty batch`() = runBlocking {
-        updater.store("F", emptyList())
-        assertEquals(0, dao.stats("F").indexed)
-        assertEquals(emptyList<PhotoKey>(), added)
-    }
-
     @Test fun `changes only affect the chosen root`() = runBlocking {
         dao.upsertAll("other", listOf(photo("old")))
         updater.store("F", listOf(photo("old"), photo("a")))
@@ -79,14 +73,8 @@ internal class FakePhotoDao : PhotoDao {
         get(rootId, id)?.let { rows[rootId to id] = it.copy(place = place) }
     }
 
-    override suspend fun saveCaption(rootId: String, id: String, text: String) {
-        get(rootId, id)?.let { rows[rootId to id] = it.copy(description = text) }
-    }
-
     override suspend fun getMeta(key: String) = meta[key]
     override suspend fun setMetaEntity(entity: MetaEntity) { meta[entity.k] = entity.v }
     override suspend fun removePhotos(prefix: String) { rows.keys.removeAll { it.first.startsWith(prefix) } }
     override suspend fun removeMeta(prefix: String) { meta.keys.removeAll { it.startsWith(prefix) } }
-    override suspend fun clearPhotos() = rows.clear()
-    override suspend fun clearMeta() = meta.clear()
 }

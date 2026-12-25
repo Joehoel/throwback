@@ -12,7 +12,6 @@ package fyi.kuijper.throwback.library
  * its ~64 KB marker limit, with XMP and an ICC `APP2` after it — so the caption (in EXIF/XMP near the
  * front) is lost unless the slice reaches SOS. [headerEnd] reports where SOS begins; when the headers
  * run past the bytes in hand it reports a "need at least this much" value so the caller can widen.
- * Android-free, so it unit-tests without a device.
  *
  * Bounds we lean on (EXIF/JEITA + Adobe XMP specs): a single EXIF `APP1` is ≤ ~64 KB and is the first
  * segment after SOI; Standard XMP is likewise one ≤ ~64 KB `APP1`. So for ordinary photos SOS sits
@@ -49,6 +48,10 @@ object JpegSegments {
             if (i + 2 > bytes.size) return maxOf(i, bytes.size + 1) // can't read a marker → need ≥ here
             if (u8(bytes, i) != 0xFF) return null                   // not at a marker → malformed
             val marker = u8(bytes, i + 1)
+            if (marker == 0xFF) {                                   // optional fill byte before the marker
+                i++
+                continue
+            }
             if (marker == SOS || marker == EOI) return i + SOS_MARKER_LEN   // headers complete (2-byte marker)
             if (marker == TEM || marker in 0xD0..0xD7) {            // standalone markers carry no length
                 i += 2

@@ -105,9 +105,6 @@ interface PhotoDao {
     @Query("DELETE FROM photo WHERE rootId = :rootId AND id IN (:ids)")
     suspend fun deleteIds(rootId: String, ids: List<String>)
 
-    @Query("UPDATE photo SET description = :text WHERE rootId = :rootId AND id = :id AND description IS NULL")
-    suspend fun saveCaption(rootId: String, id: String, text: String)
-
     @Query("SELECT * FROM photo WHERE rootId = :rootId AND lat IS NOT NULL AND lon IS NOT NULL AND place IS NULL")
     suspend fun photosNeedingPlace(rootId: String): List<PhotoRow>
 
@@ -145,16 +142,4 @@ interface PhotoDao {
         removeMeta("delta_link:$prefix")
         removeMeta("last_checked:$prefix")
     }
-
-    @Transaction
-    suspend fun clearAll() {
-        clearPhotos()
-        clearMeta()
-    }
-
-    @Query("DELETE FROM photo")
-    suspend fun clearPhotos()
-
-    @Query("DELETE FROM meta")
-    suspend fun clearMeta()
 }

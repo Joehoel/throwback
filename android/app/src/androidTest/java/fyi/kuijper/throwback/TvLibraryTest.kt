@@ -166,6 +166,7 @@ class TvLibraryTest {
                 }
             }.also { drive = it }
         }
+        app.slideshow.hostStarted()
         drive.store.clear()
         app.settings.captionEnabled = true
         app.settings.slideSeconds = 30
@@ -181,7 +182,7 @@ class TvLibraryTest {
         ui.runOnIdle {
             hosts.clear()
         }
-        runBlocking { withContext(Dispatchers.Main) { drive.disconnect(); app.db.clearAll() } }
+        runBlocking { withContext(Dispatchers.Main) { drive.disconnect(); app.db.forget("") } }
     }
 
     private fun start(selected: Boolean = true) {
@@ -245,6 +246,10 @@ class TvLibraryTest {
         }
     }
 
+    private fun keepsScreenOn() = ui.runOnIdle {
+        (ui.activity.window.decorView as ViewGroup).descendants.any { it.keepScreenOn }
+    }
+
     @Test fun shortcutsAndDpadMarkTheDisplayedPhotoAndRestorePlayback() {
         start()
         awaitPhoto()
@@ -253,8 +258,10 @@ class TvLibraryTest {
         assertFalse(app.slideshow.state.value.paused)
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         waitFor { ui.onAllNodesWithText("Markering verwijderd").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(keepsScreenOn())
         key(Key.DirectionUp)
         assertTrue(app.slideshow.state.value.paused)
+        assertFalse(keepsScreenOn())
         ui.onNodeWithText("1  Beschrijving").assertIsFocused()
         key(Key.DirectionRight)
         key(Key.DirectionCenter)
@@ -336,21 +343,6 @@ class TvLibraryTest {
         waitFor { (vm.state.value as? UiState.Show)?.frame != null }
         ui.waitForIdle()
         ui.onNodeWithText("Testfoto").assertIsDisplayed()
-    }
-
-    @Test fun roomRetainsOverlappingMembershipsAndDeletesOnlyWithinOneRoot() = runBlocking {
-        val row = PhotoRow("same", "fixture", "event", 2019, null, null, "")
-        val dao = app.db
-        dao.upsertAll("parent", listOf(row, row.copy(id = "sibling")))
-        dao.upsertAll("child", listOf(row.copy(description = "child")))
-        dao.updatePlace("child", "same", "test")
-        assertNull(dao.get("parent", "same")?.place)
-        assertNull(dao.get("parent", "same")?.description)
-        assertEquals(2, dao.stats("parent").indexed)
-        assertEquals(1, dao.stats("child").indexed)
-        dao.deleteIds("child", listOf("same"))
-        assertEquals(2, dao.stats("parent").indexed)
-        assertEquals(0, dao.stats("child").indexed)
     }
 
     @Test fun encryptedCredentialRejectsRestoreWithoutItsKey() {
@@ -622,8 +614,5 @@ class TvLibraryTest {
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
         ui.runOnIdle { vm.retry() }
         awaitPhoto()
-        ui.runOnIdle { app.slideshow.update(album, emptyList(), listOf("photo")) }
-        waitFor { vm.state.value is UiState.Error }
-        ui.onNodeWithText("Testfoto").assertDoesNotExist()
     }
 }

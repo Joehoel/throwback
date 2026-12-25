@@ -24,6 +24,7 @@ internal interface Releases {
 
 internal object GitHub : Releases {
     private const val REPO = "Joehoel/throwback"
+    private const val LATE = "GitHub did not respond in time. Nothing was installed. Try again later."
     private val http by lazy {
         HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build()
@@ -39,7 +40,7 @@ internal object GitHub : Releases {
         }
     }
 
-    override fun latest(): Release = bounded(30) {
+    override fun latest(): Release = bounded(30, LATE) {
         parse(get("https://api.github.com/repos/$REPO/releases/latest", 1_000_000).decodeToString())
     }
 
@@ -58,7 +59,7 @@ internal object GitHub : Releases {
 
     override fun download(release: Release, destination: Path): ApkInfo {
         val tag = release.tag
-        val bytes = bounded(75) {
+        val bytes = bounded(75, LATE) {
             get("https://github.com/$REPO/releases/download/$tag/throwback-$tag.apk", release.size)
         }
         if (bytes.size != release.size) fail("invalid_apk", "The release checksum does not match.")

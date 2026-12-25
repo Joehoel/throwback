@@ -5,9 +5,8 @@ Research from 12 September 2026, originally recorded in
 
 ## Finding
 
-For a complete synchronized index, use the documented drive-root delta endpoint for OneDrive
-Personal and derive the selected subtree from the parent ids. The initial
-[MCP plan](../design/mcp-server.md) only needs paged reads within the chosen folder.
+Delta on a selected folder is undocumented. The app therefore treats it as optional and never falls
+back to the drive-root feed. See [ADR-0004, update 6](../adr/0004-lokale-index-met-graph-delta-en-coil-cache.md).
 
 The current Microsoft Graph v1.0 reference, updated June 6, 2026, describes `driveItem: delta` as tracking
 a DriveItem and its children, and several generated SDK snippets expose an item-id request builder. The
@@ -16,7 +15,7 @@ same reference's normative **HTTP request** section, however, lists only root fo
 `/items/{item-id}/delta` as an HTTP contract. Historical reports that item-scoped delta worked for some
 OneDrive Personal accounts do not turn that inconsistency into a production guarantee.
 
-The documented root feed is sufficient. Microsoft requires delta—not a paged `children` crawl—for an
+Microsoft requires delta—not a paged `children` crawl—for an
 initial complete representation when concurrent writes are possible. The client follows the returned
 opaque `@odata.nextLink` values until Graph returns `@odata.deltaLink`, then stores and replays that full
 link. It never constructs or parses a delta token. A `410 Gone` starts a fresh enumeration from the
@@ -29,11 +28,11 @@ Graph also documents that:
 - identity and ancestry must therefore use item ids, not paths; and
 - a deleted folder is removed only after all changes have been synchronized.
 
-## Implications for a future index
+## Implications for the index
 
-The root feed can include items outside the selected folder. Account for that wider access before
-enabling synchronization. A folder move can change the scope of every descendant. Recompute membership
-from the parent ids after the full traversal and check current ancestry before returning photo data.
+The root feed can include items outside the selected folder, so the app avoids it. A folder move can
+change the scope of every descendant without replaying them. The app then rescans the selected folder
+and checks current ancestry before returning photo data.
 
 ## Primary source
 

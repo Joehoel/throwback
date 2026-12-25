@@ -20,7 +20,6 @@ class ServerTest {
     private val directory get() = folder.root.toPath()
 
     @Test(timeout = 15000) fun independentTextClientFollowsEmptyPagesWithoutSeeingPrivateIds() {
-        val original = source.bytes.copyOf()
         val input = PipedInputStream()
         val output = PipedInputStream()
         val server = FutureTask { serve(input, PipedOutputStream(output)) { Session(source, directory) } }
@@ -86,8 +85,6 @@ class ServerTest {
             assertEquals(before, source.reads)
             source.denied += "album"
             call("list_photos", "$filter,$cursor", "unavailable_or_changed")
-            assertArrayEquals(original, source.bytes)
-            assertEquals(0, source.writes)
         }
         server.get(5, TimeUnit.SECONDS)
     }

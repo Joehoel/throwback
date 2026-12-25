@@ -20,14 +20,13 @@ internal suspend fun loadSlide(
     context: Context,
     freshLink: suspend () -> String,
     id: String,
-    longestEdge: Int,
     decoder: (suspend (String) -> Bitmap?)? = null,
 ): SlideImage = withContext(Dispatchers.Default) {
     suspend fun decode(url: String): Bitmap {
         if (decoder != null) return decoder(url) ?: throw IOException()
         // The session-owned SlideWindow is the only cache for decoded photos.
         val request = ImageRequest.Builder(context).data(url).allowHardware(false)
-            .size(longestEdge, longestEdge).precision(Precision.INEXACT)
+            .size(SLIDE_EDGE, SLIDE_EDGE).precision(Precision.INEXACT)
             .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
         return when (val result = SingletonImageLoader.get(context).execute(request)) {
             is SuccessResult -> result.image.toBitmap()

@@ -21,10 +21,12 @@ internal class LocalFile(private val file: Path) {
 
     fun read() = if (Files.notExists(file)) null else Files.readString(file)
 
-    fun save(text: String) {
+    fun save(text: String) = save(text.encodeToByteArray())
+
+    fun save(bytes: ByteArray) {
         val temp = Files.createTempFile(file.parent, "pending-", ".tmp")
         try {
-            Files.writeString(temp, text)
+            Files.write(temp, bytes)
             FileChannel.open(temp, WRITE).use { it.force(true) }
             Files.move(temp, file, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {

@@ -20,9 +20,10 @@ internal class Dissolve<T : Any> {
                 outgoing = current
                 frozen = progress
             }
+            // Returning to the photo that is still visible continues from its pose.
+            progress = if (outgoing === image) frozen else 0f
             if (outgoing === image) outgoing = null
             current = image
-            progress = 0f
             fadeStart = now
         }
         // Rechecking a single-photo album must not snap back to the start of the move.

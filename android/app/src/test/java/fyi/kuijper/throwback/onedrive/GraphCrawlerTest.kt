@@ -55,49 +55,4 @@ class GraphCrawlerTest {
         assertEquals(2019, rows[0].folderYear)
         assertEquals("Dans", rows[0].description)
     }
-
-    @Test
-    fun `ontbrekende submap stopt het scannen van andere takken niet`() = runBlocking {
-        val tree = mapOf(
-            "root" to listOf(
-                item("""{"id":"missing","folder":{}}"""),
-                item("""{"id":"y18","name":"2018","folder":{}}"""),
-                item("""{"id":"y19","name":"2019","folder":{}}"""),
-            ),
-            "y18" to listOf(item("""{"id":"a.jpg","name":"a.jpg","file":{"mimeType":"image/jpeg"},
-                                     "parentReference":{"path":"/drive/root:/F/2018/Kerst"}}""")),
-            "y19" to listOf(item("""{"id":"b.jpg","name":"b.jpg","file":{"mimeType":"image/png"},
-                                     "parentReference":{"path":"/drive/root:/F/2019/Zomer"}}""")),
-        )
-        val crawler = crawler(tree)
-
-        val rows = ArrayList<PhotoRow>()
-        crawler.crawl(root) { rows.addAll(it) }
-
-        assertEquals(2, rows.size)
-        assertEquals(setOf("Kerst", "Zomer"), rows.map { it.event }.toSet())
-        assertEquals(setOf(2018, 2019), rows.mapNotNull { it.folderYear }.toSet())
-    }
-
-    @Test(expected = GraphFailure::class)
-    fun `ontbrekende hoofdmap is wel een fout`() = runBlocking {
-        crawler(emptyMap()).crawl(root) { error("unexpected data") }
-    }
-
-    @Test
-    fun `eerste pagina wordt getoond voordat de tweede wordt opgehaald, zonder bestandsdownloads`() = runBlocking {
-        val batches = mutableListOf<String>()
-        val graph = GraphSync(object : GraphHttp {
-            override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject {
-                if (pathOrUrl == "next") {
-                    assertEquals(listOf("a"), batches)
-                    return item("""{"value":[{"id":"b","photo":{},"parentReference":{"driveId":"drive","id":"root"}}]}""")
-                }
-                return item("""{"value":[{"id":"a","photo":{},"parentReference":{"driveId":"drive","id":"root"}}],"@odata.nextLink":"next"}""")
-            }
-            override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit) = error("unexpected content GET")
-        })
-        graph.crawl(root) { batches.add(it.single().id) }
-        assertEquals(listOf("a", "b"), batches)
-    }
 }

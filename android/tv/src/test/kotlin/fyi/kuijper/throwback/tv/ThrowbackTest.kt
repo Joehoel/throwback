@@ -64,6 +64,8 @@ class ThrowbackTest {
     @Test fun addressesRequireExplicitPairingPort() {
         assertEquals(address, Address.parse("192.168.1.50", defaultPort = 5555))
         assertEquals("[::1]:1234", Address.parse("[::1]:1234").toString())
+        for (address in listOf("[fe80::1%en0]:5555", "[fe80::1%4]:5555")) assertEquals(address, Address.parse(address).toString())
+        error("invalid_address") { Address.parse("[fe80::1%]:5555") }
         error("missing_port") { Address.parse("tv") }
         error("invalid_address") { Address.parse("tv:65536") }
         error("invalid_address") { Address.parse("tv;reboot:23") }
@@ -185,6 +187,11 @@ class ThrowbackTest {
         error("not_installed") { saved.install(updateOnly = true) { _, _ -> true } }
         assertEquals(Status(null, null), saved.status())
         assertEquals(0, installed)
+    }
+
+    @Test fun aSlowReleaseServerIsNotBlamedOnTheTv() {
+        val failure = error("timeout") { bounded(0, "GitHub is slow") { Thread.sleep(1_000) } }
+        assertEquals("GitHub is slow", failure.message)
     }
 
     @Test fun hidesTransportDetailsButPreservesSpecificFailures() {

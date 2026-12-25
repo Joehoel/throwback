@@ -19,7 +19,7 @@ const make = (directory: string) =>
     )
 
     const save = Effect.fn("LocalClients.save")(function* (clients: Clients) {
-      const contents = yield* encodeProperties(clients)
+      const contents = encodeProperties(clients)
       const temp = yield* fs.makeTempFileScoped({ directory })
 
       yield* fs.writeFileString(temp, contents)

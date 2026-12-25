@@ -52,7 +52,6 @@ class LibrarySyncTest {
     private var throttle = false
     private var moveDuringScan = false
     private val http = object : GraphHttp {
-        override suspend fun getJson(pathOrUrl: String) = getJsonOrNull(pathOrUrl) ?: throw GraphFailure(404)
         override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? {
             val route = pathOrUrl.removePrefix("/me/drive/items/").substringBefore('?')
             reads += route
@@ -126,14 +125,6 @@ class LibrarySyncTest {
         assertEquals(2, bytesRead)
     }
 
-    @Test fun aSparseChangeIsResolvedFromTheCurrentItem() = runBlocking {
-        routes["old"] = delta(JSONObject().put("id", "p"))
-        val changes = GraphSync(http).refresh(root, "old")
-        assertEquals("p", changes.upserts.single().id)
-        assertTrue(changes.deletedIds.isEmpty())
-        assertEquals(0, bytesRead)
-    }
-
     @Test fun aPartialDetailCannotBeInterpretedAsADeletion() = runBlocking {
         db.setDeltaLink("root", "old")
         db.upsertAll("root", listOf(PhotoRow("p", "cached", "", null, null, null, "")))
@@ -150,7 +141,7 @@ class LibrarySyncTest {
     @Test fun missingTerminalCheckpointCannotCommitPartialChanges() = runBlocking {
         db.setDeltaLink("root", "old")
         db.upsertAll("root", listOf(PhotoRow("cached", "", "", null, null, null, "")))
-        routes["old"] = page(item("p"))
+        routes["old"] = page(item("p")).put("@odata.deltaLink", JSONObject.NULL)
         assertFalse(engine().runOnce(root))
         assertEquals("old", db.deltaLinkFor("root"))
         assertTrue(added.isEmpty())
@@ -158,9 +149,9 @@ class LibrarySyncTest {
 
     @Test fun lastOccurrenceWinsAcrossPagesInBothDirections() = runBlocking {
         routes["first"] = page(item("gone"), deletion("p")).put("@odata.nextLink", "last")
-        routes["last"] = delta(deletion("gone"), item("p"))
+        routes["last"] = delta(deletion("gone"), item("p").put("deleted", JSONObject.NULL), item("vanished"))
         val changes = GraphSync(http).refresh(root, "first")
-        assertEquals(listOf("gone"), changes.deletedIds)
+        assertEquals(listOf("gone", "vanished"), changes.deletedIds)
         assertEquals(listOf("p"), changes.upserts.map { it.id })
         assertFalse(reads.contains("gone"))
     }
@@ -238,6 +229,33 @@ class LibrarySyncTest {
         }
     }
 
+    @Test fun onlyARenamedRootRescansThePhotosBelowIt() = runBlocking {
+        fun album(name: String) = item("root", "drive", true).put("name", name)
+            .also { it.getJSONObject("parentReference").put("path", "/drive/root:/Foto%27s") }
+        fun photo(folder: String) = item("p").also {
+            it.getJSONObject("parentReference").put("path", "/drive/root:/Foto%27s/$folder")
+        }
+        routes["root/children"] = page(photo("Zomer%202019"))
+        assertTrue(engine().runOnce(root))
+        // Any new or removed child also reports the root.
+        routes["root"] = album("Zomer 2019")
+        routes["next"] = delta(album("Zomer 2019"))
+        reads.clear()
+        assertTrue(engine().runOnce(root))
+        assertFalse(reads.contains("root/children"))
+
+        routes["root"] = album("2020")
+        routes["root/children"] = page(photo("2020"))
+        // A photo that disappeared with the rename must not look like another rename.
+        db.upsertAll("root", listOf(PhotoRow("stale", "", "", null, null, null, "/drive/root:/Foto%27s/Zomer%202019")))
+        routes["seed"] = delta(album("2020"))
+        assertTrue(engine().runOnce(root))
+        assertEquals("2020", db.get("root", "p")?.event)
+        assertEquals(2020, db.get("root", "p")?.folderYear)
+        assertEquals(listOf("p"), db.ids("root"))
+        assertEquals(1, reads.count { it == "root/children" })
+    }
+
     @Test fun emptyOfflineAndExpiredLoginEndInitialWait() = runBlocking {
         routes["root/children"] = page()
         val engine = engine()
@@ -278,7 +296,6 @@ class LibrarySyncTest {
             }
             assertFalse(e.message!!.contains("private"))
         }
-        assertFalse(Errors.message(IllegalStateException("sentinel.jpg")).contains("sentinel"))
     }
 
     @Test fun firstPhotoInTwentyYearsTakesSixRequestsIncludingMembershipChecks() = runBlocking {

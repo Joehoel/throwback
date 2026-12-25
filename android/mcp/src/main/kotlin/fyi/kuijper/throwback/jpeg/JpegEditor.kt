@@ -9,6 +9,7 @@ import com.drew.metadata.exif.ExifIFD0Directory
 import com.drew.metadata.exif.GpsDirectory
 import com.drew.metadata.xmp.XmpDirectory
 import fyi.kuijper.throwback.library.ExifCaption
+import fyi.kuijper.throwback.library.cleanCaption
 import java.nio.ByteBuffer
 import javax.xml.stream.XMLInputFactory
 import javax.xml.stream.XMLStreamConstants
@@ -25,9 +26,11 @@ data class Edits(
 
 object JpegEditor {
     /** Never expose partial output or include untrusted metadata in an error. */
-    fun edit(original: ByteArray, changes: Edits): ByteArray = try {
-        require(changes != Edits())
-        changes.description?.let { require(it.isNotBlank() && !changes.clearDescription) }
+    fun edit(original: ByteArray, edits: Edits): ByteArray = try {
+        require(edits != Edits())
+        // Write the text as the TV reads it, without newlines or outer whitespace.
+        val changes = edits.copy(description = edits.description?.let { requireNotNull(cleanCaption(it)) })
+        require(changes.description == null || !changes.clearDescription)
         changes.location?.let {
             require(!changes.clearLocation && it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0)
         }

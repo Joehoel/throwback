@@ -33,7 +33,7 @@ data class Address(val host: String, val port: Int) {
 
     companion object {
         fun parse(input: String, defaultPort: Int? = null): Address {
-            val parsed = Regex("""(?:\[([a-fA-F0-9:.%]+)]|([\w.-]+))(?::(\d{1,5}))?""").matchEntire(input)
+            val parsed = Regex("""(?:\[([a-fA-F0-9:.]+(?:%[\w.-]+)?)]|([\w.-]+))(?::(\d{1,5}))?""").matchEntire(input)
                 ?: fail("invalid_address", "Use host:port or [IPv6]:port.")
             val (ipv6, host, port) = parsed.destructured
             return Address(ipv6.ifEmpty { host }, port.toIntOrNull() ?: defaultPort

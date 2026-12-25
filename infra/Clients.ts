@@ -1,4 +1,4 @@
-import { Config, Effect, Schema, String } from "effect"
+import { Config, Schema, String } from "effect"
 
 import clientProperties from "./client-properties.json" with { type: "json" }
 import { ClientId } from "./entra/Ids.ts"
@@ -15,7 +15,4 @@ export type Clients = typeof Clients.Type
 
 export const configuredClients = Config.schema(Clients.pipe(Schema.encodeKeys(clientKeys)))
 
-export const encodeProperties = (clients: Clients) =>
-  Schema.encodeEffect(Clients)(clients).pipe(
-    Effect.map(({ mcp, tv }) => `${clientKeys.tv}=${tv}\n${clientKeys.mcp}=${mcp}\n`),
-  )
+export const encodeProperties = ({ mcp, tv }: Clients) => `${clientKeys.tv}=${tv}\n${clientKeys.mcp}=${mcp}\n`

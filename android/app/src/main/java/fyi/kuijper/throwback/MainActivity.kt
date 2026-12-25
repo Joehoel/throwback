@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.lifecycle.lifecycleScope
-import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import fyi.kuijper.throwback.remote.Reply
 import fyi.kuijper.throwback.ui.ConnectFlow
@@ -27,6 +26,18 @@ class MainActivity : ComponentActivity() {
         if (hasWindowFocus()) vm.control(command, showHint) else Reply(error = "not_in_focus")
     }
 
+    private val container get() = (application as ThrowbackApp).container
+
+    override fun onStart() {
+        super.onStart()
+        container.slideshow.hostStarted()
+    }
+
+    override fun onStop() {
+        container.slideshow.hostStopped()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         control.start(lifecycleScope)
@@ -37,10 +48,9 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val appSettings = (application as ThrowbackApp).container.settings
+        val appSettings = container.settings
         // Does this device even have a screensaver settings page? (Emulators / some TV flavors don't.)
         // If not: hide the button and skip the hint.
         val screensaverConfigurable = Intent("android.settings.DREAM_SETTINGS")
@@ -83,11 +93,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Open the screensaver/daydream setting. Android TV has no guaranteed deeplink, so we try several
-     * candidates and fall back to general settings. We deliberately do NOT use a resolveActivity check:
-     * under package visibility (Android 11+) it often returns null even for settings that do exist,
-     * which would make the button do nothing. startActivity with try/catch works — the last candidate
-     * (general settings) almost always opens.
+     * Android TV has no guaranteed deeplink to the screensaver setting. Try its page and fall back to
+     * general settings.
      */
     private fun openScreensaverSettings() {
         // Only intents that either open the right page or throw cleanly. An explicit component (e.g.

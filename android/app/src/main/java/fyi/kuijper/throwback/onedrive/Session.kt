@@ -14,7 +14,7 @@ import kotlinx.coroutines.sync.withLock
 /** The Activity and DreamService use the same verified login and observe the same expiry. */
 internal class Session(
     val store: TokenStore,
-    private val onConnected: () -> Unit = {},
+    private val onConnected: () -> Unit,
     private val clearIndex: suspend () -> Unit,
 ) {
     private val _status = MutableStateFlow(if (store.isConnected) Account.Connected else Account.Disconnected)
@@ -39,16 +39,13 @@ internal class Session(
         }
     }
 
-    suspend fun signIn(ui: ConnectionUi, expected: DriveIdentity? = null) {
+    suspend fun signIn(ui: ConnectionUi) {
         val startedAt = synchronized(this) { generation }
         val dc = OneDriveAuth.tv.startDeviceCode()
         ui.showCode(SignInCode(dc.userCode, dc.verificationUri))
         val candidate = OneDriveAuth.tv.pollForTokens(dc)
         // No shared token or cached data becomes available before this independent lookup succeeds.
-        val identity = GraphClient(OkHttpGraphHttp({ candidate.accessToken })).identity()
-        if (expected != null && identity != expected) {
-            throw OneDriveAuth.LoginFailed("different_account")
-        }
+        val identity = OkHttpGraphHttp({ candidate.accessToken }).driveIdentity()
         acceptLogin(candidate, identity, startedAt)
     }
 

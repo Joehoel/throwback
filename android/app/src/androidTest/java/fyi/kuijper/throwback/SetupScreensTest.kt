@@ -3,23 +3,27 @@ package fyi.kuijper.throwback
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.tv.material3.Surface
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.ui.screens.CodeScreen
 import fyi.kuijper.throwback.ui.screens.ConnectScreen
+import fyi.kuijper.throwback.ui.screens.FolderPickerScreen
 import fyi.kuijper.throwback.ui.screens.ScreensaverHintScreen
 import fyi.kuijper.throwback.ui.screens.SettingsScreen
 import fyi.kuijper.throwback.ui.screens.indexStatusText
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
-@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 class SetupScreensTest {
     private fun show(content: @Composable () -> Unit) = ui.setContent {
         ThrowbackTheme { Surface(shape = RectangleShape) { content() } }
@@ -30,6 +34,17 @@ class SetupScreensTest {
     @Test fun welcomeStartsOnTheConnectButton() {
         show { ConnectScreen("Familiearchief") {} }
         ui.onNodeWithText("Familiearchief koppelen").assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test fun anEmptyDriveOffersToLookAgain() {
+        var reloads = 0
+        val root = UiState.PickFolder(
+            listOf(Crumb(null, "OneDrive")), emptyList(), emptyList(), loading = false, canCancel = false, preparing = false,
+        )
+        show { FolderPickerScreen(root, {}, {}, {}, {}, {}, onReload = { reloads++ }) }
+        ui.onNodeWithText("Je OneDrive heeft nog geen mappen", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Opnieuw").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        ui.runOnIdle { assertEquals(1, reloads) }
     }
 
     @Test fun codeAndVerificationAddressFitTogether() {

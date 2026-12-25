@@ -8,6 +8,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class GraphHttpTest {
     private val requests = mutableListOf<Request>()
@@ -64,6 +65,19 @@ class GraphHttpTest {
         assertArrayEquals("abc".toByteArray(), http.getBytes(url, 3))
         assertEquals("bytes=0-2", requests.single().header("Range"))
         assertArrayEquals("abcdefgh".toByteArray(), http.getBytes(url, 10))
+    }
+
+    @Test fun onlyPhotoTransfersGetMoreTimeThanAShortAnswer() = runBlocking {
+        val limits = mutableListOf<Long>()
+        val client = oneDriveHttp.newBuilder().addInterceptor { chain ->
+            limits += TimeUnit.NANOSECONDS.toSeconds(chain.call().timeout().timeoutNanos())
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("test")
+                .body("{}".toResponseBody()).build()
+        }.build()
+        val http = OkHttpGraphHttp({ "test-token" }, http = client)
+        http.getJson("/item")
+        http.getBytes("https://cdn.invalid/file", 50 * 1024 * 1024)
+        assertEquals(listOf(30L, 554L), limits)
     }
 
     @Test fun graphContentRedirectSeparatesCredentialsFromTheRangeRequest() = runBlocking {

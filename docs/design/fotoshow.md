@@ -13,11 +13,11 @@ val family = source.photos
 val years = family.between(1990, 2010)
 val memories = years.onThisDay()
 
-val show = engine.play(memories, order = Order.Shuffle, interval = 8.seconds)
+val show = engine.play(memories)
 show.next()
 show.previous()
-show.pause()
-show.resume()
+show.setPaused(true)
+show.setPaused(false)
 ```
 
 Alle drie de waarden zijn `Photos`. Een map, een album en het resultaat van een filter
@@ -71,9 +71,7 @@ interface PhotoSource {
     val status: StateFlow<SourceStatus>
 
     suspend fun refresh()
-    suspend fun reconnect(ui: ConnectionUi)
-    suspend fun disconnect()
-    suspend fun prepare(photo: PhotoRow, size: ImageSize): PreparedPhoto
+    suspend fun prepare(photo: PhotoRow): PreparedPhoto
     suspend fun metadata(photo: PhotoRow): EmbeddedMetadata?
 }
 ```
@@ -93,14 +91,15 @@ De app en de screensaver delen diezelfde koppelingen.
   taak. De speler kan intussen de eerste beschikbare Foto’s tonen.
 - **Opnieuw aanmelden.** De module vernieuwt de aanmelding zo mogelijk stilzwijgend.
   Als opnieuw toestemming nodig is, meldt `account` de toestand `Account.Expired`.
-  De app kan dan op verzoek `reconnect(tv)` starten. De screensaver opent geen
-  aanmeldscherm. Alleen hetzelfde geverifieerde account kan de koppeling hervatten.
+  ‘Opnieuw proberen’ in de app start dan `connect(tv)`. De screensaver opent geen
+  aanmeldscherm. Hetzelfde geverifieerde account hervat de koppeling. Een ander
+  account wist de oude index en kiest opnieuw een map.
 - **Storingen.** Bij een time-out meldt de module een fout via `status` en probeert ze
   het later opnieuw. Bij ingetrokken toegang tot de gekozen map meldt ze
   `rootMissing` en stopt ze de synchronisatie voor die map.
-- **Ontkoppelen.** `disconnect()` trekt de toegang via die koppeling direct in,
-  stopt lopend werk en verwijdert de bijbehorende lokale gegevens. Andere geldige
-  koppelingen behouden hun toegang tot gedeelde Foto’s.
+- **Ontkoppelen.** `disconnect()` op de provider trekt de toegang direct in,
+  stopt lopend werk en verwijdert de bijbehorende lokale gegevens. Koppelingen van
+  andere providers behouden hun toegang.
 
 ### Verdeling van het werk
 
@@ -140,12 +139,12 @@ de resultaten aan de gedeelde catalogus. Voor alle providers gelden dezelfde afs
 ### Afspelen
 
 ```kotlin
-val prepared = source.prepare(photo, target)
+val prepared = source.prepare(photo)
 val frame = prepared.forDisplay()
 ```
 
 `prepare` controleert de toegang voordat de adapter beeldgegevens ophaalt. De speler
-deelt één lopende aanvraag voor dezelfde Foto, versie en beeldmaat binnen de geldige
+deelt één lopende aanvraag voor dezelfde Foto en versie binnen de geldige
 sessie en Hoofdmap. `forDisplay` controleert vlak voor vertoning opnieuw de identiteit,
 toegang en versie, ook bij terugbladeren. Een album kan na het vooruitladen verplaatst
 zijn. Bij een gewijzigde versie vervalt het voorbereide beeld. Een time-out geeft geen

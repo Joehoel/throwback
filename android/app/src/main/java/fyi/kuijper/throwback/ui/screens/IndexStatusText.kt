@@ -48,12 +48,8 @@ data class IndexStatusText(
     val bar: IndexBar? = null,
 )
 
-internal fun indexStatusText(
-    state: SourceStatus,
-    zone: ZoneId = ZoneId.systemDefault(),
-    today: LocalDate = LocalDate.now(zone),
-): IndexStatusText {
-    val last = state.lastCheckedAt?.let { checkedAt(it, zone, today) }
+internal fun indexStatusText(state: SourceStatus): IndexStatusText {
+    val last = state.lastCheckedAt?.let { checkedAt(it) }
     val check = last?.let { StatusLine(IndexIcon.Clock, "Laatste controle", it) }
     val library = StatusLine(IndexIcon.Photos, photos(state.indexed), "Inclusief submappen")
     val places = if (state.located > 0) {

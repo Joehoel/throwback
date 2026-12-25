@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
-
 package fyi.kuijper.throwback.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -38,8 +36,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.UNDO_MILLIS
@@ -48,7 +46,6 @@ import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.library.Mark
 import fyi.kuijper.throwback.library.Reason
 import fyi.kuijper.throwback.ui.components.ActionButton
-import fyi.kuijper.throwback.ui.components.requestWhenAttached
 import fyi.kuijper.throwback.ui.theme.SafeV
 import fyi.kuijper.throwback.ui.theme.SpaceM
 import kotlinx.coroutines.delay
@@ -92,11 +89,10 @@ fun SlideshowScreen(
     fun mark(option: MarkOption) {
         panel = null
         if (photo == null || marking?.matches(photo) == false) return
-        val target = marking?.photo ?: photo
         val recent = notice?.undo
-        if (recent?.photo?.item == target.id && recent.reason == option.reason) return
+        if (recent?.photo?.item == photo.id && recent.reason == option.reason) return
         scope.launch {
-            val result = onMark(target, option.reason)
+            val result = onMark(photo, option.reason)
             notice = if (result == null) Notice("Markeren is niet gelukt")
                 else Notice("${option.label} gemarkeerd   ·   Terug om ongedaan te maken", result)
         }
@@ -133,8 +129,8 @@ fun SlideshowScreen(
     }
 
     LaunchedEffect(panel) {
-        if (panel == null) showFocus.requestWhenAttached() else {
-            barFocus.requestWhenAttached()
+        if (panel == null) showFocus.requestFocus() else {
+            barFocus.requestFocus()
             if (panel == Panel.Controls) {
                 delay(CONTROLS_HIDE_DELAY_MS)
                 panel = null
@@ -143,7 +139,8 @@ fun SlideshowScreen(
     }
 
     Box(
-        modifier = Modifier
+        // A paused photo stands still, so leave that one to the screensaver.
+        modifier = (if (photo != null && !state.clock.paused) Modifier.keepScreenOn() else Modifier)
             .fillMaxSize()
             .focusRequester(showFocus)
             .focusable()
