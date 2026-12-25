@@ -8,6 +8,10 @@
         <intent>
             <action android:name="android.settings.DREAM_SETTINGS" />
         </intent>
+        <!-- Idem voor de toegang waarmee Android het huidige nummer deelt. -->
+        <intent>
+            <action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
+        </intent>
     </queries>
 
     <uses-feature
@@ -49,6 +53,20 @@
                 <action android:name="android.service.dreams.DreamService" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+        </service>
+
+        <!-- Android deelt mediasessies alleen met een meldingenlistener. Alle meldingstypen staan uit. -->
+        <service
+            android:name=".music.MusicListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations|alerting|ongoing|silent" />
         </service>
     </application>
 

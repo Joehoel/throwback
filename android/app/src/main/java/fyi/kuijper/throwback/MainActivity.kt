@@ -12,18 +12,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Surface
 import fyi.kuijper.throwback.remote.Reply
 import fyi.kuijper.throwback.ui.ConnectFlow
+import fyi.kuijper.throwback.ui.screens.MusicHintScreen
 import fyi.kuijper.throwback.ui.screens.ScreensaverHintScreen
 import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
+import kotlinx.coroutines.launch
+
+private val musicAccessSettings = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
+    private val music get() = (application as ThrowbackApp).music
     private var showHint by mutableStateOf(false)
+    private var showMusicHint by mutableStateOf(false)
     private val control = TvControl { command ->
-        if (hasWindowFocus()) vm.control(command, showHint) else Reply(error = "not_in_focus")
+        if (hasWindowFocus()) vm.control(command, showHint || showMusicHint) else Reply(error = "not_in_focus")
     }
 
     private val container get() = (application as ThrowbackApp).container
@@ -60,6 +68,16 @@ class MainActivity : ComponentActivity() {
             appSettings.screensaverHintShown = true
             showHint = false
         }
+        showMusicHint = !music.hasAccess && !appSettings.musicHintShown &&
+            musicAccessSettings.resolveActivity(packageManager) != null
+        fun dismissMusicHint() {
+            appSettings.musicHintShown = true
+            showMusicHint = false
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { music.resumeInterrupted() }
+        }
 
         setContent {
             ThrowbackTheme {
@@ -69,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val state by vm.state.collectAsState()
 
-                    // One-time hint once the show is running, only if the device can configure screensavers.
+                    // One-time hints once the show is running, only if the device can configure screensavers.
                     if (showHint && state is UiState.Show) {
                         ScreensaverHintScreen(
                             onOpenSettings = {
@@ -77,6 +95,18 @@ class MainActivity : ComponentActivity() {
                                 openScreensaverSettings()
                             },
                             onLater = ::dismissHint,
+                        )
+                    } else if (showMusicHint && state is UiState.Show) {
+                        MusicHintScreen(
+                            onOpenSettings = {
+                                dismissMusicHint()
+                                try {
+                                    startActivity(musicAccessSettings)
+                                } catch (_: Exception) {
+                                    // The show continues without music.
+                                }
+                            },
+                            onLater = ::dismissMusicHint,
                         )
                     } else {
                         ConnectFlow(

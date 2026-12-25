@@ -3,6 +3,7 @@ package fyi.kuijper.throwback
 import fyi.kuijper.throwback.engine.Folder
 import fyi.kuijper.throwback.engine.SignInCode
 import fyi.kuijper.throwback.engine.SlideshowEngine
+import fyi.kuijper.throwback.music.Track
 import fyi.kuijper.throwback.player.SlideClock
 import fyi.kuijper.throwback.ui.screens.IndexStatusText
 
@@ -36,6 +37,7 @@ sealed interface UiState {
         val clock: SlideClock,
         val captionEnabled: Boolean,
         val hint: String?,
+        val music: Track? = null,
     ) : UiState
     data class Settings(
         val playback: SettingsSnapshot,

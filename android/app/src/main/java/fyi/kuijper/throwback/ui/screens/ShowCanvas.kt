@@ -50,8 +50,15 @@ fun ShowCanvas(state: UiState.Show, modifier: Modifier = Modifier, showPauseBadg
         } else if (state.hint == null) {
             LoadingScreen()
         }
-        state.hint?.let { StatusBadge(it, Icons.Default.CloudOff, Modifier.align(Alignment.TopEnd)) }
-        if (showPauseBadge && state.clock.paused) StatusBadge("Gepauzeerd", Icons.Default.Pause, Modifier.align(Alignment.TopStart))
+        Column(
+            Modifier.align(Alignment.TopEnd).padding(horizontal = SafeH, vertical = SafeV),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(SpaceS),
+        ) {
+            state.hint?.let { StatusBadge(it, Icons.Default.CloudOff) }
+            NowPlaying(state.music)
+        }
+        if (showPauseBadge && state.clock.paused) StatusBadge("Gepauzeerd", Icons.Default.Pause, Modifier.align(Alignment.TopStart).padding(horizontal = SafeH, vertical = SafeV))
     }
 }
 
@@ -100,10 +107,9 @@ private fun takenDateLabel(taken: String?, year: Int?): String? {
 }
 
 @Composable
-private fun StatusBadge(label: String, icon: ImageVector, modifier: Modifier) {
+private fun StatusBadge(label: String, icon: ImageVector, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .padding(horizontal = SafeH, vertical = SafeV)
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.background.copy(alpha = .92f))
             .padding(horizontal = SpaceM, vertical = SpaceS),

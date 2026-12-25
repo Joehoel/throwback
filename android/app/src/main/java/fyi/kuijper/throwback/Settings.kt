@@ -59,4 +59,9 @@ class Settings(context: Context) {
     var screensaverHintShown: Boolean
         get() = prefs.getBoolean("screensaver_hint_shown", false)
         set(value) { prefs.edit { putBoolean("screensaver_hint_shown", value) } }
+
+    /** Whether the app has asked once for access to the music playing on this TV. */
+    var musicHintShown: Boolean
+        get() = prefs.getBoolean("music_hint_shown", false)
+        set(value) { prefs.edit { putBoolean("music_hint_shown", value) } }
 }

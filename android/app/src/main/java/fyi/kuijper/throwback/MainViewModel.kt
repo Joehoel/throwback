@@ -109,6 +109,8 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             if (syncS == null && nav !is Nav.PickingFolder) {
                 UiState.Error("Kies één fotomap voor de fotoshow.", canChangeFolder = true)
             } else render(nav, slide, syncS ?: SourceStatus(), set, pick)
+        }.combine(container.music.playing) { ui, track ->
+            if (ui is UiState.Show) ui.copy(music = track) else ui
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,

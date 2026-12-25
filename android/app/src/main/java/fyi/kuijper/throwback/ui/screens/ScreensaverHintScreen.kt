@@ -31,7 +31,24 @@ import fyi.kuijper.throwback.ui.theme.SpaceXl
 
 /** One-time post-setup hint to set Throwback as the system screensaver. */
 @Composable
-fun ScreensaverHintScreen(onOpenSettings: () -> Unit, onLater: () -> Unit) {
+fun ScreensaverHintScreen(onOpenSettings: () -> Unit, onLater: () -> Unit) = HintScreen(
+    title = "Throwback als screensaver?",
+    body = "Laat je foto’s vanzelf verschijnen als je de tv even niet gebruikt.",
+    path = "Systeem → Screensaver → Throwback",
+    onOpenSettings, onLater,
+)
+
+/** Asked once. Android only shares the current song with apps that have notification access. */
+@Composable
+fun MusicHintScreen(onOpenSettings: () -> Unit, onLater: () -> Unit) = HintScreen(
+    title = "Muziek bij je foto’s?",
+    body = "Zie welk nummer speelt en laat muziek doorgaan na het startscherm. Throwback leest je meldingen niet.",
+    path = "Toegang tot meldingen → Throwback",
+    onOpenSettings, onLater,
+)
+
+@Composable
+private fun HintScreen(title: String, body: String, path: String, onOpenSettings: () -> Unit, onLater: () -> Unit) {
     val focus = rememberInitialFocus()
     BackHandler(enabled = true) { onLater() }
     Column(
@@ -42,10 +59,10 @@ fun ScreensaverHintScreen(onOpenSettings: () -> Unit, onLater: () -> Unit) {
     ) {
         Wordmark()
         Spacer(Modifier.height(32.dp))
-        Text("Throwback als screensaver?", style = MaterialTheme.typography.headlineMedium)
+        Text(title, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(SpaceM))
         Text(
-            "Laat je foto’s vanzelf verschijnen als je de tv even niet gebruikt.",
+            body,
             modifier = Modifier.widthIn(max = 410.dp),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -54,7 +71,7 @@ fun ScreensaverHintScreen(onOpenSettings: () -> Unit, onLater: () -> Unit) {
         Spacer(Modifier.height(SpaceM))
         Text("Kies in de tv-instellingen", style = MaterialTheme.typography.bodyMedium)
         Text(
-            "Systeem → Screensaver → Throwback",
+            path,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
         )
