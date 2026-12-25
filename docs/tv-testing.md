@@ -18,7 +18,9 @@ fake Graph transport, and generates its own bitmaps. It needs no Microsoft accou
 [The device suite](../android/app/src/androidTest/java/fyi/kuijper/throwback/TvLibraryTest.kt)
 uses the real Room database and Android Keystore. It drives the picker with D-pad events
 and checks Back while indexing, empty-folder recovery, an expired login, a change of
-account, overlapping roots, a failed image download and removal of the displayed photo.
+account, a failed image download and removal of the displayed photo.
+[Index tests](../android/app/src/androidTest/java/fyi/kuijper/throwback/PhotoIndexTest.kt)
+cover overlapping roots.
 In **Instellingen**, it checks that the first scan shows progress without a percentage,
 a rescan shows 75% when six of eight known photos have been found, and focus stays
 on the selected setting as the index updates.

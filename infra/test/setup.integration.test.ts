@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { layer as alchemistLayer } from "alchemy/Alchemist"
 import { Interaction, type SelectOptions, makeNonInteractive } from "alchemy/Interaction"
-import { String as Str, Effect, Exit, FileSystem } from "effect"
+import { Cause, String as Str, Effect, FileSystem } from "effect"
 import { TestConsole } from "effect/testing"
 
 import { report } from "../Runtime.ts"
@@ -181,12 +181,7 @@ it.layer(TestConsole.layer)((it) =>
   it.effect("reports once without leaking SDK errors or trusting forged tags", () =>
     Effect.gen(function* () {
       for (const _tag of ["secret-response", "Auth.AccessDenied", "Entra.UnsafeDeployment"]) {
-        const result = yield* Effect.fail({ _tag, message: "Authorization: Bearer private-token" }).pipe(
-          Effect.tapCause(report),
-          Effect.exit,
-        )
-
-        expect(Exit.isFailure(result)).toBe(true)
+        yield* report(Cause.fail({ _tag, message: "Authorization: Bearer private-token" }))
       }
 
       const errors = yield* TestConsole.errorLines

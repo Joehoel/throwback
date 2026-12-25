@@ -58,8 +58,7 @@ nagelopen op cameramodel (Graph `photo`-facet) en per categorie byte-niveau geco
 ## Onderzoeksmethode
 
 De oorspronkelijke meting gebruikte een lokale index en een oudere versie van de koppeling.
-Herhaal de meting alleen met synthetische foto’s en een apart testaccount. Gebruik
-[interactieve aanmelding](../tv-testing.md#optional-live-tools) voor de leesverzoeken.
+Herhaal de meting alleen met synthetische foto’s en een apart testaccount.
 De huidige TV-app beschermt de koppeling met Android Keystore.
 
 - Cameramodel/locatie: Graph `GET /me/drive/items/{id}?$select=name,location,photo` (batchen via `/$batch`, 20/req, 429-backoff).

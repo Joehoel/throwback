@@ -2,6 +2,5 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "semi": false,
   "printWidth": 110,
-  "ignorePatterns": [".alchemy"],
   "sortImports": true
 }

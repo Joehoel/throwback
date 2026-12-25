@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { Stack, inMemoryState, RemovalPolicy } from "alchemy"
+import { Stack, inMemoryState } from "alchemy"
 import { apply as applyStack, plan as planStack } from "alchemy/Alchemist"
 import { Array, String as Str, Effect, Fiber, Layer, Result, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -70,7 +70,7 @@ function plan(props: Registration, state = inMemoryState()) {
       state,
     },
     Effect.gen(function* () {
-      const app = yield* Application("Example", props).pipe(RemovalPolicy.protect())
+      const app = yield* Application("Example", props)
 
       return { clientId: app.appId }
     }),
@@ -353,7 +353,7 @@ it.effect("protects the registration when a stack is destroyed", () => {
       ),
     )
 
-    expect(rejected.message).toMatch(/destructive plan|protected/i)
+    expect(rejected.message).toBe("Refusing a destructive plan.")
 
     const result = yield* planStack({ operation: "destroy", stack, stage: "test" }).pipe(
       Effect.flatMap(applyStack),

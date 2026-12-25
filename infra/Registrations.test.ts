@@ -4,7 +4,7 @@ import { Array, String as Str, Effect } from "effect"
 import { Clients } from "./Clients.ts"
 import { ClientId, TenantId } from "./entra/Ids.ts"
 import { Registrations } from "./Registrations.ts"
-import { type Body, guid, missing, ok, withGraph } from "./test/graph.ts"
+import { type Body, guid, ok, withGraph } from "./test/graph.ts"
 
 const { mcp, tv } = Clients.make({ mcp: ClientId.make(guid(2)), tv: ClientId.make(guid(1)) })
 const sync = Registrations.Service.make.pipe(Effect.flatMap((service) => service.sync({ mcp, tv }, true)))
@@ -60,24 +60,6 @@ it.effect("declares separate delegated grants and leaves a second runner with ze
     }),
   )
 })
-
-it.effect("the whole plan fails before apply if the other app is missing", () =>
-  Effect.gen(function* () {
-    const error = yield* Effect.flip(sync)
-
-    expect(error.message).toContain("Cannot find Throwback MCP")
-  }).pipe(
-    withGraph((method, path) => {
-      expect(method).toBe("GET")
-
-      if (Str.includes(path, mcp)) {
-        return missing()
-      }
-
-      return Response.json({ appId: tv, id: guid(3), signInAudience: "PersonalMicrosoftAccount" })
-    }),
-  ),
-)
 
 it.effect("never adds MCP scopes when a recovered registration resolves to the pinned TV ID", () => {
   const writes: Array<string> = []

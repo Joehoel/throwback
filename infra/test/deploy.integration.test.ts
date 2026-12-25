@@ -88,7 +88,7 @@ it.layer(alchemistLayer(), { buildPerTest: true })("Deploy", (it) => {
 
       const failure = yield* Effect.flip(run("true", true))
 
-      expect(failure._tag).toBe("Entra.RegistrationMissing")
+      expect(failure.message).toContain("Cannot find Throwback MCP")
       expect(writes).toEqual([])
 
       yield* run("true")
