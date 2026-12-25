@@ -8,7 +8,7 @@ import fyi.kuijper.throwback.core.trimToNull
  * its own. See [PlaceResolver] for the Geocoder side.
  *
  * Only the street name is used — the house number is intentionally omitted. Country is included only
- * when it differs from [homeCountryCode]; junk street values ("Unnamed Road") are dropped; null when
+ * when it differs from [HomeCountryCode]; junk street values ("Unnamed Road") are dropped; null when
  * nothing usable remains.
  */
 internal object PlaceLabel {
@@ -21,12 +21,11 @@ internal object PlaceLabel {
         adminArea: String?,
         countryName: String?,
         countryCode: String?,
-        homeCountryCode: String = HomeCountryCode,
     ): String? {
         val street = thoroughfare.trimToNull()?.takeUnless { it.lowercase() in JUNK_STREETS }
         val city = locality.trimToNull() ?: subAdminArea.trimToNull() ?: adminArea.trimToNull()
         val country = countryName.trimToNull()
-            ?.takeUnless { countryCode.trimToNull()?.equals(homeCountryCode, ignoreCase = true) == true }
+            ?.takeUnless { countryCode.trimToNull()?.equals(HomeCountryCode, ignoreCase = true) == true }
         return listOfNotNull(street, city, country).joinToString(", ").ifBlank { null }
     }
 }

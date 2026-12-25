@@ -14,9 +14,7 @@ class PhotosTest {
         override val scopeId = id.prefix + selectionId
         override val status = MutableStateFlow(SourceStatus(lastCheckedAt = 1))
         override suspend fun refresh() = error("No I/O while composing or evaluating a selection")
-        override suspend fun reconnect(ui: ConnectionUi) = error("Unexpected sign-in")
-        override suspend fun disconnect() = error("Unexpected disconnect")
-        override suspend fun prepare(photo: PhotoRow, size: ImageSize) = error("Unexpected image")
+        override suspend fun prepare(photo: PhotoRow) = error("Unexpected image")
         override suspend fun metadata(photo: PhotoRow) = error("Unexpected metadata")
     }
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.URLDecoder
 
 /** One process-wide writer. The checkpoint itself is the completion marker for a root. */
 internal class SyncEngine(
@@ -66,7 +67,7 @@ internal class SyncEngine(
         return try {
             val counts = db.stats(id)
             _state.value = counts.status(IndexPhase.CheckingChanges, db.lastCheckedAt(id))
-            val link = db.deltaLinkFor(id)?.takeIf { it.isNotBlank() }
+            val link = db.deltaLinkFor(id)
             val result = if (link == null || counts.indexed == 0) Update.Rescan else applyDelta(root, link)
             if (result == Update.Rescan) {
                 // Invalidate before any partial writes. A restart must repeat an interrupted crawl.
@@ -187,17 +188,27 @@ internal class SyncEngine(
             throw e
         }
         val folder = root.scopeId
-        if (changes.foldersChanged) return Update.Rescan
+        if (changes.foldersChanged || changes.rootPath?.let { renamed(folder, it, stale) } == true) return Update.Rescan
         for (ids in changes.untypedDeletions.chunked(900)) {
             if (db.existing(folder, ids).size != ids.size) return Update.Rescan
         }
         // A file missed by a concurrent listing can reappear in the subsequent delta.
-        val removed = if (stale.isEmpty()) changes.deletedIds else {
-            ((stale - changes.upserts.map { it.id }.toSet()) + changes.deletedIds).toList()
-        }
+        val removed = (stale - changes.upserts.map { it.id }.toSet() + changes.deletedIds).toList()
         index.store(folder, changes.upserts, removed, changes.newDeltaLink)
         return if (changes.upserts.isEmpty() && removed.isEmpty()) Update.Unchanged else Update.Applied
     }
+
+    /** Event and folder year come from the path. Delta need not replay the photos below a renamed root. */
+    private suspend fun renamed(folder: String, rootPath: String, stale: Set<String>): Boolean {
+        val root = decodePath(rootPath)
+        return db.playlist(folder).any { photo ->
+            val path = decodePath(photo.path.substringAfter("root:", "")).trim('/')
+            path.isNotEmpty() && photo.id !in stale && path != root && !path.startsWith("$root/")
+        }
+    }
+
+    // Graph can escape a parent path, but never a name.
+    private fun decodePath(path: String) = escapes.replace(path) { URLDecoder.decode(it.value, "UTF-8") }
 
     fun reset() {
         job?.cancel()
@@ -208,6 +219,7 @@ internal class SyncEngine(
     suspend fun awaitStopped() = job?.join()
 
     private companion object {
+        val escapes = Regex("(?:%[0-9A-Fa-f]{2})+")
         const val REFRESH_INTERVAL_MS = 10 * 60 * 1000L
         const val GEOCODE_POLL_MS = 2_000L
         const val RETRY_INTERVAL_MS = 60_000L

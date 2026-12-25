@@ -1,12 +1,10 @@
 package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.library.SourceId
+import fyi.kuijper.throwback.mcp.LocalFile
 import org.json.JSONObject
-import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
@@ -23,6 +21,8 @@ private const val MAX_FILE_SIZE = 64 * 1024
 
 /** Reconfiguration generates a new salt and key, even when the folder and passphrase stay the same. */
 internal class DesktopVault(private val file: Path, private val expectedClient: String? = OneDriveAuth.desktopId) {
+    private val local = LocalFile(file)
+
     fun configure(id: SourceId, root: String, images: Boolean, auth: OneDriveAuth, token: String, password: CharArray) {
         val salt = SecureRandom().generateSeed(SALT)
         val key = derive(password, salt)
@@ -45,7 +45,7 @@ internal class DesktopVault(private val file: Path, private val expectedClient: 
         val auth: OneDriveAuth
         init {
             val clientId = settings.optString("client")
-            if (clientId.isBlank() || expectedClient != null && clientId != expectedClient) throw OneDriveAuth.ReauthRequired()
+            if (expectedClient != null && clientId != expectedClient) throw OneDriveAuth.ReauthRequired()
             auth = OneDriveAuth.desktop(clientId, settings.getBoolean("write"))
         }
 
@@ -94,19 +94,9 @@ internal class DesktopVault(private val file: Path, private val expectedClient: 
         cipher.updateAAD(salt)
         val encrypted = salt + cipher.iv + cipher.doFinal(settings.toString().encodeToByteArray())
         check(cipher.iv.size == NONCE && encrypted.size <= MAX_FILE_SIZE)
-        val tmp = Files.createTempFile(file.parent, "drive-", ".tmp")
-        try {
-            Files.write(tmp, encrypted)
-            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(tmp)
-        }
+        local.save(encrypted)
     }
 
     /** A concurrent OAuth refresh must never restore a disconnected or replaced account. */
-    private fun locked(block: () -> Unit) {
-        Files.createDirectories(file.parent)
-        FileChannel.open(file.resolveSibling("onedrive.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
-            .use { channel -> channel.lock().use { block() } }
-    }
+    private fun locked(block: () -> Unit) = local.locked(block)
 }

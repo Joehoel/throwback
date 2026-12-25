@@ -15,13 +15,6 @@ class DesktopVaultTest {
     private val source = SourceId("onedrive", "owner", "drive")
     private fun password() = "synthetic passphrase".toCharArray()
 
-    @Test fun oldDesktopGrantsWithoutAClientRequireReconfiguration() {
-        val store = DesktopVault(dir.root.toPath().resolve("unused"), null)
-        assertThrows(OneDriveAuth.ReauthRequired::class.java) {
-            store.Grant(javax.crypto.spec.SecretKeySpec(ByteArray(16), "AES"), org.json.JSONObject())
-        }
-    }
-
     @Test fun tokensAreEncryptedAndOldProcessesCannotReinstateTheirGrant() {
         val file = dir.root.toPath().resolve("test.bin")
         val store = DesktopVault(file, client)

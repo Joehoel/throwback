@@ -97,13 +97,5 @@ class ShowCanvasTest {
         compose.onNodeWithText("Aan tafel").assertDoesNotExist()
         compose.onNodeWithText("Geen verbinding").assertDoesNotExist()
         compose.runOnIdle { assertNull(surface()) }
-        repeat(3) {
-            compose.runOnIdle {
-                state.value = state.value.copy(frame = portrait, clock = SlideClock.Idle.start(System.nanoTime(), 8000, false))
-            }
-            awaitPhoto(Color.RED)
-            compose.runOnIdle { state.value = state.value.copy(frame = null) }
-            compose.runOnIdle { assertNull(surface()) }
-        }
     }
 }

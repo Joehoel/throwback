@@ -5,9 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * End-to-end [ExifCaption.read] over hand-built JPEGs. metadata-extractor is pure-JVM, so this runs
- * as a plain unit test — no instrumented device. Each JPEG carries real EXIF (Windows XP* tags and/or
- * ImageDescription) and/or an XMP packet, mirroring how a Windows-authored photo stores its caption.
+ * Hand-built JPEGs with real EXIF (Windows XP* tags and/or ImageDescription) and/or an XMP packet,
+ * mirroring how a Windows-authored photo stores its caption.
  */
 class ExifCaptionParseTest {
 
@@ -108,8 +107,7 @@ class ExifCaptionParseTest {
         assertEquals("Op het strand", metadata.caption)
     }
 
-    // The user's bug: caption lives ONLY in the Windows XPTitle (UTF-16). The old reader (and
-    // androidx.exifinterface) never looked there, so it was missing on the TV. And the trema survives.
+    // Regression: some Windows captions exist only in XPTitle (UTF-16), which androidx.exifinterface did not read.
     @Test fun `recovers an XPTitle-only caption with accents`() {
         assertEquals("Joël op vaderdag", ExifCaption.read(jpeg(exif = listOf(xp(TagId.XP_TITLE, "Joël op vaderdag"))))?.caption)
     }

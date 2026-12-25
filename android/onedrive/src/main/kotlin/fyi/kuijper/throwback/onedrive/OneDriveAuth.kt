@@ -3,9 +3,11 @@ package fyi.kuijper.throwback.onedrive
 import fyi.kuijper.throwback.engine.Failure
 import fyi.kuijper.throwback.engine.SourceFailure
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.FormBody
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.IOException
 
 /**
  * OAuth 2.0 device authorization grant against the personal Microsoft account. No MSAL SDK needed —
@@ -33,6 +35,7 @@ class OneDriveAuth private constructor(val clientId: String, val writable: Boole
         val userCode: String,
         val verificationUri: String,
         val intervalSeconds: Int,
+        val expiresInSeconds: Int,
     )
 
     data class Tokens(
@@ -57,25 +60,36 @@ class OneDriveAuth private constructor(val clientId: String, val writable: Boole
             userCode = json.getString("user_code"),
             verificationUri = json.getString("verification_uri"),
             intervalSeconds = json.optInt("interval", 5).coerceAtLeast(1),
+            expiresInSeconds = json.optInt("expires_in", 900),
         )
     }
 
-    suspend fun pollForTokens(dc: DeviceCode): Tokens {
-        var intervalMs = dc.intervalSeconds * 1000L
-        while (true) {
-            delay(intervalMs)
-            val json = post(
-                "token",
-                "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
-                "device_code" to dc.deviceCode,
-            )
-            when (json.optString("error")) {
-                "authorization_pending" -> continue
-                "slow_down" -> intervalMs += 5000L
-                else -> return json.toTokens()
-            }
-        }
+    suspend fun pollForTokens(dc: DeviceCode): Tokens = poll(dc) {
+        post("token", "grant_type" to "urn:ietf:params:oauth:grant-type:device_code", "device_code" to dc.deviceCode)
     }
+
+    /** The user may still be typing the code during a brief outage. Only its expiry ends the wait (RFC 8628). */
+    internal suspend fun poll(dc: DeviceCode, request: suspend () -> JSONObject): Tokens =
+        withTimeoutOrNull(dc.expiresInSeconds * 1000L) {
+            var intervalMs = dc.intervalSeconds * 1000L
+            var tokens: Tokens? = null
+            while (tokens == null) {
+                delay(intervalMs)
+                val json = try {
+                    request()
+                } catch (_: IOException) {
+                    null
+                } catch (e: GraphFailure) {
+                    if (e.code < 500) throw e
+                    null
+                }
+                when {
+                    json == null || json.optString("error") == "slow_down" -> intervalMs += 5000L
+                    json.optString("error") != "authorization_pending" -> tokens = json.toTokens()
+                }
+            }
+            tokens
+        } ?: throw LoginFailed("expired_token")
 
     suspend fun refresh(refreshToken: String): Tokens =
         post("token", "grant_type" to "refresh_token", "scope" to scope, "refresh_token" to refreshToken).toTokens()

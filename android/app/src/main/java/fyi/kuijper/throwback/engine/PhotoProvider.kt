@@ -72,13 +72,9 @@ interface PhotoSource {
     val photos: Photos get() = Photos.from(this)
     val status: StateFlow<SourceStatus>
     suspend fun refresh()
-    suspend fun reconnect(ui: ConnectionUi)
-    suspend fun disconnect()
-    suspend fun prepare(photo: PhotoRow, size: ImageSize): PreparedPhoto
+    suspend fun prepare(photo: PhotoRow): PreparedPhoto
     suspend fun metadata(photo: PhotoRow): EmbeddedMetadata?
 }
-
-data class ImageSize(val longestEdge: Int = 1920)
 
 /** Holding a decoded bitmap confers no right to display it. Check again on every replay. */
 class PreparedPhoto(private val image: SlideImage, private val verify: suspend () -> Unit) {

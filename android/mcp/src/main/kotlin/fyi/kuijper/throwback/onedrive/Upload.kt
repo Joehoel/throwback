@@ -28,7 +28,7 @@ internal suspend fun upload(
         .header("Content-Range", "bytes 0-${bytes.lastIndex}/${bytes.size}")
         .put(Once(bytes)).build()
     recheck()
-    return client.newCall(put).read { response ->
+    return client.forTransfer(bytes.size).newCall(put).read { response ->
         if (response.code != 200 && response.code != 201) throw GraphFailure(response.code)
         val item = response.readJson()
         check(item.getString("id") == ref.photo.item && item.getLong("size") == bytes.size.toLong())

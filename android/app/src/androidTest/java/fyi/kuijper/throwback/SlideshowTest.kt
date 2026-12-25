@@ -8,10 +8,7 @@ import fyi.kuijper.throwback.db.AppDatabase
 import fyi.kuijper.throwback.db.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.db.PhotoRow
-import fyi.kuijper.throwback.engine.ConnectionUi
-import fyi.kuijper.throwback.engine.ImageSize
 import fyi.kuijper.throwback.engine.IndexUpdater
-import fyi.kuijper.throwback.engine.Order
 import fyi.kuijper.throwback.engine.PhotoSource
 import fyi.kuijper.throwback.engine.PreparedPhoto
 import fyi.kuijper.throwback.engine.SlideshowEngine
@@ -39,13 +36,11 @@ class SlideshowTest {
         var reads = 0
         override val status = MutableStateFlow(SourceStatus())
         override suspend fun refresh() = Unit
-        override suspend fun reconnect(ui: ConnectionUi) = Unit
-        override suspend fun disconnect() = Unit
         override suspend fun metadata(photo: PhotoRow): EmbeddedMetadata? {
             reads++
             return if (photo.version == null) null else EmbeddedMetadata("2024-06-15T00:01:00", null, true)
         }
-        override suspend fun prepare(photo: PhotoRow, size: ImageSize): PreparedPhoto {
+        override suspend fun prepare(photo: PhotoRow): PreparedPhoto {
             if (photo.id == "b") throw java.io.IOException()
             val bitmap = Bitmap.createBitmap(32, 16, Bitmap.Config.ARGB_8888)
             return PreparedPhoto(SlideImage(bitmap, photo.id)) {}
@@ -55,7 +50,7 @@ class SlideshowTest {
     private fun photo(id: String) = PhotoRow(id, id, "Event", 2021, "Caption $id", null, "/$id")
 
     private fun withShow(
-        vararg ids: String, captions: Boolean = true,
+        vararg ids: String, captions: Boolean = true, shuffle: Boolean = false,
         test: suspend (SlideshowEngine, PhotoDao) -> Unit,
     ) = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -64,7 +59,7 @@ class SlideshowTest {
             withContext(Dispatchers.Main.immediate) {
                 val dao = database.photoDao()
                 dao.upsertAll("root", ids.map { photo(it).copy(year = null, description = null, version = "1") })
-                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(8, false, captions) }
+                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(8, shuffle, captions) }.apply { hostStarted() }
                 try {
                     withTimeout(8_000) { test(engine, dao) }
                 } finally {
@@ -175,11 +170,12 @@ class SlideshowTest {
                     }
                 }
                 val photos = Album("root").photos
-                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(30, shuffle = true, captionEnabled = true) }
+                var settings = SettingsSnapshot(30, shuffle = true, captionEnabled = true)
+                val engine = SlideshowEngine(dao, this) { settings }.apply { hostStarted() }
                 val updater = IndexUpdater(dao, PlaceResolver { _, _ -> null }, engine::update)
                 try {
                     withTimeout(10_000) {
-                        engine.play(photos, Order.Shuffle)
+                        engine.play(photos)
                         updater.store("root", listOf(photo("a")))
                         val first = engine.state.first { it.frame != null }.frame
                         assertEquals("a", first?.photo?.id)
@@ -189,11 +185,12 @@ class SlideshowTest {
                         val replay = engine.state.first { it.frame?.photo?.description == "Gewijzigd" }
                         assertSame(first?.image, replay.frame?.image)
                         assertEquals(2, reads)
-                        engine.togglePause()
+                        engine.setPaused(true)
                         updater.store("other", listOf(photo("wrong")))
                         updater.store("root", listOf(photo("c"), photo("b")))
                         engine.stop()
-                        engine.play(photos, Order.Chronological)
+                        settings = settings.copy(shuffle = false)
+                        engine.play(photos)
                         assertTrue(engine.state.value.paused)
                         engine.next()
                         val failed = engine.state.first { it.failure != null }
@@ -224,43 +221,26 @@ class SlideshowTest {
         }
     }
 
-    @Test
-    fun dateFilterReadsOriginalOnceAndPlaysThroughAnotherGrantAfterRevocation() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        try {
-            withContext(Dispatchers.Main.immediate) {
-                val dao = database.photoDao()
-                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(30, true, true) }
-                val all = Album("all")
-                val album = Album("album")
-                val scan = photo("scan").copy(year = null, folderYear = 1998, version = "v1")
-                val query = photosOf(all.photos, album.photos).between(2024, 2024).onThisDay(MonthDay.of(6, 15))
-                try {
-                    dao.upsertAll("all", listOf(scan))
-                    dao.upsertAll("album", listOf(scan))
-                    withTimeout(10_000) {
-                        engine.play(query)
-                        val first = engine.state.first { it.frame != null }
-                        assertEquals(2024, first.frame?.photo?.year)
-                        assertEquals("all", first.frame?.photo?.rootId)
-                        assertEquals(1, all.reads)
-                        engine.reset()
-                        engine.play(query)
-                        engine.state.first { it.frame != null }
-                        assertEquals(1, all.reads)
-                        engine.revoke("all")
-                        engine.state.first { it.frame?.photo?.rootId == "album" }
-                        engine.revoke("album")
-                        assertNull(engine.state.value.frame)
-                        assertFalse(engine.hasPhotos)
-                    }
-                } finally {
-                    engine.reset()
-                }
-            }
-        } finally {
-            database.close()
-        }
+    @Test fun dateFilterReadsOriginalOnceAndPlaysThroughAnotherGrantAfterRevocation() = withShow(shuffle = true) { engine, dao ->
+        val all = Album("all")
+        val album = Album("album")
+        val scan = photo("scan").copy(year = null, folderYear = 1998, version = "v1")
+        val query = photosOf(all.photos, album.photos).between(2024, 2024).onThisDay(MonthDay.of(6, 15))
+        dao.upsertAll("all", listOf(scan))
+        dao.upsertAll("album", listOf(scan))
+        engine.play(query)
+        val first = engine.state.first { it.frame != null }
+        assertEquals(2024, first.frame?.photo?.year)
+        assertEquals("all", first.frame?.photo?.rootId)
+        assertEquals(1, all.reads)
+        engine.reset()
+        engine.play(query)
+        engine.state.first { it.frame != null }
+        assertEquals(1, all.reads)
+        engine.revoke("all")
+        engine.state.first { it.frame?.photo?.rootId == "album" }
+        engine.revoke("album")
+        assertNull(engine.state.value.frame)
+        assertFalse(engine.hasPhotos)
     }
 }

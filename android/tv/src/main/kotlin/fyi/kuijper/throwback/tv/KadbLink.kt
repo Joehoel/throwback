@@ -80,14 +80,18 @@ internal fun sha256(bytes: ByteArray): String =
     HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
 /** Kadb's pairing and some stream reads can block past the socket timeout. Never replay a command. */
-internal fun <T> bounded(seconds: Long, operation: () -> T): T {
+internal fun <T> bounded(
+    seconds: Long,
+    late: String = "The TV did not respond in time. Check its status before trying again.",
+    operation: () -> T,
+): T {
     val task = FutureTask(operation)
     Thread.ofVirtual().start(task)
     try {
         return task.get(seconds, TimeUnit.SECONDS)
     } catch (_: TimeoutException) {
         task.cancel(true)
-        fail("timeout", "The TV did not respond in time. Check its status before trying again.")
+        fail("timeout", late)
     } catch (e: ExecutionException) {
         throw e.cause ?: e
     }

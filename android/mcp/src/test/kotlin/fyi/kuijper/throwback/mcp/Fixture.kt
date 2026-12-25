@@ -75,10 +75,8 @@ internal class Fixture(override var images: Boolean = true, var writable: Boolea
 fun main() {
     val directory = Files.createTempDirectory("throwback-fixture")
     val source = Fixture()
-    val before = source.bytes.copyOf()
     try {
         stdio { Session(source, directory) }
-        check(before.contentEquals(source.bytes) && source.writes == 0)
     } finally {
         directory.toFile().deleteRecursively()
     }

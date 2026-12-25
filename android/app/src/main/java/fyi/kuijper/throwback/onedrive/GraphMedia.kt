@@ -2,10 +2,12 @@ package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.library.ExifCaption
 import fyi.kuijper.throwback.db.PhotoRow
-import fyi.kuijper.throwback.engine.ImageSize
 import fyi.kuijper.throwback.engine.PhotoUnavailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Graph allows custom thumbnails up to this edge. Decode at the same size. */
+internal const val SLIDE_EDGE = 1920
 
 /** One selected folder. Recheck ancestry and the indexed version before serving its media. */
 internal class GraphMedia(private val http: GraphHttp, root: LibraryRoot) {
@@ -31,10 +33,9 @@ internal class GraphMedia(private val http: GraphHttp, root: LibraryRoot) {
      * Graph returns custom sizes as fields on a thumbnail set (ADR-0004).
      * A square bounding box preserves portrait resolution without cropping. URLs expire.
      */
-    suspend fun thumbnailUrl(photo: PhotoRow, size: ImageSize = ImageSize()): String? {
+    suspend fun thumbnailUrl(photo: PhotoRow): String? {
         verify(photo)
-        val edge = size.longestEdge.coerceIn(1, 1920)
-        val field = "c${edge}x$edge"
+        val field = "c${SLIDE_EDGE}x$SLIDE_EDGE"
         return http.getJsonOrNull("/me/drive/items/${photo.id}/thumbnails/0?\$select=$field") { verify(photo) }
             ?.optJSONObject(field)?.optStringOrNull("url")?.takeIf { it.startsWith("https://") }
     }

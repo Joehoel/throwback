@@ -31,7 +31,7 @@ internal fun Throwback.listResult(discovery: Boolean = false) = buildJsonObject 
         discover().forEach { endpoint ->
             addJsonObject {
                 put("service", endpoint.serviceType.name)
-                put("address", Address(endpoint.host, endpoint.port).toString())
+                put("address", Address.parse("${endpoint.host}:${endpoint.port}").toString())
                 put("name", endpoint.name)
             }
         }

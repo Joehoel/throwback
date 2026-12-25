@@ -6,7 +6,6 @@ import android.location.Geocoder
 import android.os.Build
 import androidx.annotation.RequiresApi
 import fyi.kuijper.throwback.core.AppLocale
-import fyi.kuijper.throwback.core.HomeCountryCode
 import fyi.kuijper.throwback.db.PhotoRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +16,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -36,11 +34,7 @@ import kotlin.coroutines.resumeWithException
 class PlaceResolver internal constructor(
     private val geocodeOne: suspend (lat: Double, lon: Double) -> String?,
 ) {
-    constructor(
-        context: Context,
-        locale: Locale = AppLocale,
-        homeCountryCode: String = HomeCountryCode,
-    ) : this(AndroidGeocoder(context.applicationContext, locale, homeCountryCode)::label)
+    constructor(context: Context) : this(AndroidGeocoder(context.applicationContext)::label)
 
     // "" = looked up but nothing usable (negative cache), so we stop retrying that coordinate.
     private val cache = ConcurrentHashMap<String, String>()
@@ -100,11 +94,7 @@ class PlaceResolver internal constructor(
  * older devices fall back to the synchronous API on an IO thread. Returns null when nothing usable
  * comes back; throws on a transient geocoder error so [PlaceResolver] can avoid caching it.
  */
-private class AndroidGeocoder(
-    private val appContext: Context,
-    private val locale: Locale,
-    private val homeCountryCode: String,
-) {
+private class AndroidGeocoder(private val appContext: Context) {
     suspend fun label(lat: Double, lon: Double): String? {
         if (!Geocoder.isPresent()) return null
         return firstAddress(lat, lon)?.let(::labelOf)
@@ -116,14 +106,14 @@ private class AndroidGeocoder(
         } else {
             withContext(Dispatchers.IO) {
                 @Suppress("DEPRECATION")
-                Geocoder(appContext, locale).getFromLocation(lat, lon, 1)?.firstOrNull()
+                Geocoder(appContext, AppLocale).getFromLocation(lat, lon, 1)?.firstOrNull()
             }
         }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private suspend fun addressesAsync(lat: Double, lon: Double): List<Address> =
         suspendCancellableCoroutine { cont ->
-            Geocoder(appContext, locale).getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
+            Geocoder(appContext, AppLocale).getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
                 override fun onGeocode(addresses: MutableList<Address>) = cont.resume(addresses)
                 override fun onError(errorMessage: String?) =
                     cont.resumeWithException(IOException(errorMessage ?: "geocode error"))
@@ -137,6 +127,5 @@ private class AndroidGeocoder(
         adminArea = a.adminArea,
         countryName = a.countryName,
         countryCode = a.countryCode,
-        homeCountryCode = homeCountryCode,
     )
 }

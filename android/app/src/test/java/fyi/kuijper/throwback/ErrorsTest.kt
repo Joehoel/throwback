@@ -4,6 +4,8 @@ import fyi.kuijper.throwback.onedrive.GraphFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class ErrorsTest {
@@ -23,7 +25,10 @@ class ErrorsTest {
     }
 
     @Test
-    fun `fout zonder melding geeft een nette terugval`() {
-        assertEquals("Er ging iets mis.", Errors.message(RuntimeException()))
+    fun `een trage fotobron is geen wifi-probleem`() {
+        // OkHttp throws the general type when the whole call takes too long.
+        for (timeout in listOf(SocketTimeoutException(), InterruptedIOException("timeout"))) {
+            assertEquals("De fotobron reageert te langzaam. Probeer het opnieuw.", Errors.message(timeout))
+        }
     }
 }

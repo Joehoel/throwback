@@ -10,26 +10,16 @@ import org.json.JSONObject
  * come from the folder path. No network/IO, so it stays fast to unit-test.
  */
 internal object PhotoParser {
-    fun toPhotoRow(folderPath: String, item: JSONObject): PhotoRow? =
-        build(item, folderPath, eventFromPath(folderPath), yearFromPath(folderPath))
-
-    /** Parse a folder's children at once; event/year (from the shared [folderPath]) are derived once. */
-    fun toPhotoRows(folderPath: String, items: List<JSONObject>): List<PhotoRow> {
-        val event = eventFromPath(folderPath)
-        val year = yearFromPath(folderPath)
-        return items.mapNotNull { build(it, folderPath, event, year) }
-    }
-
-    private fun build(item: JSONObject, folderPath: String, event: String, year: Int?): PhotoRow? {
+    fun toPhotoRow(folderPath: String, item: JSONObject): PhotoRow? {
         val id = item.optString("id")
         if (id.isEmpty()) return null
         if (!GraphSchema.isMediaItem(item)) return null
         return PhotoRow(
             id = id,
             name = item.optString("name"),
-            event = event,
+            event = eventFromPath(folderPath),
             year = null,
-            folderYear = year,
+            folderYear = yearFromPath(folderPath),
             version = GraphSchema.version(item),
             // OneDrive sometimes returns descriptions HTML-encoded.
             description = item.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4),

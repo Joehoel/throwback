@@ -16,7 +16,7 @@ class SlideLoaderTest {
             file.outputStream().use { output ->
                 check(createBitmap(160, 90).compress(Bitmap.CompressFormat.JPEG, 90, output))
             }
-            val image = loadSlide(context, { file.toURI().toString() }, "small", 1920)
+            val image = loadSlide(context, { file.toURI().toString() }, "small")
             assertTrue("Unexpected allocation of ${image.bytes} bytes", image.bytes in 1..128 * 1024L)
         } finally {
             file.delete()

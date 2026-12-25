@@ -15,6 +15,7 @@ dependencies {
     compileOnly(libs.org.json)
     testImplementation(libs.org.json)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // A release is reproducible from its reviewed commit. Local setup only replaces the public IDs.

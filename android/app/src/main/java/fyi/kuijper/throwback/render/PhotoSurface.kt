@@ -61,11 +61,7 @@ private class PhotoView(context: Context) : SurfaceView(context), SurfaceHolder.
         val bounds = RectF()
         loop = RenderLoop { now ->
             val target = scene ?: return@RenderLoop false
-            val canvas = try {
-                holder.lockHardwareCanvas()
-            } catch (_: IllegalStateException) {
-                null
-            }
+            val canvas = holder.lockHardwareCanvas()
             // Retry a transient lock failure even on pause.
             val needsFrame = if (canvas == null) true else try {
                 dissolve.draw(target.image, target.clock, now) { image, progress, alpha ->

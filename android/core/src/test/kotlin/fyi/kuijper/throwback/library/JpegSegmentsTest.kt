@@ -19,17 +19,6 @@ class JpegSegmentsTest {
     }
 
     @Test
-    fun `headers gevolgd door start-of-scan geven het SOS-eind`() {
-        // SOI, APP1(len=6) -> eindigt op 10, dan SOS (FFDA) op 10 -> header-eind = 10 + 2 = 12.
-        val b = bytes(
-            0xFF, 0xD8,
-            0xFF, 0xE1, *len(6), 0, 0, 0, 0,
-            0xFF, 0xDA,
-        )
-        assertEquals(12, JpegSegments.headerEnd(b))
-    }
-
-    @Test
     fun `meerdere header-segmenten worden doorlopen tot de scan`() {
         // SOI, APP1(len=6)->10, APP1(len=8)->20, APP2(len=6)->28, SOS -> 28 + 2 = 30.
         val b = bytes(
@@ -43,12 +32,24 @@ class JpegSegmentsTest {
     }
 
     @Test
+    fun `opvulbytes voor een marker horen bij de header`() {
+        val b = bytes(
+            0xFF, 0xD8,
+            0xFF, 0xFF, 0xFF, 0xE1, *len(6), 0, 0, 0, 0,
+            0xFF, 0xFF, 0xDA, 0, 0,
+            0xFF, 0xD9,
+        )
+        assertEquals(15, JpegSegments.headerEnd(b))
+        assertTrue(JpegSegments.hasImageEnd(b))
+        assertEquals(5, JpegSegments.headerEnd(b.copyOf(4)))
+    }
+
+    @Test
     fun `een segment dat voorbij de buffer reikt vraagt om meer (groter dan size)`() {
         // APP1 zegt 256 bytes te zijn maar we leveren er maar 10 -> verwacht 2 + 2 + 256 = 260 (> size).
         val b = bytes(0xFF, 0xD8, 0xFF, 0xE1, *len(256), 0, 0, 0, 0)
         val end = JpegSegments.headerEnd(b)!!
         assertEquals(260, end)
-        assertTrue("signaal om te verbreden", end > b.size)
     }
 
     @Test

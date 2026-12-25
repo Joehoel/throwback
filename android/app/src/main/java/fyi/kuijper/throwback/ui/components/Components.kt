@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
-
 package fyi.kuijper.throwback.ui.components
 
 import androidx.compose.animation.core.LinearEasing
@@ -26,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
@@ -46,16 +44,8 @@ import fyi.kuijper.throwback.ui.theme.SpaceS
 @Composable
 fun rememberInitialFocus(): FocusRequester {
     val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requester.requestWhenAttached() }
+    LaunchedEffect(Unit) { requester.requestFocus() }
     return requester
-}
-
-internal fun FocusRequester.requestWhenAttached() {
-    try {
-        requestFocus()
-    } catch (_: IllegalStateException) {
-        // The list can be empty, or the target may have left composition during a screen change.
-    }
 }
 
 @Composable
@@ -154,6 +144,7 @@ fun TvSpinner(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
     strokeWidth: Dp = 4.dp,
+    color: Color = LocalContentColor.current,
 ) {
     val transition = rememberInfiniteTransition(label = "spinner")
     val angle by transition.animateFloat(
@@ -165,7 +156,6 @@ fun TvSpinner(
         ),
         label = "angle",
     )
-    val color = LocalContentColor.current
     Canvas(modifier = modifier.size(size).rotate(angle)) {
         val stroke = strokeWidth.toPx()
         drawArc(
@@ -183,7 +173,8 @@ fun TvSpinner(
 @Composable
 fun LoadingRow(label: String, modifier: Modifier = Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        TvSpinner(size = 28.dp, strokeWidth = 3.dp)
+        // The screensaver has no Surface, so its default content colour is black.
+        TvSpinner(size = 28.dp, strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(SpaceS))
         Text(
             label,

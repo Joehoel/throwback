@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
-
 package fyi.kuijper.throwback.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -21,6 +19,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -35,7 +34,6 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
-import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.Crumb
@@ -47,7 +45,6 @@ import fyi.kuijper.throwback.ui.components.MenuLayout
 import fyi.kuijper.throwback.ui.components.ScreenHeader
 import fyi.kuijper.throwback.ui.components.TvSpinner
 import fyi.kuijper.throwback.ui.components.WideRow
-import fyi.kuijper.throwback.ui.components.requestWhenAttached
 import fyi.kuijper.throwback.ui.components.Wordmark
 import fyi.kuijper.throwback.ui.components.actionColors
 import fyi.kuijper.throwback.ui.theme.SpaceL
@@ -62,6 +59,7 @@ fun FolderPickerScreen(
     onSelect: () -> Unit,
     onSelectSuggestion: (FolderSuggestion) -> Unit,
     onCancel: () -> Unit,
+    onReload: () -> Unit,
 ) {
     val canActOnFolder = state.path.size > 1
     // Back cancels a pending selection or moves up one level.
@@ -81,7 +79,7 @@ fun FolderPickerScreen(
         if (state.loading) return@LaunchedEffect
         val target = if (canActOnFolder || state.preparing) chooseFocus else listFirstFocus
         withFrameNanos { } // Let the lazy list attach the new focus target.
-        target.requestWhenAttached()
+        target.requestFocus()
     }
     MenuLayout(heading = {
         Column {
@@ -140,14 +138,23 @@ fun FolderPickerScreen(
                 state.loading -> Column(Modifier.fillMaxWidth(.84f)) {
                     LoadingRow("Laden…")
                 }
-                state.folders.isEmpty() && state.suggestions.isEmpty() -> Column(
+                state.folders.isEmpty() && state.suggestions.isEmpty() -> if (!state.preparing) Column(
                     Modifier.fillMaxWidth(.84f),
                 ) {
                     Text(
-                        "Geen submappen hier. Kies deze map of ga terug.",
+                        if (canActOnFolder) "Geen submappen hier. Kies deze map of ga terug."
+                        else "Je ${state.path.firstOrNull()?.name} heeft nog geen mappen. Zet je foto’s in een map en probeer het opnieuw.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // The root itself cannot be chosen.
+                    if (!canActOnFolder) {
+                        Spacer(Modifier.height(SpaceM))
+                        ActionButton(
+                            "Opnieuw", Icons.Default.Refresh, onReload,
+                            modifier = Modifier.focusRequester(listFirstFocus), primary = true,
+                        )
+                    }
                 }
                 else -> FolderAndSuggestionList(
                     state = state,

@@ -78,6 +78,14 @@ class DissolveTest {
         assertEquals(listOf(Layer(c, .025f, 255)), layers)
     }
 
+    @Test fun returningToTheOutgoingPhotoKeepsItsPose() {
+        draw(a, start, 8000)
+        draw(b, start.start(8_000_000_000, 8000, false), 8000)
+        draw(b, start.start(8_000_000_000, 8000, false), 8500)
+        assertFalse(draw(a, start.start(8_516_000_000, 8000, true), 8516))
+        assertEquals(listOf(Layer(a, 1f, 255)), layers)
+    }
+
     @Test fun recheckingTheSamePhotoDoesNotJumpBackToTheBeginning() {
         draw(a, start, 8000)
         val repeated = start.start(9_000_000_000, 8000, false)

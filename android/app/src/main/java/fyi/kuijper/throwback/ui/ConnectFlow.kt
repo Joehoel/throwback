@@ -34,6 +34,7 @@ fun ConnectFlow(
             onSelect = vm::selectCurrentFolder,
             onSelectSuggestion = vm::selectSuggestion,
             onCancel = vm::cancelFolderPick,
+            onReload = vm::reloadFolders,
         )
         is UiState.Show -> SlideshowScreen(
             state = state,

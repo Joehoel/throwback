@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.library
 
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,6 +13,7 @@ class PhotoLibraryTest {
         var inspected = 0
         var reads = 0
         var moved: String? = null
+        val deleted = mutableSetOf<String>()
         var beforeRead: (String) -> Unit = {}
         var size = 2L
         var description: String? = null
@@ -24,6 +26,7 @@ class PhotoLibraryTest {
         }
         override suspend fun inspect(item: String): PhotoDetails {
             inspected++
+            if (item in deleted) throw PhotoUnavailable()
             return PhotoDetails(PhotoRef(PhotoId(id, item), "1"), "scan.jpg", description, size, true)
         }
         override suspend fun read(ref: PhotoRef, limit: Int): ByteArray {
@@ -56,6 +59,13 @@ class PhotoLibraryTest {
         source.revoked = true
         assertTrue(runCatching { library.photos(pending, 1) }.isFailure)
         assertEquals(1, source.inspected)
+    }
+
+    @Test fun aPhotoRemovedBetweenPagesDoesNotBlockTheCursor() = runTest {
+        val next = checkNotNull(library.photos(library.start("beach"), 2).more)
+        val pending = checkNotNull(library.photos(next, 2).more)
+        source.deleted += "2"
+        assertEquals(listOf("3", "4"), library.photos(pending, 2).items.map { it.details.ref.photo.item })
     }
 
     @Test fun revocationWhileReadingStopsDelivery() = runTest {

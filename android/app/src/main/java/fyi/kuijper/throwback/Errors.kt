@@ -3,7 +3,7 @@ package fyi.kuijper.throwback
 import fyi.kuijper.throwback.engine.Failure
 import fyi.kuijper.throwback.engine.SourceFailure
 import java.io.IOException
-import java.net.SocketTimeoutException
+import java.io.InterruptedIOException
 
 /** Dutch recovery instructions. Never show raw response bodies, signed URLs or exception messages. */
 object Errors {
@@ -21,7 +21,8 @@ object Errors {
             Failure.Busy -> "De fotobron is druk. Probeer het over een paar minuten opnieuw."
             Failure.Unavailable -> "De fotobron reageert niet zoals verwacht. Probeer het opnieuw."
         }
-        is SocketTimeoutException -> "De fotobron reageert te langzaam. Probeer het opnieuw."
+        // Covers both a stalled read and a call that takes too long as a whole.
+        is InterruptedIOException -> "De fotobron reageert te langzaam. Probeer het opnieuw."
         is IOException -> "Geen internetverbinding. Controleer je wifi en probeer opnieuw."
         else -> "Er ging iets mis."
     }

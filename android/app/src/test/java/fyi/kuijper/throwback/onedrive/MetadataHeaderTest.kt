@@ -41,6 +41,7 @@ class MetadataHeaderTest {
         assertTrue(windows.last() > 8)
     }
 
+    // A camera thumbnail can fill one EXIF segment up to its 64 KB limit. The first read covers it.
     @Test fun aCompleteHeaderNeedsOneRequest() = runBlocking {
         val full = jpegWithApp1(declaredLen = 40)
         val windows = mutableListOf<Int>()

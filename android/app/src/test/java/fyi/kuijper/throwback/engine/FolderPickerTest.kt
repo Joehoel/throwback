@@ -15,11 +15,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Proves the folder picker is testable apart from [fyi.kuijper.throwback.MainViewModel]: fed a fake
- * [GraphHttp], the whole browse logic runs without network or UI. [Dispatchers.Unconfined] runs the
- * fetch launch synchronously, so the state is set immediately after an intent.
- */
 class FolderPickerTest {
 
     private class FakeGraphHttp(private val pages: Map<String, JSONObject>) : GraphHttp {
@@ -52,6 +47,7 @@ class FolderPickerTest {
         )
     )
 
+    /** [Dispatchers.Unconfined] runs the fetch synchronously, so the state is set right after an intent. */
     private fun newPicker() = FolderPicker(GraphClient(fake), CoroutineScope(Dispatchers.Unconfined)) { throw it }
 
     @Test
@@ -96,6 +92,29 @@ class FolderPickerTest {
 
         picker.back()
         assertEquals(listOf("OneDrive"), picker.state.value.path.map { it.name })
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `annuleren haalt een onderbroken mappenlijst alsnog op`() = runTest {
+        val picker = FolderPicker(GraphClient(fake), this) { throw it }
+        val folder = Crumb("y2019", "2019")
+        picker.openRoot()
+        advanceUntilIdle()
+        picker.open(folder)
+        picker.markPreparing(folder)
+        advanceUntilIdle()
+        assertTrue(picker.state.value.folders.isEmpty())
+        picker.cancelPreparing()
+        assertTrue(picker.state.value.loading)
+        advanceUntilIdle()
+        assertEquals(listOf("Bruiloft"), picker.state.value.folders.map { it.name })
+
+        // A complete listing stays, so focus does not move.
+        val listed = picker.state.value
+        picker.markPreparing(folder)
+        picker.cancelPreparing()
+        assertEquals(listed, picker.state.value)
     }
 
     @Test

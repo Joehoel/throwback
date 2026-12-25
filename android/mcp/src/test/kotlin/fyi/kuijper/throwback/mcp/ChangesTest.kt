@@ -77,6 +77,18 @@ class ChangesTest {
         assertEquals(1, source.writes)
     }
 
+    @Test fun aPhotoTheApprovalWindowCannotShowIsRefusedUpFront() = runBlocking {
+        source.bytes = checkNotNull(javaClass.getResourceAsStream("/jpeg/progressive-rich.jpg")).use { it.readBytes() }
+        fails("unsupported_edit") { changes().propose() }
+    }
+
+    @Test fun descriptionIsStoredTheWayTheTvReadsIt() = runBlocking {
+        val edits = changes()
+        edits.apply(edits.propose(Edits(description = " Zee\n  Strand ")))
+        assertEquals("Zee Strand", ExifCaption.read(source.bytes)?.caption)
+        fails("unsupported_edit") { edits.propose(Edits(description = " \n")) }
+    }
+
     @Test fun versionChangeBeforeOrDuringApprovalInvalidatesProposal() = runBlocking {
         val edits = changes()
         val first = edits.propose()

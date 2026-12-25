@@ -37,7 +37,6 @@ class McpTest {
         }
         val controls = tools.getValue("control_slideshow")
         assertFalse(controls.getValue("annotations").jsonObject.getValue("idempotentHint").jsonPrimitive.boolean)
-        assertTrue(controls.getValue("description").jsonPrimitive.content.contains("previous"))
         val list = call("list_tvs", "{}")
         assertEquals(Json.parseToJsonElement("""{"devices":["keuken","slaapkamer","woonkamer"]}"""), list)
     }

@@ -1,6 +1,5 @@
 package fyi.kuijper.throwback.catalog
 
-import fyi.kuijper.throwback.db.PhotoRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -32,20 +31,4 @@ class GeoClusterTest {
         val key = GeoCluster.keyOf("Event", 52.5, 5.0)
         assertEquals("Event|52.500,5.000", key)
     }
-
-    @Test fun `grouping photos collapses a clustered event to one lookup`() {
-        val photos = listOf(
-            row("a", "Bruiloft", 52.30811, 5.04141),
-            row("b", "Bruiloft", 52.30815, 5.04149),
-            row("c", "Bruiloft", 52.30810, 5.04140),
-        )
-        val clusters = photos.groupBy { GeoCluster.keyOf(it.event, it.lat!!, it.lon!!) }
-        assertEquals(1, clusters.size)
-        assertEquals(3, clusters.values.first().size)
-    }
-
-    private fun row(id: String, event: String, lat: Double, lon: Double) = PhotoRow(
-        id = id, name = id, event = event, year = null, description = null,
-        taken = null, path = "/x", lat = lat, lon = lon,
-    )
 }

@@ -17,6 +17,8 @@ internal class GraphSync(private val http: GraphHttp) {
         val newDeltaLink: String,
         val foldersChanged: Boolean = false,
         val untypedDeletions: Set<String> = emptySet(),
+        /** Only set when the root itself changed, which can also mean a new name. */
+        val rootPath: String? = null,
     )
 
     private suspend fun GraphAccess.photo(id: String): PhotoRow? {
@@ -63,7 +65,7 @@ internal class GraphSync(private val http: GraphHttp) {
                     val path = children.firstNotNullOfOrNull {
                         it.optJSONObject("parentReference")?.optStringOrNull("path")
                     }.orEmpty()
-                    val rows = PhotoParser.toPhotoRows(path, children)
+                    val rows = children.mapNotNull { PhotoParser.toPhotoRow(path, it) }
                     if (rows.isNotEmpty()) {
                         found = true
                         onBatch(rows)
@@ -93,7 +95,8 @@ internal class GraphSync(private val http: GraphHttp) {
             for (item in page.driveItems()) latest[item.getString("id")] = item
         }
         val link = last.optStringOrNull("@odata.deltaLink") ?: throw GraphFailure(502)
-        if (latest.remove(root.folderId)?.isNull("deleted") == false) throw GraphFailure(404)
+        val changedRoot = latest.remove(root.folderId)
+        if (changedRoot?.isNull("deleted") == false) throw GraphFailure(404)
         // Graph need not replay the descendants of a moved or renamed folder.
         if (latest.values.any(GraphSchema::isFolder)) {
             return Changes(emptyList(), emptyList(), link, foldersChanged = true)
@@ -109,16 +112,12 @@ internal class GraphSync(private val http: GraphHttp) {
         for (page in candidates.chunked(4)) {
             onDetails(checked, candidates.size)
             checked += page.size
-            if (page.size == 1) {
-                access.photo(page.single().getString("id"))?.let(rows::add)
-                continue
-            }
             rows += coroutineScope {
                 page.map { item -> async { access.photo(item.getString("id")) } }.awaitAll().filterNotNull()
             }
         }
         val removed = latest.keys - rows.map { it.id }.toSet()
         val untyped = latest.filterValues { !it.isNull("deleted") && it.isNull("file") && it.isNull("photo") }
-        return Changes(rows, removed.toList(), link, untypedDeletions = untyped.keys)
+        return Changes(rows, removed.toList(), link, untypedDeletions = untyped.keys, rootPath = changedRoot?.let { access.rootPath() })
     }
 }

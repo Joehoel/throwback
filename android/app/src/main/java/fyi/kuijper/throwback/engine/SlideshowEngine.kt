@@ -28,7 +28,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration
 
 interface Playback {
     val hasPhotos: Boolean
@@ -36,8 +35,6 @@ interface Playback {
     fun previous()
     fun setPaused(paused: Boolean)
 }
-
-enum class Order { Shuffle, Chronological }
 
 private const val HEADER_TIMEOUT_MS = 5_000L
 
@@ -71,12 +68,12 @@ class SlideshowEngine(
     }
     private var selection: Selection? = null
     private var order: PhotoOrder? = null
-    private var intervalMillis: Long? = null
     private var loop: Job? = null
     private var dates: Job? = null
     private val openLock = Mutex()
     private val buffered = mutableListOf<() -> Unit>()
     private val revoked = mutableSetOf<PhotoSource>()
+    private val hosts = MutableStateFlow(0)
 
     private suspend fun row(member: Selection.Member): PhotoRow {
         val key = member.key
@@ -93,27 +90,17 @@ class SlideshowEngine(
         val metadata = if (photo.metadataRead || !settings().captionEnabled) null else async {
             withTimeoutOrNull(HEADER_TIMEOUT_MS) { optionalMetadata { source.metadata(photo) } }
         }
-        val image = source.prepare(photo, ImageSize())
+        val image = source.prepare(photo)
         Slide(image, metadata?.await())
     }
 
     /** Install a local order before starting the first scan. Both TV hosts reuse the active show. */
-    suspend fun play(
-        query: Photos,
-        order: Order = if (settings().shuffle) Order.Shuffle else Order.Chronological,
-        interval: Duration? = null,
-    ): SlideshowEngine = openLock.withLock {
-        val shuffle = order == Order.Shuffle
-        val millis = interval?.inWholeMilliseconds
-        require(millis == null || millis > 0) { "Slide interval must be positive" }
+    suspend fun play(query: Photos): SlideshowEngine = openLock.withLock {
+        val shuffle = settings().shuffle
         val reuse = selection?.query === query
-        if (reuse && loop?.isActive == true && this.order?.shuffle == shuffle && intervalMillis == millis) {
-            return this
-        }
-        intervalMillis = millis
+        if (reuse && loop?.isActive == true && order?.shuffle == shuffle) return this
         if (!reuse) {
             reset()
-            val beforeLoad = settings().shuffle
             val candidates = Selection(query)
             selection = candidates
             val initial = try {
@@ -122,7 +109,7 @@ class SlideshowEngine(
                     source.refresh()
                     val status = source.status.value
                     status.failure?.let { throw it }
-                    if (status.rootMissing || status.lastCheckedAt == null) throw PhotoUnavailable()
+                    if (status.lastCheckedAt == null) throw PhotoUnavailable()
                 }
                 withContext(Dispatchers.Default) {
                     // Opening a new selection always starts a refresh below.
@@ -134,9 +121,8 @@ class SlideshowEngine(
             }
             if (selection !== candidates) return this
             // Remote settings can change while Room is loading the initial order.
-            val afterLoad = settings().shuffle
-            if (afterLoad != beforeLoad) initial.shuffle = afterLoad
-            this.order = initial
+            initial.shuffle = settings().shuffle
+            order = initial
             _state.value = State(hasPhotos = initial.hasPhotos, pendingDates = candidates.pending.isNotEmpty())
             buffered.toList().also { buffered.clear() }.forEach { it() }
             if (selection !== candidates) return this
@@ -210,6 +196,10 @@ class SlideshowEngine(
         if (loop != null) runLoop()
     }
 
+    /** The show outlives its hosts. Without a visible one it must not keep downloading for nobody. */
+    fun hostStarted() { hosts.value++ }
+    fun hostStopped() { hosts.value-- }
+
     fun stop() {
         loop?.cancel()
         loop = null
@@ -237,10 +227,6 @@ class SlideshowEngine(
         runLoop(userInitiated = true)
     }
 
-    fun pause() = setPaused(true)
-    fun resume() = setPaused(false)
-    fun togglePause() = setPaused(!state.value.paused)
-
     override fun setPaused(paused: Boolean) {
         _state.value = state.value.copy(clock = state.value.clock.withPause(paused, nanoTime()))
     }
@@ -256,6 +242,7 @@ class SlideshowEngine(
         loop = scope.launch {
             var manual = userInitiated
             while (isActive) {
+                hosts.first { it > 0 }
                 val playlist = activeOrder()?.playlist ?: return@launch
                 val id = playlist.current ?: return@launch
                 val member = selection[id] ?: return@launch
@@ -269,7 +256,6 @@ class SlideshowEngine(
                         val details = slide.metadata?.takeUnless { photo.metadataRead && photo.version != null }
                         Frame(details?.let { enrich(photo, it) } ?: photo, image)
                     }
-                    currentCoroutineContext().ensureActive()
                     // A small album can stay in the window forever. Don't cache a failed read.
                     if (frame.photo.version != null && !frame.photo.metadataRead && settings().captionEnabled) {
                         slides.discard(id)
@@ -309,7 +295,7 @@ class SlideshowEngine(
         }
     }
 
-    private fun slideMillis() = intervalMillis ?: settings().slideSeconds * 1000L
+    private fun slideMillis() = settings().slideSeconds * 1000L
 
     private suspend fun awaitDeadline(deadlineMillis: Long) {
         while (true) {
