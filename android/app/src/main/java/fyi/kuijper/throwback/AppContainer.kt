@@ -8,6 +8,7 @@ import fyi.kuijper.throwback.engine.IndexUpdater
 import fyi.kuijper.throwback.engine.PhotoProvider
 import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.library.SourceId
+import fyi.kuijper.throwback.music.Music
 import fyi.kuijper.throwback.onedrive.OneDrive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 /** The Activity and DreamService share one catalog, provider session and playback window. */
 class AppContainer(
     app: Application,
+    val music: Music = Music(app),
     createProvider: (ProviderContext) -> PhotoProvider = { OneDrive(it) },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

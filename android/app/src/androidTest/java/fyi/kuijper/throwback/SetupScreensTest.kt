@@ -16,6 +16,7 @@ import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.ui.screens.CodeScreen
 import fyi.kuijper.throwback.ui.screens.ConnectScreen
 import fyi.kuijper.throwback.ui.screens.FolderPickerScreen
+import fyi.kuijper.throwback.ui.screens.MusicHintScreen
 import fyi.kuijper.throwback.ui.screens.ScreensaverHintScreen
 import fyi.kuijper.throwback.ui.screens.SettingsScreen
 import fyi.kuijper.throwback.ui.screens.indexStatusText
@@ -59,6 +60,12 @@ class SetupScreensTest {
     @Test fun screensaverIsOptional() {
         show { ScreensaverHintScreen({}, {}) }
         ui.onNodeWithText("Open TV-instellingen").assertIsFocused()
+        ui.onNodeWithText("Later").assertIsDisplayed()
+    }
+
+    @Test fun musicAccessIsOptional() {
+        show { MusicHintScreen({}, {}) }
+        ui.onNodeWithText("Open TV-instellingen").assertIsDisplayed().assertIsFocused()
         ui.onNodeWithText("Later").assertIsDisplayed()
     }
 
