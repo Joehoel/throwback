@@ -49,7 +49,6 @@ internal fun preview(bytes: ByteArray): ByteArray {
 }
 
 internal fun orient(image: BufferedImage, orientation: Int): BufferedImage {
-    require(orientation in 1..8)
     val swap = orientation >= 5
     val width = if (swap) image.height else image.width
     val height = if (swap) image.width else image.height

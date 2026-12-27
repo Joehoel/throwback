@@ -26,9 +26,8 @@ Nee, voor zover lokaal te toetsen. DB-snapshots van 2 juni 2026 vs. het toestel 
 2022, 2023, 2024) hebben gewoon hun GPS. Er is geen snapshot van vóór die periode, maar de drie
 onafhankelijke signalen — bestandstelling = app-telling = stabiele curve — wijzen alle dezelfde kant op.
 
-Relevante bug (al gefixt, commit `80463eb`): de oude `updateKeepingPlace` overschreef `lat`/`lon` met
-null bij een her-crawl. Nu `COALESCE(:lat, lat)` → een lege crawl kan vastgelegde coördinaten niet meer
-wissen. Deze klasse van verlies kan niet meer optreden.
+Een eerdere fout wiste `lat`/`lon` bij een her-crawl. Die is hersteld in `80463eb`. De index bewaart
+coördinaten nu als de versie gelijk of onbekend is. Bij een vervangen bestand neemt hij ook een lege locatie over.
 
 ## Waarom foto's zonder locatie er zonder zitten
 

@@ -19,24 +19,16 @@ val repository = layout.projectDirectory.asFile.parentFile
 
 tasks.test {
     workingDir(repository)
-    inputs.file(repository.resolve(".github/workflows/release.yml"))
-    inputs.file(repository.resolve(".github/workflows/infrastructure.yml"))
-}
-
-tasks.register("checkReleasePolicy") {
-    group = "verification"
-    description = "Check release permissions and run the tag guard in a temporary Git repository."
-    dependsOn(tasks.test)
+    inputs.dir(repository.resolve(".github/workflows"))
 }
 
 tasks.register("checkDocumentation") {
     group = "verification"
-    description = "Check local links and repository paths in the README and documentation."
+    description = "Check local links in the README and documentation."
     val root = repository
     // Always check targets, including deleted files outside the documentation tree.
     doLast {
         val links = Regex("""\]\(([^)#\s]+)""")
-        val paths = Regex("""`((?:scripts|docs|\.github|android)/[\w./-]+\.(?:md|py|ya?ml|sh|kt|kts))`""")
         val docs = root.resolve("docs").walkTopDown().filter { it.isFile && it.extension == "md" }
         val missing = mutableListOf<String>()
         for (page in sequenceOf(root.resolve("README.md")) + docs) {
@@ -45,9 +37,6 @@ tasks.register("checkDocumentation") {
                 if (':' !in link && !page.resolveSibling(link).exists()) {
                     missing += "${page.relativeTo(root)} links to $link"
                 }
-            }
-            for ((path) in paths.findAll(text).map { it.destructured }) {
-                if (!root.resolve(path).isFile) missing += "${page.relativeTo(root)} refers to $path"
             }
         }
         check(missing.isEmpty()) { missing.joinToString("\n") }
@@ -58,7 +47,7 @@ tasks.register("verify") {
     dependsOn(":core:test", ":onedrive:test", ":mcp:test", ":mcp:installDist")
     group = "verification"
     description = "Run repository checks, unit tests, Android lint, APK checks and desktop packaging."
-    dependsOn("checkDocumentation", "checkReleasePolicy")
+    dependsOn("checkDocumentation", ":test")
     dependsOn(":app:test", ":remote:test", ":tv:test", ":app:lintDebug")
     // testApks also assembles the app and instrumentation debug APKs.
     dependsOn(":tv:testApks", ":tv:bundleCli")

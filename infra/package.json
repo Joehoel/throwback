@@ -8,7 +8,7 @@
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings",
     "lsp": "effect-tsgo tsrs --lsp --stdio",
-    "typecheck": "effect-tsgo tsrs --noEmit"
+    "typecheck": "effect-tsgo tsrs"
   },
   "dependencies": {
     "@alchemy.run/github": "2.0.0-beta.88",

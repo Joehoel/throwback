@@ -6,12 +6,7 @@ import java.util.Locale
 internal fun formatCoord(lat: Double, lon: Double, decimals: Int): String =
     "%.${decimals}f,%.${decimals}f".format(Locale.US, lat, lon)
 
-/**
- * Groups photos for reverse-geocoding. Photos of the same event sit close together, so the place label
- * is looked up once per (event x coarse cell) and shared across the cluster — O(events) lookups instead
- * of O(photos). The event is part of the key, so a coarse cell never merges two different events; pure
- * function for testability.
- */
+/** One lookup per event and coarse cell. The event is in the key so nearby events never share a label. */
 internal object GeoCluster {
     /** Decimals for cell rounding; ~111 m, well within the spread of a single event. */
     const val PRECISION = 3

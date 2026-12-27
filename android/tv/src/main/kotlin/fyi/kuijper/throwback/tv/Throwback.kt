@@ -92,7 +92,6 @@ class ThrowbackTv internal constructor(
     fun pendingMarks(): List<Mark> = checkNotNull(send(Command(Action.PENDING_MARKS)).marks)
 
     fun acknowledgeMarks(ids: List<String>) {
-        if (ids.isEmpty()) return
         val receipt = send(Command(Action.ACKNOWLEDGE_MARKS, markIds = ids))
         check(receipt.marks?.isEmpty() == true)
     }

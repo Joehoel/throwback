@@ -62,7 +62,6 @@ internal object GitHub : Releases {
         val bytes = bounded(75, LATE) {
             get("https://github.com/$REPO/releases/download/$tag/throwback-$tag.apk", release.size)
         }
-        if (bytes.size != release.size) fail("invalid_apk", "The release checksum does not match.")
         Files.write(destination, bytes)
         val candidate = verifyThrowback(destination, expectedDigest = release.digest)
         if (candidate.signer != RELEASE_SIGNER)

@@ -31,7 +31,8 @@ class ReviewsTest {
     @Test fun inaccessibleMarksStayOnTv() = runBlocking {
         source.denied += "p"
         val other = caption.copy(photo = PhotoId(source.id.copy(account = "other"), "q"))
-        assertEquals(Delivery(0, 0, 2), reviews().receive(listOf(caption, other)) { fail() })
+        val otherDrive = caption.copy(photo = PhotoId(source.id.copy(library = "other"), "q"))
+        assertEquals(Delivery(0, 0, 3), reviews().receive(listOf(caption, other, otherDrive)) { fail() })
         assertTrue(reviews().entries(null, false).isEmpty())
     }
 
@@ -45,6 +46,7 @@ class ReviewsTest {
 
     @Test fun failedLookupDoesNotPretendTheInboxIsEmpty() = runBlocking {
         source.denied += "album"
-        assertTrue(runCatching { reviews().receive(listOf(caption)) { fail() } }.isFailure)
+        val failure = runCatching { reviews().receive(listOf(caption)) { fail() } }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
     }
 }

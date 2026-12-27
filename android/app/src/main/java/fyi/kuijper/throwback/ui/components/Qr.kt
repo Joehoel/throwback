@@ -9,15 +9,17 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
 
+private const val SIZE_PX = 512
+
 /**
  * QR code for [content] as an ImageBitmap. Black on white so it stays scannable in a dark theme.
  * Returns null if encoding fails.
  */
 @Composable
-fun rememberQrBitmap(content: String, sizePx: Int = 512): ImageBitmap? = remember(content, sizePx) {
+fun rememberQrBitmap(content: String): ImageBitmap? = remember(content) {
     try {
         val hints = mapOf(EncodeHintType.MARGIN to 1)
-        val matrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+        val matrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, SIZE_PX, SIZE_PX, hints)
         val width = matrix.width
         val height = matrix.height
         val pixels = IntArray(width * height)

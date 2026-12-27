@@ -1,11 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import fyi.kuijper.throwback.library.Entry
-import fyi.kuijper.throwback.library.Mark
-import fyi.kuijper.throwback.library.Reason
-import fyi.kuijper.throwback.mcp.Reviews
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
 import fyi.kuijper.throwback.library.PhotoId
 import fyi.kuijper.throwback.library.PhotoRef
 import fyi.kuijper.throwback.library.SourceId
@@ -21,20 +17,6 @@ import org.junit.Test
 import java.io.IOException
 
 class DesktopLibraryTest {
-    @get:Rule val folder = TemporaryFolder()
-
-    @Test fun markFromTheTvIsAcknowledgedOnlyForTheSamePersonalDrive() = runBlocking {
-        val tv = DriveIdentity("drive", "owner").sourceId
-        val desktop = OkHttpGraphHttp({ "fake" }, http = http).account()
-        assertEquals(tv, desktop)
-        val mark = Mark("first", PhotoId(tv, "photo"), Reason.DESCRIPTION, 100, null)
-        val other = mark.copy(id = "foreign", photo = PhotoId(tv.copy(library = "unrelated"), "photo"))
-        val reviews = Reviews(library(), folder.root.toPath())
-        val result = reviews.receive(listOf(mark, other)) { assertEquals(listOf(mark.id), it) }
-        assertEquals(1, result.added)
-        assertEquals(1, result.skipped)
-    }
-
     private val id = SourceId("onedrive", "owner", "drive")
     private val ref = PhotoRef(PhotoId(id, "photo"), "v1")
     private val requests = mutableListOf<Request>()
@@ -107,12 +89,13 @@ class DesktopLibraryTest {
         } catch (_: IllegalStateException) {
         } catch (_: IllegalArgumentException) {
         } catch (_: GraphFailure) {
-        } catch (_: OutsideLibrary) {
+        } catch (_: PhotoUnavailable) {
         }
     }
 
     @Test fun listKeepsEmptyPagesAndRejectsOtherFolders() = runBlocking {
         val source = library()
+        source.verifyFolder("root")
         val first = source.list("album", null)
         assertTrue(first.entries.isEmpty())
         val next = checkNotNull(first.next)

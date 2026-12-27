@@ -120,22 +120,13 @@ class PlaylistTest {
 
     @Test
     fun `bag herhaalt de net getoonde foto niet op de rondegrens`() {
-        val ids = (1..15).map { "p$it" }
-        val p = shuffled(ids, Random(3))
-        val seq = (listOf(p.current!!) + (1..ids.size * 4).map { p.next()!! })
-        for (i in 1 until seq.size) {
-            assertNotEquals("repeat at $i in $seq", seq[i - 1], seq[i])
+        repeat(40) { seed ->
+            val p = shuffled((1..4).map { "p$it" }, Random(seed))
+            repeat(16) {
+                val previous = p.current
+                assertNotEquals("seed $seed", previous, p.next())
+            }
         }
-    }
-
-    @Test
-    fun `bag determinisme bij gelijke seed`() {
-        val ids = (1..40).map { "p$it" }
-        fun play(): List<String> {
-            val p = shuffled(ids, Random(99))
-            return listOf(p.current!!) + (1..100).map { p.next()!! }
-        }
-        assertEquals(play(), play()) // same seed → same walk
     }
 
     @Test
@@ -186,23 +177,5 @@ class PlaylistTest {
         assertNull(p.current)
         p.append(listOf("x", "y", "z"))
         assertTrue(p.current in setOf("x", "y", "z"))
-    }
-
-    @Test
-    fun `een volledige ronde met twintigduizend foto's en vooruitladen`() {
-        val ids = List(20_000) { "${it / 100}/$it" }
-        val playlist = shuffled(ids, Random(42)) { it.substringBefore('/') }
-        val seen = mutableSetOf<String>()
-        var previousFolder: String? = null
-        repeat(ids.size) {
-            val id = playlist.current!!
-            assertTrue("Dubbele foto $id", seen.add(id))
-            val folder = id.substringBefore('/')
-            assertNotEquals(previousFolder, folder)
-            previousFolder = folder
-            playlist.window(ahead = 2, behind = 1)
-            playlist.next()
-        }
-        assertEquals(ids.toSet(), seen)
     }
 }

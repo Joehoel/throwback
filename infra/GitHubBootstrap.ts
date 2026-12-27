@@ -133,7 +133,7 @@ function bootstrap(
 
       yield* Variable(name, { ...scope, name, value: ready })
 
-      return { deployment: deployment.appId, subject: trust.subject }
+      return { deployment: deployment.appId }
     }).pipe(RemovalPolicy.protect()),
   )
 }

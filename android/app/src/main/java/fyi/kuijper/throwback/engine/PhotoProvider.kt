@@ -1,8 +1,8 @@
 package fyi.kuijper.throwback.engine
 
-import fyi.kuijper.throwback.FolderSuggestion
-import fyi.kuijper.throwback.db.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.library.EmbeddedMetadata
+import fyi.kuijper.throwback.library.SourceId
 import fyi.kuijper.throwback.render.SlideImage
 import kotlinx.coroutines.flow.StateFlow
 
@@ -30,7 +30,7 @@ interface ConnectionUi {
 interface FolderBrowser {
     val name: String
     suspend fun listFolders(folderId: String?): List<Folder>
-    suspend fun suggestions(): List<FolderSuggestion>
+    suspend fun suggestions(): List<Folder>
 }
 
 /** Only work with a fixed set of items has a denominator. The next phase replaces a finished batch. */
@@ -60,8 +60,6 @@ data class SourceStatus(
     val failure get() = (phase as? IndexPhase.Failed)?.cause
     val rootMissing get() = (phase as? IndexPhase.Failed)?.rootMissing == true
 }
-
-typealias SourceId = fyi.kuijper.throwback.library.SourceId
 
 interface PhotoSource {
     val id: SourceId

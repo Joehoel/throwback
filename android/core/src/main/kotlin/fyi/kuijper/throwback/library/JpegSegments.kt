@@ -1,28 +1,16 @@
 package fyi.kuijper.throwback.library
 
 /**
- * Tiny, pure JPEG marker-segment walker — just enough to learn how many leading bytes hold the
- * photo's *header* segments (everything before the compressed image data), so a Range-GET can fetch
- * exactly that and no more.
- *
- * Why it exists: [ExifCaption]'s parser (metadata-extractor) walks every header segment
- * (`APP0/APP1/APP2/DQT/DHT/SOF…`) up to the Start-of-Scan (SOS) marker, and a segment cut off by a
- * too-small Range-GET is dropped — so the caption's EXIF/XMP `APP1` must land *whole* inside the slice.
- * A camera JPEG embeds a thumbnail in EXIF, pushing that `APP1` up to
- * its ~64 KB marker limit, with XMP and an ICC `APP2` after it — so the caption (in EXIF/XMP near the
- * front) is lost unless the slice reaches SOS. [headerEnd] reports where SOS begins; when the headers
- * run past the bytes in hand it reports a "need at least this much" value so the caller can widen.
- *
- * Bounds we lean on (EXIF/JEITA + Adobe XMP specs): a single EXIF `APP1` is ≤ ~64 KB and is the first
- * segment after SOI; Standard XMP is likewise one ≤ ~64 KB `APP1`. So for ordinary photos SOS sits
- * within ~128 KB of the start; only Extended XMP or a large ICC profile pushes it further.
+ * Finds how many leading bytes of a JPEG hold its headers, so a Range request fetches no more.
+ * metadata-extractor needs the EXIF and XMP segments to arrive whole. Both are at most about 64 KB,
+ * so the image data normally starts within about 128 KB. Extended XMP or a large ICC profile can push
+ * it further.
  */
 object JpegSegments {
     private const val SOI = 0xD8   // start of image
     private const val SOS = 0xDA   // start of scan — compressed data begins; the parser stops here
     private const val EOI = 0xD9   // end of image
     private const val TEM = 0x01   // standalone marker, no length
-    private const val SOS_MARKER_LEN = 2
 
     /** When the whole file fits in the header budget, reject an obviously truncated scan. */
     fun hasImageEnd(bytes: ByteArray): Boolean {
@@ -52,7 +40,7 @@ object JpegSegments {
                 i++
                 continue
             }
-            if (marker == SOS || marker == EOI) return i + SOS_MARKER_LEN   // headers complete (2-byte marker)
+            if (marker == SOS || marker == EOI) return i + 2   // headers complete (2-byte marker)
             if (marker == TEM || marker in 0xD0..0xD7) {            // standalone markers carry no length
                 i += 2
                 continue

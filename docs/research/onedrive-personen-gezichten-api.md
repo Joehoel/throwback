@@ -104,7 +104,7 @@ GET …/_api/v2.1/drives/{driveId}/items/{itemId}
       ?select=…,image,location,photo,…
 ```
 De `image`-facet geeft `width`/`height` (bron-afmetingen) — nodig om de bounding boxes te
-normaliseren en op de getoonde (Fit-geschaalde) foto te plaatsen.
+normaliseren en op de getoonde (bijgesneden en bewegende) foto te plaatsen.
 
 ## Auth
 
@@ -122,21 +122,11 @@ normaliseren en op de getoonde (Fit-geschaalde) foto te plaatsen.
 3. **Ongedocumenteerd** — Microsoft kan dit zonder waarschuwing wijzigen/uitzetten.
 4. **Confirmed vs uncertain** — alleen bevestigde/benoemde entiteiten tonen; `uncertain_…` en
    naamloze groepen overslaan.
-5. **Coördinaten** — bounding boxes zijn in bronpixels; omrekenen via de `ContentScale.Fit`-
-   transform (letterbox-offset + schaal) met `image.width/height` + containermaat.
+5. **Coördinaten** — bounding boxes zijn in bronpixels en moeten de uitsnede en beweging in
+   `SlideImage.draw` volgen.
 
 ## Voorgesteld plan (als de spike slaagt)
 
 1. **Spike (go/no-go):** vanuit de app één foto opvragen met
    `…/items/{itemId}?$expand=detectedEntities(recognizedEntity(identity/user))` — eerst tegen
    Graph, dan tegen `_api/v2.1` — met ons token. 200 + boxes? Anders: juiste scope/token zoeken.
-2. **Data:** tijdens de crawl (`GraphSync`) per foto de `detectedEntities` ophalen; opslaan in een
-   nieuwe tabel `face(photo_id, naam, left, top, width, height)` + de bron-afmetingen in `PhotoRow`.
-3. **UI:** toggle "Naambordjes" in `Settings`/`SettingsScreen`; in `SlideshowCanvas` per gezicht een
-   label boven de box renderen, box omgerekend via de Fit-transform. Alleen benoemde personen.
-
-## Reproductie (browser-harness)
-
-Foto's-tab linksboven → Personen (top-nav) → persoon openen. Netwerk-hook injecteren met
-`Page.addScriptToEvaluateOnNewDocument` en filteren op `recognizedEntities` / `detectedEntit`.
-Auth-header via CDP `Network.requestWillBeSentExtraInfo`.

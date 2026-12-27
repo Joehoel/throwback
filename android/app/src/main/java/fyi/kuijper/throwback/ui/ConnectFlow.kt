@@ -11,10 +11,6 @@ import fyi.kuijper.throwback.ui.screens.LoadingScreen
 import fyi.kuijper.throwback.ui.screens.SettingsScreen
 import fyi.kuijper.throwback.ui.screens.SlideshowScreen
 
-/**
- * [onExitApp] exits the app (second Back while the show is running);
- * [onOpenScreensaverSettings] opens the Android screensaver setting.
- */
 @Composable
 fun ConnectFlow(
     state: UiState,

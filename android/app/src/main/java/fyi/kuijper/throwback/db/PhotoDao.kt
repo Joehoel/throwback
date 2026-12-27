@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import fyi.kuijper.throwback.library.EmbeddedMetadata
 import fyi.kuijper.throwback.player.PhotoKey
 import fyi.kuijper.throwback.remote.IndexSummary
 

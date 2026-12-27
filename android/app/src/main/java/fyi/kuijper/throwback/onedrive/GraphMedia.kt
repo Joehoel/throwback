@@ -14,14 +14,14 @@ internal class GraphMedia(private val http: GraphHttp, root: LibraryRoot) {
     private val access = GraphAccess(http, root)
 
     suspend fun verify(photo: PhotoRow) {
-        val item = access.authorized(photo.id) ?: throw OutsideLibrary()
+        val item = access.authorized(photo.id) ?: throw PhotoUnavailable()
         if (photo.version != null && GraphSchema.version(item) != photo.version) throw PhotoUnavailable()
     }
 
     suspend fun metadata(photo: PhotoRow) = withContext(Dispatchers.Default) {
         val bytes = readMetadataHeader { size ->
-            val item = access.authorized(photo.id, "$ITEM_FIELDS,@microsoft.graph.downloadUrl") ?: throw OutsideLibrary()
-            if (photo.version != null && GraphSchema.version(item) != photo.version) throw OutsideLibrary()
+            val item = access.authorized(photo.id, "$ITEM_FIELDS,@microsoft.graph.downloadUrl") ?: throw PhotoUnavailable()
+            if (photo.version != null && GraphSchema.version(item) != photo.version) throw PhotoUnavailable()
             http.getBytes(GraphSchema.contentLocation(item), size) { verify(photo) }
         } ?: return@withContext null
         val parsed = ExifCaption.read(bytes) ?: return@withContext null

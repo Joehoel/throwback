@@ -14,11 +14,11 @@ private val PlusJakarta = FontFamily(Font(R.font.plus_jakarta_bold, FontWeight.B
 // All sizes in sp so the system text scaling is respected.
 val Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = PlusJakarta,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold,
-        fontSize = 57.sp,
+        fontSize = 52.sp,
         lineHeight = 64.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = 1.sp,
     ),
     headlineLarge = TextStyle(
         fontFamily = PlusJakarta,

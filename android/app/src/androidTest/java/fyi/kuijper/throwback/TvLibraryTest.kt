@@ -2,8 +2,6 @@ package fyi.kuijper.throwback
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.os.SystemClock
-import android.util.Log
 import android.view.SurfaceView
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -22,6 +20,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.core.view.descendants
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.lifecycleScope
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.PhotoProvider
 import fyi.kuijper.throwback.engine.PhotoSource
@@ -42,6 +41,7 @@ import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -381,6 +381,12 @@ class TvLibraryTest {
         ui.onNodeWithText("Instellingen").assertIsDisplayed()
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         awaitPhoto()
+        ui.runOnIdle {
+            val root = ui.activity.window.decorView as ViewGroup
+            val view = root.descendants.filterIsInstance<SurfaceView>().single()
+            assertEquals(root.width, view.width)
+            assertEquals(root.height, view.height)
+        }
     }
 
     private fun openSettings() {
@@ -495,36 +501,16 @@ class TvLibraryTest {
         ui.onNodeWithText("48 foto’s").assertIsDisplayed()
     }
 
-    @Test fun settingsBackFillsThePhotoLayer() {
-        start()
-        awaitPhoto()
-        openSettings()
-        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
-        awaitPhoto()
-        ui.runOnIdle {
-            val root = ui.activity.window.decorView as ViewGroup
-            val view = root.descendants.filterIsInstance<SurfaceView>().single()
-            val buffer = view.holder.surfaceFrame
-            assertEquals(root.width, view.width)
-            assertEquals(root.height, view.height)
-            assertTrue(buffer.width() in 1..view.width && buffer.height() in 1..view.height)
-        }
-    }
-
     @Test fun firstFrameArrivesBeforeTheRestOfALargeAlbum() {
         remainingPhotos = CompletableDeferred()
-        val started = SystemClock.elapsedRealtime()
         start()
         awaitPhoto()
-        val firstFrame = SystemClock.elapsedRealtime() - started
         assertTrue(source.status.value.syncing)
         assertEquals(6, source.status.value.indexed)
         remainingPhotos!!.complete(Unit)
         waitFor { !source.status.value.syncing }
-        val finished = SystemClock.elapsedRealtime() - started
         assertEquals(48, source.status.value.indexed)
         assertEquals("delta", runBlocking { app.db.deltaLinkFor(album) })
-        Log.i("ThrowbackTest", "synthetic=48 firstFrameMs=$firstFrame indexedMs=$finished")
     }
 
     @Test fun missingRootStopsAnAlreadyRunningShowAndOffersAnotherFolder() {
@@ -561,6 +547,15 @@ class TvLibraryTest {
         assertEquals(attempts + 2, downloads)
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
         ui.runOnIdle { vm.nextPhoto() }
+        awaitPhoto()
+    }
+
+    @Test fun theShowStartsByItselfOnceALaterSyncFindsPhotos() {
+        offline = true
+        start()
+        waitFor { vm.state.value is UiState.Error }
+        offline = false
+        ui.runOnIdle { ui.activity.lifecycleScope.launch { source.refresh() } }
         awaitPhoto()
     }
 

@@ -6,7 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import fyi.kuijper.throwback.db.AppDatabase
 import fyi.kuijper.throwback.db.IndexStats
 import fyi.kuijper.throwback.db.PhotoRow
-import fyi.kuijper.throwback.db.EmbeddedMetadata
+import fyi.kuijper.throwback.library.EmbeddedMetadata
 import fyi.kuijper.throwback.remote.IndexQuery
 import fyi.kuijper.throwback.remote.IndexSummary
 import kotlinx.coroutines.runBlocking
@@ -93,11 +93,10 @@ class PhotoIndexTest {
     @Test
     fun migrateAndKeepOverlappingRootsIndependent() = runBlocking {
         val name = "migration-test.db"
-        migrations.createDatabase(name, 1).use { db ->
+        migrations.createDatabase(name, 2).use { db ->
             db.execSQL("INSERT INTO photo(id, name, event, path, rootId, place, lat, lon) VALUES ('p', 'p.jpg', 'E', '/E', 'parent', 'Urk', 52.3, 5.0)")
             db.execSQL("INSERT INTO meta VALUES ('delta_link:parent', 'cursor')")
         }
-        migrations.runMigrationsAndValidate(name, 2, true, AppDatabase.scopedPhotos).close()
         migrations.runMigrationsAndValidate(name, 3, true, AppDatabase.captureDates("scope:")).close()
         migrations.runMigrationsAndValidate(name, 4, true, AppDatabase.windowsMetadata).close()
         val database = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).build()

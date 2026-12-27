@@ -16,10 +16,13 @@ same reference's normative **HTTP request** section, however, lists only root fo
 OneDrive Personal accounts do not turn that inconsistency into a production guarantee.
 
 Microsoft requires delta—not a paged `children` crawl—for an
-initial complete representation when concurrent writes are possible. The client follows the returned
+initial complete representation when concurrent writes are possible. In that procedure a client follows the returned
 opaque `@odata.nextLink` values until Graph returns `@odata.deltaLink`, then stores and replays that full
 link. It never constructs or parses a delta token. A `410 Gone` starts a fresh enumeration from the
 returned location.
+
+The app works differently. It requests a `token=latest` checkpoint, crawls `children` and then replays
+the delta. On a `410` it rescans the selected folder. ADR-0004, update 6 describes the remaining gap.
 
 Graph also documents that:
 

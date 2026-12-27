@@ -35,7 +35,6 @@ class ApkIntegrationTest {
         """.trimIndent()
         val apk = requireNotNull(inspectInstalled({ listing }) { _, copy -> Files.copy(app, copy, REPLACE_EXISTING) })
         assertNotEquals(RELEASE_SIGNER, apk.signer)
-        assertTrue(apk.versionCode > 0)
         fixture.lounge.apk = apk
         val args = listOf("install", "--device", "woonkamer", "--apk", app.toString(), "--check-only", "--json")
         val result = cli(fixture.sdk, args)

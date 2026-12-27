@@ -49,25 +49,6 @@ fun rememberInitialFocus(): FocusRequester {
 }
 
 @Composable
-fun ScreenHeader(
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-) {
-    Column(modifier = modifier) {
-        Text(text = title, style = MaterialTheme.typography.headlineMedium)
-        if (subtitle != null) {
-            Spacer(Modifier.height(SpaceS))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
 fun ActionButton(
     label: String,
     icon: ImageVector,
@@ -87,7 +68,7 @@ fun ActionButton(
 }
 
 @Composable
-fun actionColors(primary: Boolean = false) = ButtonDefaults.colors(
+fun actionColors(primary: Boolean) = ButtonDefaults.colors(
     containerColor = if (primary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
     contentColor = MaterialTheme.colorScheme.onSurface,
     focusedContainerColor = MaterialTheme.colorScheme.primary,
@@ -104,7 +85,7 @@ fun WideRow(
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
+    subtitle: String,
 ) {
     Surface(
         onClick = onClick,
@@ -125,14 +106,12 @@ fun WideRow(
             Spacer(Modifier.width(SpaceM))
             Column {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                if (subtitle != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalContentColor.current.copy(alpha = 0.75f),
-                    )
-                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalContentColor.current.copy(alpha = 0.75f),
+                )
             }
         }
     }
@@ -142,8 +121,8 @@ fun WideRow(
 @Composable
 fun TvSpinner(
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    strokeWidth: Dp = 4.dp,
+    size: Dp,
+    strokeWidth: Dp,
     color: Color = LocalContentColor.current,
 ) {
     val transition = rememberInfiniteTransition(label = "spinner")

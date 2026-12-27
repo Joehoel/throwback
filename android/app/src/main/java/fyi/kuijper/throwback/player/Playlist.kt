@@ -5,7 +5,6 @@ import kotlin.random.Random
 /** Playback cursor. A window predicts real steps until the library changes. */
 sealed interface Playlist {
     val current: String?
-    val size: Int
     fun next(): String?
     fun previous(): String?
     fun window(ahead: Int, behind: Int): List<String>
@@ -13,30 +12,84 @@ sealed interface Playlist {
 }
 
 internal class LinearPlaylist(ids: List<String>, startAt: String? = null) : Playlist {
-    private val order = ids.distinct().toMutableList()
+    private var order = ids.distinct()
     private var index = order.indexOf(startAt).coerceAtLeast(0)
+    // Oldest first, ending with the current photo. A date learned during display re-sorts the list,
+    // so the position alone cannot tell which photos are still due in this pass.
+    private val shown = LinkedHashSet<String>()
     override val current get() = order.getOrNull(index)
-    override val size get() = order.size
 
-    override fun remove(ids: List<String>) {
-        val gone = ids.toHashSet()
-        index -= (0 until index).count { order[it] in gone }
-        order.removeAll(gone)
-        if (index == size) index = 0
+    init {
+        current?.let(shown::add)
     }
 
-    private fun step(delta: Int): String? {
-        if (size == 0) return null
-        index = (index + delta + size) % size
+    /** Apply a new order around the current photo without repeating the rest of this pass. */
+    fun reorder(ids: List<String>) {
+        val id = current
+        order = ids.distinct()
+        show(id ?: order.firstOrNull())
+    }
+
+    private fun show(id: String?): String? {
+        index = order.indexOf(id).coerceAtLeast(0)
+        if (id != null) {
+            shown.remove(id)
+            shown.add(id)
+        }
         return current
     }
 
-    override fun next() = step(1)
-    override fun previous() = step(-1)
+    override fun remove(ids: List<String>) {
+        val gone = ids.toHashSet()
+        if (current !in gone) {
+            index -= (0 until index).count { order[it] in gone }
+            order = order - gone
+            shown.removeAll(gone)
+            return
+        }
+        val next = upcoming().firstOrNull { it !in gone }
+        order = order - gone
+        shown.removeAll(gone)
+        show(next)
+    }
 
-    override fun window(ahead: Int, behind: Int) = buildSet {
-        for (i in 1..minOf(ahead, order.lastIndex)) add(order[(index + i) % order.size])
-        for (i in 1..minOf(behind, order.lastIndex)) add(order[(index - i + order.size) % order.size])
+    /** What is left of this pass, followed by the next one. */
+    private fun upcoming() = sequence {
+        var last = index
+        for (i in 1 until order.size) {
+            val at = (index + i) % order.size
+            if (order[at] !in shown) {
+                yield(order[at])
+                last = at
+            }
+        }
+        for (i in 1..order.size) yield(order[(last + i) % order.size])
+    }
+
+    /** What was really shown in this pass, followed by the photos before it. */
+    private fun earlier() = sequence {
+        val history = shown.toList()
+        yieldAll(history.dropLast(1).asReversed())
+        val first = order.indexOf(history.firstOrNull())
+        for (i in 1..order.size) yield(order[(first - i + order.size) % order.size])
+    }
+
+    override fun next(): String? {
+        val id = upcoming().firstOrNull() ?: return null
+        if (id in shown) shown.clear()
+        return show(id)
+    }
+
+    override fun previous(): String? {
+        val id = earlier().firstOrNull() ?: return null
+        shown.remove(current)
+        return show(id)
+    }
+
+    override fun window(ahead: Int, behind: Int): List<String> = buildSet<String> {
+        addAll(upcoming().take(ahead))
+        addAll(earlier().take(behind))
+        remove(current)
     }.toList()
 }
 
@@ -61,7 +114,8 @@ internal class ShufflePlaylist(
     private var lastRun = 1
 
     override val current get() = history.getOrNull(position)
-    override val size get() = library.size
+
+    val size get() = library.size
 
     init {
         if (startAt != null && startAt in library) {

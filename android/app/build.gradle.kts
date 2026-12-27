@@ -72,7 +72,6 @@ tasks.withType<Test>().configureEach {
 }
 
 room {
-    // Geëxporteerde schema's per versie; de basis voor Auto Migrations en build-verificatie.
     schemaDirectory("$projectDir/schemas")
 }
 
@@ -87,10 +86,8 @@ dependencies {
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.zxing.core)
-    implementation(libs.commons.text)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     // Keep Lifecycle's serialization runtime compatible with Room's schema reader in androidTest.
     implementation(platform(libs.kotlinx.serialization.bom))

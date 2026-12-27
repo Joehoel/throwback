@@ -9,7 +9,8 @@ java.targetCompatibility = JavaVersion.VERSION_17
 
 dependencies {
     api(project(":core"))
-    implementation(libs.okhttp)
+    api(libs.okhttp)
+    implementation(libs.commons.text)
     implementation(libs.kotlinx.coroutines.core)
     // Android supplies its own org.json implementation.
     compileOnly(libs.org.json)

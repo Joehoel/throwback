@@ -12,7 +12,7 @@ import fyi.kuijper.throwback.engine.PhotoSource
 import fyi.kuijper.throwback.engine.PhotoUnavailable
 import fyi.kuijper.throwback.engine.Photos
 import fyi.kuijper.throwback.engine.PreparedPhoto
-import fyi.kuijper.throwback.engine.SourceId
+import fyi.kuijper.throwback.library.SourceId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext

@@ -1,10 +1,15 @@
 package fyi.kuijper.throwback.onedrive
 
+import org.apache.commons.text.StringEscapeUtils
 import org.json.JSONObject
 
 /** Predicates over a raw Graph `driveItem`, so field-name knowledge lives in one place. */
 object GraphSchema {
     fun version(item: JSONObject): String? = item.optStringOrNull("cTag") ?: item.optStringOrNull("eTag")
+
+    /** OneDrive sometimes returns descriptions HTML-encoded. */
+    fun description(item: JSONObject): String? =
+        item.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4)
 
     fun isFolder(item: JSONObject): Boolean = item.optJSONObject("folder") != null
 

@@ -55,7 +55,7 @@ class ServerTest {
             call("list_events", """"path":"file:///x"""", "invalid_input")
             call("list_photos", """"cursor":"stale"""", "expired_reference")
             call("list_photos", """"day":"02-30"""", "invalid_input")
-            val event = call("list_events", """"search":"tex","year":2019""")["events"]!!.jsonArray.single().jsonObject
+            val event = call("list_events", """"search":"2019","year":2019""")["events"]!!.jsonArray.single().jsonObject
             val filter = """"eventRef":${event["eventRef"]},"missing":"description""""
             val first = call("list_photos", filter)
             assertTrue(first["photos"]!!.jsonArray.isEmpty())

@@ -19,7 +19,7 @@ internal class References<T>(private val capacity: Int) {
     operator fun get(key: String) = values[key] ?: throw ToolError("expired_reference")
 }
 
-private data class Cursor(val operation: String, val filters: JsonObject, val page: Browse? = null, val after: String? = null)
+private data class Cursor(val operation: String, val filters: JsonObject, val page: Browse?, val after: String?)
 internal data class Answer(val data: JsonObject, val image: ByteArray? = null)
 
 internal class Session(private val source: LibrarySource, directory: Path) {
@@ -97,7 +97,7 @@ internal class Session(private val source: LibrarySource, directory: Path) {
                     val event = events[it]
                     library.start(event.id, year = event.year)
                 } ?: library.start()
-                val result = library.photos(start, limit, reason("missing"), year?.let { it..it }, day)
+                val result = library.photos(start, limit, reason("missing"), year, day)
                 page("photos", result.items.map { describe(it) }, result.more)
             }
             "get_photo" -> {

@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -43,10 +44,10 @@ class GraphHttpTest {
 
     @Test fun `a moved item blocks the retry of both content and thumbnail requests`() = runBlocking {
         val http = graph(429, 503)
-        val bytes = runCatching { http.getBytes("/content", 3) { throw OutsideLibrary() } }
-        assertTrue(bytes.exceptionOrNull() is OutsideLibrary)
-        val link = runCatching { http.getJsonOrNull("/thumbnails") { throw OutsideLibrary() } }
-        assertTrue(link.exceptionOrNull() is OutsideLibrary)
+        val bytes = runCatching { http.getBytes("/content", 3) { throw PhotoUnavailable() } }
+        assertTrue(bytes.exceptionOrNull() is PhotoUnavailable)
+        val link = runCatching { http.getJsonOrNull("/thumbnails") { throw PhotoUnavailable() } }
+        assertTrue(link.exceptionOrNull() is PhotoUnavailable)
         assertEquals(2, requests.size)
     }
 
@@ -103,11 +104,16 @@ class GraphHttpTest {
     }
 
     @Test fun `foreign continuation URL is rejected before attaching the bearer`() = runBlocking {
-        val http = graph(200, body = """{"value":[],"@odata.nextLink":"https://other.invalid/private"}""")
-        val error = runCatching { http.paginate("/items") {} }.exceptionOrNull()
-        assertEquals(502, (error as GraphFailure).code)
-        assertEquals("graph.microsoft.com", requests.single().url.host)
-        assertEquals("Bearer test-token", requests.single().header("Authorization"))
+        for (url in listOf("https://other.invalid/private", "http://graph.microsoft.com/v1.0/private",
+            "https://graph.microsoft.com@other.invalid/private")) {
+            requests.clear()
+            val http = graph(200, body = """{"value":[],"@odata.nextLink":"$url"}""")
+            val error = runCatching { http.paginate("/items") {} }.exceptionOrNull()
+            assertEquals(502, (error as GraphFailure).code)
+            assertFalse(error.toString().contains("private"))
+            assertEquals("graph.microsoft.com", requests.single().url.host)
+            assertEquals("Bearer test-token", requests.single().header("Authorization"))
+        }
     }
 
     @Test fun signedDownloadsNeverReceiveOrInvalidateGraphCredentials() = runBlocking {

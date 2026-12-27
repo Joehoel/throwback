@@ -11,9 +11,6 @@ fun ThrowbackTheme(content: @Composable () -> Unit) {
         primary = Primary,
         onPrimary = OnPrimary,
         primaryContainer = PrimaryContainer,
-        onPrimaryContainer = OnPrimaryContainer,
-        secondary = Secondary,
-        secondaryContainer = SecondaryContainer,
         background = Background,
         onBackground = OnBackground,
         surface = Surface,
@@ -22,7 +19,6 @@ fun ThrowbackTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = OnSurfaceVariant,
         border = Border,
         error = ErrorColor,
-        onError = OnErrorColor,
     )
     MaterialTheme(
         colorScheme = colorScheme,

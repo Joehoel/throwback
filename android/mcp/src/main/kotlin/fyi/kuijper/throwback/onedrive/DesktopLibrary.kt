@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.onedrive
 
+import fyi.kuijper.throwback.engine.PhotoUnavailable
 import fyi.kuijper.throwback.library.Entry
 import fyi.kuijper.throwback.library.LibrarySource
 import fyi.kuijper.throwback.library.Page
@@ -8,14 +9,13 @@ import fyi.kuijper.throwback.library.PhotoEditor
 import fyi.kuijper.throwback.library.PhotoId
 import fyi.kuijper.throwback.library.PhotoRef
 import fyi.kuijper.throwback.library.SourceId
+import fyi.kuijper.throwback.mcp.MAX_JPEG
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import org.apache.commons.text.StringEscapeUtils
 import org.json.JSONObject
 
 /** Personal OneDrive item IDs are single path segments. Reject arbitrary paths from imported marks. */
 private val itemId = Regex("[A-Za-z0-9!_-]{1,512}")
-private const val MAX_BYTES = 50 * 1024 * 1024
 
 internal suspend fun GraphHttp.account(): SourceId {
     val drive = driveIdentity()
@@ -89,10 +89,10 @@ internal class DesktopLibrary(
     }
 
     private suspend fun authorized(item: String, download: Boolean = false): JSONObject {
-        if (!itemId.matches(item)) throw OutsideLibrary()
+        if (!itemId.matches(item)) throw PhotoUnavailable()
         checkRoot()
         val fields = if (download) "$ITEM_FIELDS,size,@microsoft.graph.downloadUrl" else "$ITEM_FIELDS,size"
-        val current = membership.authorized(item, fields) ?: throw OutsideLibrary()
+        val current = membership.authorized(item, fields) ?: throw PhotoUnavailable()
         active()
         return current
     }
@@ -102,7 +102,7 @@ internal class DesktopLibrary(
         val ref = PhotoRef(PhotoId(id, item), checkNotNull(current.optStringOrNull("eTag")))
         return PhotoDetails(
             ref, current.getString("name"),
-            current.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4),
+            GraphSchema.description(current),
             current.getLong("size").also { check(it >= 0) },
             GraphSchema.mimeType(current).equals("image/jpeg", ignoreCase = true),
         )
@@ -120,7 +120,7 @@ internal class DesktopLibrary(
     }
 
     override suspend fun read(ref: PhotoRef, limit: Int): ByteArray {
-        require(limit in 1..MAX_BYTES)
+        require(limit in 1..MAX_JPEG)
         val current = checked(ref, download = true)
         val url = GraphSchema.contentLocation(current)
         val size = current.getLong("size")
@@ -133,7 +133,7 @@ internal class DesktopLibrary(
     }
 
     override val editor = if (!writable) null else PhotoEditor { ref, bytes, beforeUpload ->
-        require(bytes.size in 1..MAX_BYTES)
+        require(bytes.size in 1..MAX_JPEG)
         check(GraphSchema.mimeType(checked(ref)).equals("image/jpeg", ignoreCase = true))
         val updated = upload(http, accessToken(), ref, bytes) {
             verify(ref)

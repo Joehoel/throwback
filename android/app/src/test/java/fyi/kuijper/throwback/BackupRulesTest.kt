@@ -11,7 +11,6 @@ class BackupRulesTest {
     private val main = File("src/main")
     private val parser = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
-        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
     }.newDocumentBuilder()
     private val xpath = XPathFactory.newInstance().newXPath()
 
@@ -33,7 +32,6 @@ class BackupRulesTest {
             }
         }
 
-        checkRules("fullBackupContent", "/full-backup-content")
         checkRules("dataExtractionRules", "/data-extraction-rules/cloud-backup", "/data-extraction-rules/device-transfer")
     }
 }

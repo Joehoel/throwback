@@ -34,7 +34,7 @@ async def verify():
             assert "secret" not in result.content[0].text
             return result.structuredContent
 
-        events = await call("list_events", year=2019, search="Texel")
+        events = await call("list_events", year=2019, search="2019")
         event = events["events"][0]["eventRef"]
         empty = await call("list_photos", eventRef=event)
         results = await call("list_photos", eventRef=event, cursor=empty["cursor"])

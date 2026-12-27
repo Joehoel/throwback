@@ -80,7 +80,7 @@ class PhotoLibrary(val source: LibrarySource) {
         }.also { result -> result.items.forEach { source.verifyFolder(it.id) } }
 
     suspend fun photos(
-        position: Browse, limit: Int, missing: Reason? = null, years: IntRange? = null, day: MonthDay? = null,
+        position: Browse, limit: Int, missing: Reason? = null, year: Int? = null, day: MonthDay? = null,
     ): Results<Photo> = page(position, limit) { entry ->
         if (entry.folder) return@page null
         val photo = try {
@@ -96,7 +96,7 @@ class PhotoLibrary(val source: LibrarySource) {
         val date = Capture(taken, taken?.take(4)?.toIntOrNull() ?: entry.year?.takeIf { inspected }, inspected)
         photo.takeIf {
             (missing == null || photo.presence(missing) == Presence.MISSING) &&
-                (years == null || date.between(years) == true) && (day == null || date.onDay(day) == true)
+                (year == null || date.year == year) && (day == null || date.onDay(day) == true)
         }
     }.also { result -> result.items.forEach { source.verify(it.details.ref) } }
 
@@ -113,7 +113,7 @@ class PhotoLibrary(val source: LibrarySource) {
         var count = 0
         while (count < minOf(25, page.entries.size)) {
             val raw = page.entries[count++]
-            val entry = raw.copy(year = folders.first().year ?: raw.year ?: if (raw.folder) folderYear(raw.name) else null)
+            val entry = raw.copy(year = folders.first().year ?: if (raw.folder) folderYear(raw.name) else null)
             if (entry.folder) folders.add(entry)
             select(entry)?.let(items::add)
             if (items.size == limit) break

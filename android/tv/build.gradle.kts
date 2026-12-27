@@ -1,16 +1,10 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
-    application
 }
 
 kotlin { jvmToolchain(21) }
 
 val cliName = "throwback"
-
-application {
-    applicationName = cliName
-    mainClass = "fyi.kuijper.throwback.tv.MainKt"
-}
 
 dependencies {
     api(project(":remote"))
