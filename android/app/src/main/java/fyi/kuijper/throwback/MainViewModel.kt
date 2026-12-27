@@ -242,7 +242,9 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
                     if (!slideshow.hasPhotos) {
                         picker.reset()
                         navFlow.value = Nav.Failed(result?.failure?.let(Errors::message) ?: Errors.EMPTY_FOLDER)
-                        return@launch
+                        // The index keeps retrying in the background, and the screensaver has no retry button.
+                        slideshow.state.first { it.hasPhotos }
+                        if (source !== current) return@launch
                     }
                 }
                 picker.reset()

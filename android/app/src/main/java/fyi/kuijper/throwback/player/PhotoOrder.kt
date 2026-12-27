@@ -44,7 +44,7 @@ class PhotoOrder(
     val playlist: Playlist
         get() {
             if (needsSort) {
-                cursor = create(false, cursor.current)
+                (cursor as? LinearPlaylist)?.reorder(sorted())
                 needsSort = false
             }
             return cursor
@@ -83,7 +83,8 @@ class PhotoOrder(
         if (shuffle) return ShufflePlaylist(photos.keys, random, { photos[it]?.path }, current) { id ->
             if (preferMetadata) photos.getValue(id).metadataScore else 0
         }
-        val sorted = photos.values.sortedWith(chronological)
-        return LinearPlaylist(sorted.map { it.id }, current)
+        return LinearPlaylist(sorted(), current)
     }
+
+    private fun sorted() = photos.values.sortedWith(chronological).map { it.id }
 }

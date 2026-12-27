@@ -47,6 +47,8 @@ fun main(args: Array<String>) {
         if (json) out.println(result) else System.err.println(result.getValue("message").jsonPrimitive.content)
         exitProcess(if (result["error"]?.jsonPrimitive?.content == "invalid_input") 2 else 1)
     }
+    // JmDNS can leave non-daemon threads behind after discovery, even once it is closed.
+    exitProcess(0)
 }
 
 internal fun describe(result: JsonObject): String {

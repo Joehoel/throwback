@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.core.view.descendants
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.lifecycleScope
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.PhotoProvider
 import fyi.kuijper.throwback.engine.PhotoSource
@@ -42,6 +43,7 @@ import fyi.kuijper.throwback.ui.theme.ThrowbackTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -561,6 +563,15 @@ class TvLibraryTest {
         assertEquals(attempts + 2, downloads)
         ui.onNodeWithText("Testfoto").assertDoesNotExist()
         ui.runOnIdle { vm.nextPhoto() }
+        awaitPhoto()
+    }
+
+    @Test fun theShowStartsByItselfOnceALaterSyncFindsPhotos() {
+        offline = true
+        start()
+        waitFor { vm.state.value is UiState.Error }
+        offline = false
+        ui.runOnIdle { ui.activity.lifecycleScope.launch { source.refresh() } }
         awaitPhoto()
     }
 

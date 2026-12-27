@@ -105,10 +105,14 @@ internal fun pair(address: Address, code: String) {
 }
 
 internal fun discover(): List<MdnsEndpoint> = bounded(12) {
-    KadbMdnsJvm().use { mdns ->
+    val mdns = KadbMdnsJvm()
+    try {
         mdns.start()
         runBlocking { delay(3_000) }
         mdns.state.value.allDevices
+    } finally {
+        // Closing can take three seconds per network address. The result does not depend on it.
+        Thread.ofVirtual().start(mdns::close)
     }
 }
 

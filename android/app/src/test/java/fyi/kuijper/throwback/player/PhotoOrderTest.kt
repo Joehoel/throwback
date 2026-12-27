@@ -99,7 +99,31 @@ class PhotoOrderTest {
         assertEquals("b", order.playlist.next())
         order.update(listOf(p("c", 2001).key(), a.copy(description = "Tuin").key()))
         assertEquals("b", order.playlist.current)
-        assertEquals("a", order.playlist.next())
+        assertEquals("c", order.playlist.next()) // Now sorts before "b", but has not been shown yet.
+        assertEquals("b", order.playlist.next())
+    }
+
+    @Test
+    fun `datums die tijdens het afspelen bekend worden herhalen geen fotos`() {
+        val dates = mapOf("a" to 2015, "b" to 2010, "c" to 2012, "d" to 2008)
+        val order = PhotoOrder(dates.keys.map { p(it, null).key() }, shuffle = false)
+        fun show(): String {
+            val id = order.playlist.current!!
+            order.update(listOf(p(id, dates[id]).key()))
+            return id
+        }
+        val first = List(dates.size) {
+            show().also { id ->
+                val ahead = order.playlist.window(1, 0).single()
+                assertEquals(ahead, order.playlist.next())
+                if (it == 1) {
+                    assertEquals(id, order.playlist.previous())
+                    assertEquals(ahead, order.playlist.next())
+                }
+            }
+        }
+        assertEquals(listOf("a", "b", "c", "d"), first)
+        assertEquals(listOf("b", "c", "a", "d"), List(dates.size) { show().also { order.playlist.next() } })
     }
 
     @Test
