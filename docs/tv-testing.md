@@ -9,6 +9,8 @@ cd android
 ANDROID_SERIAL=emulator-5556 ./gradlew connectedDebugAndroidTest -PtvTest
 ```
 
+To try an agent against simulated TVs, follow the [MCP evaluation guide](mcp-testing.md).
+
 Replace the example serial with the emulator’s serial. The test target has the application
 ID `fyi.kuijper.throwback.fixture`. The suite resets this package’s private storage, uses a
 fake Graph transport, and generates its own bitmaps. It needs no Microsoft account.

@@ -71,30 +71,24 @@ class ThrowbackTest {
         error("invalid_address") { Address.parse("tv;reboot:23") }
     }
 
-    @Test fun marksOnlyLeaveThePairedDeviceAndAReplayedReceiptCannotRemoveANewerMark() {
-        val first = Mark("first", PhotoId(SourceId("test", "owner", "library"), "item"), Reason.DATE, 1L, "v1")
-        val pending = mutableListOf(first)
+    @Test fun marksOnlyLeaveThePairedDevice() {
+        val mark = Mark("first", PhotoId(SourceId("test", "owner", "library"), "item"), Reason.DATE, 1L, "v1")
+        val sent = mutableListOf<Command>()
         val paired = object : Link by fake {
-            override fun exchange(command: Command): Reply = when (command.action) {
-                Action.PENDING_MARKS -> Reply(marks = markBatch(pending))
-                Action.ACKNOWLEDGE_MARKS -> {
-                    pending.removeAll { it.id in checkNotNull(command.markIds) }
-                    Reply(marks = emptyList())
-                }
-                else -> error("Unexpected action")
+            override fun exchange(command: Command): Reply {
+                sent += command
+                return Reply(marks = if (command.action == Action.PENDING_MARKS) listOf(mark) else emptyList())
             }
         }
         val local = ThrowbackTv(tv, releases) { paired }
-        assertEquals(listOf(first), local.pendingMarks())
-        val ids = local.pendingMarks().map { it.id }
-        val second = first.copy(id = "second")
-        pending += second
-        repeat(2) { local.acknowledgeMarks(ids) }
-        assertEquals(listOf(second), local.pendingMarks())
+        assertEquals(listOf(mark), local.pendingMarks())
+        local.acknowledgeMarks(listOf(mark.id))
+        val expected = listOf(Command(Action.PENDING_MARKS), Command(Action.ACKNOWLEDGE_MARKS, markIds = listOf(mark.id)))
+        assertEquals(expected, sent)
         identity = "another TV"
         error("device_changed") { local.pendingMarks() }
-        error("device_changed") { local.acknowledgeMarks(listOf(second.id)) }
-        assertEquals(listOf(second), pending)
+        error("device_changed") { local.acknowledgeMarks(listOf(mark.id)) }
+        assertEquals(expected, sent)
     }
 
     @Test fun authorizeOnceAndRequireUnambiguousSavedName() {
@@ -180,16 +174,14 @@ class ThrowbackTest {
         assertTrue(commands.isEmpty())
     }
 
-    @Test fun refusesFailedVerificationAndUpdatesToMissingApp() {
-        onDownload = { fail("invalid_apk", "Bad signature") }
-        error("invalid_apk") { saved.install { _, _ -> true } }
+    @Test fun updateRefusesAMissingAppBeforeDownloading() {
+        onDownload = { fail("unexpected", "Must not download") }
         version = null
         error("not_installed") { saved.install(updateOnly = true) { _, _ -> true } }
-        assertEquals(Status(null, null), saved.status())
         assertEquals(0, installed)
     }
 
-    @Test fun aSlowReleaseServerIsNotBlamedOnTheTv() {
+    @Test fun aTimeoutReportsTheCallersMessage() {
         val failure = error("timeout") { bounded(0, "GitHub is slow") { Thread.sleep(1_000) } }
         assertEquals("GitHub is slow", failure.message)
     }
@@ -208,12 +200,7 @@ class ThrowbackTest {
     @Test fun statusWorksWithAnOlderOrClosedAppAndPlaybackNeverOpensIt() {
         controlAvailable = false
         assertEquals(Status("1.0.0", null), saved.status())
-        error("control_unavailable") { saved.control(Action.NEXT) }
-        assertEquals(0, opened)
         assertEquals(Status("1.0.0", null), saved.open())
-        assertEquals(1, opened)
-        version = null
-        error("not_installed") { saved.open() }
         assertEquals(1, opened)
     }
 

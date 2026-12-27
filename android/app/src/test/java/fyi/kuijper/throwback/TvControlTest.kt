@@ -45,7 +45,7 @@ class TvControlTest {
         assertFalse(player.stopped)
     }
 
-    @Test fun aSettingsPatchPreservesOmittedValues() {
+    @Test fun settingsCanChangeOutsideTheShowWithoutMovingPlayback() {
         var applied: SettingsChange? = null
         val command = Command(Action.SETTINGS, SettingsChange(captions = false))
         assertTrue(command.applyTo(player, Screen.SETTINGS) { applied = it })

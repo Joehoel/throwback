@@ -13,9 +13,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun photoDao(): PhotoDao
 
     companion object {
-        fun create(context: Context, legacyOwner: String? = null): AppDatabase =
+        fun create(context: Context, legacyOwner: String?): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "throwback.db")
-                .addMigrations(scopedPhotos, captureDates(legacyOwner), windowsMetadata)
+                .addMigrations(captureDates(legacyOwner), windowsMetadata)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
 
@@ -47,22 +47,6 @@ abstract class AppDatabase : RoomDatabase() {
                     // Reconcile v2 rows once to populate the content versions.
                     db.execSQL("DELETE FROM meta WHERE k LIKE 'delta_link:%'")
                 }
-            }
-        }
-
-        // SQLite cannot change a primary key in place. Keep all indexed photos and sync tokens.
-        internal val scopedPhotos: Migration = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE photo RENAME TO old_photo")
-                db.execSQL(
-                    """CREATE TABLE photo (
-                        id TEXT NOT NULL, name TEXT NOT NULL, event TEXT NOT NULL, year INTEGER,
-                        description TEXT, taken TEXT, path TEXT NOT NULL, lat REAL, lon REAL,
-                        place TEXT, rootId TEXT NOT NULL, PRIMARY KEY(rootId, id)
-                    )""",
-                )
-                db.execSQL("INSERT INTO photo SELECT * FROM old_photo WHERE rootId IS NOT NULL")
-                db.execSQL("DROP TABLE old_photo")
             }
         }
     }

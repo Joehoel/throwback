@@ -15,10 +15,5 @@ val OnSurfaceVariant = Color(0xFFE0D5CC)
 val Primary = Color(0xFFFFD477)
 val OnPrimary = Color(0xFF36162A)
 val PrimaryContainer = Color(0xFF662638)
-val OnPrimaryContainer = OnBackground
-
-val Secondary = Color(0xFFFF8056)
-val SecondaryContainer = Color(0xFF412337)
 
 val ErrorColor = Color(0xFFFF997B)
-val OnErrorColor = Color(0xFF49091A)

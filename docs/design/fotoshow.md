@@ -13,11 +13,11 @@ val family = source.photos
 val years = family.between(1990, 2010)
 val memories = years.onThisDay()
 
-val show = engine.play(memories)
-show.next()
-show.previous()
-show.setPaused(true)
-show.setPaused(false)
+engine.play(memories)
+engine.next()
+engine.previous()
+engine.setPaused(true)
+engine.setPaused(false)
 ```
 
 Alle drie de waarden zijn `Photos`. Een map, een album en het resultaat van een filter
@@ -86,12 +86,12 @@ De app en de screensaver delen diezelfde koppelingen.
   het wachten op toestemming en de verificatie van het account. Bij annuleren geeft
   `connect` alleen `null` terug en blijven eerdere koppelingen intact.
 - **Verversen.** De engine vraagt op de achtergrond een verversing aan bij het openen
-  van een Verzameling en periodiek tijdens gebruik. Ook ‘Opnieuw proberen’ gebruikt
+  van een Verzameling en periodiek tijdens gebruik. Ook ‘Opnieuw’ gebruikt
   `refresh()`. Gelijktijdige aanroepen voor dezelfde koppeling wachten op dezelfde
   taak. De speler kan intussen de eerste beschikbare Foto’s tonen.
 - **Opnieuw aanmelden.** De module vernieuwt de aanmelding zo mogelijk stilzwijgend.
   Als opnieuw toestemming nodig is, meldt `account` de toestand `Account.Expired`.
-  ‘Opnieuw proberen’ in de app start dan `connect(tv)`. De screensaver opent geen
+  ‘Opnieuw’ in de app start dan `connect(tv)`. De screensaver opent geen
   aanmeldscherm. Hetzelfde geverifieerde account hervat de koppeling. Een ander
   account wist de oude index en kiest opnieuw een map.
 - **Storingen.** Bij een time-out meldt de module een fout via `status` en probeert ze
@@ -150,8 +150,8 @@ toegang en versie, ook bij terugbladeren. Een album kan na het vooruitladen verp
 zijn. Bij een gewijzigde versie vervalt het voorbereide beeld. Een time-out geeft geen
 toestemming om een nieuw beeld te tonen.
 
-De huidige Foto krijgt voorrang, daarna volgen de komende Foto’s, de indexering en
-ten slotte aanvullend werk zoals plaatsnamen opzoeken. Bij snel doorbladeren vervalt
+De huidige Foto krijgt voorrang. Het vooruitladen van de volgende Foto’s begint zodra zij
+in beeld is. De indexering en het opzoeken van plaatsnamen lopen los daarvan op de achtergrond. Bij snel doorbladeren vervalt
 achterhaald werk. De app en de screensaver delen een begrensde beeldcache in
 het geheugen en gebruiken [dezelfde weergavemodule](../adr/0032-fotoshow-op-de-schermklok.md).
 De adapter mag een tijdelijke URL, een geautoriseerde download of een lokaal bestand
@@ -226,21 +226,18 @@ overige toegestane verzamelingen. De speler en de filters blijven gelijk.
 
 ## Proeven met de module
 
-Laat de app en de screensaver tegelijk `refresh()` aanvragen terwijl een Foto wordt
-vooruitgeladen. Laat de aanmelding verlopen. Controleer met een gesimuleerde OneDrive
-dat één vernieuwing en één synchronisatie volstaan. Laat de vernieuwing daarna mislukken
-doordat opnieuw toestemming nodig is. Verwacht `Account.Expired` zonder aanmeldscherm
-in de screensaver. Ontkoppel tijdens het wachten en laat een oud antwoord alsnog
-binnenkomen. De oude koppeling mag geen Foto of hervatpunt terugbrengen.
+[SyncEngineTest](../../android/app/src/test/java/fyi/kuijper/throwback/onedrive/SyncEngineTest.kt),
+[PhotosTest](../../android/app/src/test/java/fyi/kuijper/throwback/engine/PhotosTest.kt),
+[SlideshowTest](../../android/app/src/androidTest/java/fyi/kuijper/throwback/SlideshowTest.kt) en
+[TvLibraryTest](../../android/app/src/androidTest/java/fyi/kuijper/throwback/TvLibraryTest.kt)
+controleren afgebroken scans, overlappende selecties, ingetrokken albums en een verlopen aanmelding.
 
-Gebruik een synthetische Bron zonder Graph, download-URL’s of wijzigingenfeed. Laat
-de eerste Foto verschijnen terwijl pagina twee wacht. Breek de scan af en controleer
-dat eerder bekende Foto’s behouden blijven. Herhaal met dezelfde map- en foto-ID’s
-onder een ander account en bij een andere provider. Foto’s, Onderschriften en cursors
-moeten gescheiden blijven. Vraag daarna twee overlappende selecties uit één Bron op
-en controleer dat elke Foto één keer per Ronde voorkomt. Trek tijdens het vooruitladen
-de toegang tot één album in. Alleen Foto’s die nog via een toegestane selectie
-bereikbaar zijn, mogen daarna verschijnen.
+Deze scenario’s hebben nog geen test:
+
+- Een synchronisatie en een beeldaanvraag delen één vernieuwing van de aanmelding.
+- Na ontkoppelen tijdens die vernieuwing brengt een laat antwoord geen Foto of hervatpunt terug.
+- Onderschriften en cursors blijven gescheiden bij dezelfde map- en foto-ID’s onder een
+  andere provider.
 
 De proef slaagt als dezelfde speler dit gedrag vertoont zonder providerspecifieke
 keuzes in de catalogus, filters of weergave. Zie ook

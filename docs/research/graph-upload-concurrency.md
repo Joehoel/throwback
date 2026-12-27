@@ -68,19 +68,9 @@ does document `If-Match` with either an eTag or cTag at session creation. It doe
 state what a same-item content replacement does to an already-open session; the `404` invalidation above
 is observed behavior.
 
-## Input to the JPEG transaction decision
-
-- Create every replacement upload session with the projected current `eTag` as the stricter item-version
-  precondition. Retain `cTag` to distinguish content changes and for diagnostics.
-- Translate a `412` during session creation and a `404 itemNotFound` after a previously accepted fragment
-  into a version conflict. Re-read the Photo and require the already-decided explicit re-evaluation.
-- Never recover from either response by silently creating a new session against fresh tags: that would
-  turn safe conflict detection into last-write-wins.
-- Do not describe an upload session as locking a Photo. The UI and command model remain optimistic.
-- After a successful commit, still retrieve the item, preserve its DriveItem id, record its new tags, and
-  verify the intended embedded metadata before marking the approval command handled.
-- Do not base the production guarantee on conditional simple upload unless Microsoft documents it or a
-  later decision consciously accepts the observed-only behavior.
+Never recover from a `412` or a `404` by silently creating a new session against fresh tags. That would
+turn safe conflict detection into last-write-wins. The [correction steps](../design/mcp-server.md) describe
+what the MCP server does instead.
 
 ## Limits
 

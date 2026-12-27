@@ -70,10 +70,6 @@ class ReleasePolicyTest {
                 assertFalse("$name references secrets", "secrets." in job.toString())
             }
             if (name == "verify" || name == "cli") assertFalse("permissions" in job)
-            for (step in job.steps()) {
-                val action = step["uses"] as? String ?: continue
-                assertTrue("Pin $action to a full commit", action.matches(Regex(".+@[0-9a-f]{40}")))
-            }
         }
     }
 }

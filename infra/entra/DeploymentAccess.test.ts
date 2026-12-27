@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest"
-import { inMemoryState, RemovalPolicy, Stack } from "alchemy"
+import { inMemoryState, Stack } from "alchemy"
 import { apply as applyStack, plan as planStack } from "alchemy/Alchemist"
 import { String as Str, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
@@ -25,13 +25,7 @@ function plan(principalId: ObjectId | null = target.principalId) {
       providers: accessProvider.pipe(Layer.provideMerge(credentials)),
       state: inMemoryState(),
     },
-    Effect.gen(function* () {
-      const access = yield* DeploymentAccess("Access", { ...target, principalId }).pipe(
-        RemovalPolicy.protect(),
-      )
-
-      return { subject: access.subject }
-    }),
+    DeploymentAccess("Access", { ...target, principalId }),
   )
 
   return planStack({ operation: "deploy", stack, stage: "test" })
@@ -159,7 +153,12 @@ it.effect("retries a newly created principal before granting permissions", () =>
 
 it.effect("does not grant deployment access to another owner or a principal with unrelated grants", () =>
   Effect.gen(function* () {
-    for (const endpoint of ["/owners", "/ownedObjects", "/appRoleAssignments"]) {
+    for (const endpoint of [
+      `/applications/${guid(1)}/owners`,
+      `/servicePrincipals/${guid(2)}/owners`,
+      "/ownedObjects",
+      "/appRoleAssignments",
+    ]) {
       const { handle, writes } = directory()
 
       const attempt = yield* plan().pipe(

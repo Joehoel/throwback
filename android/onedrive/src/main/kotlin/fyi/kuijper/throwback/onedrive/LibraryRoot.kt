@@ -1,6 +1,5 @@
 package fyi.kuijper.throwback.onedrive
 
-import fyi.kuijper.throwback.engine.PhotoUnavailable
 import fyi.kuijper.throwback.library.SourceId
 import org.json.JSONObject
 
@@ -83,5 +82,3 @@ class GraphAccess(private val http: GraphHttp, private val root: LibraryRoot) {
         return false
     }
 }
-
-class OutsideLibrary : PhotoUnavailable()

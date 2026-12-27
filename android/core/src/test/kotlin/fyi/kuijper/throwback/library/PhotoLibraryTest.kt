@@ -41,7 +41,7 @@ class PhotoLibraryTest {
     private val library = PhotoLibrary(source)
 
     @Test fun unknownIsNeverMissingAndWorkIsBounded() = runTest {
-        val folder = library.collections(library.start(), 1).items.single()
+        val folder = library.collections(library.start(), 1, search = "tex").items.single()
         var position = library.start(folder.id)
         position = checkNotNull(library.photos(position, 3).more)
         val page = library.photos(position, 3, missing = Reason.DESCRIPTION)

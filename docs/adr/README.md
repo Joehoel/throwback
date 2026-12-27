@@ -2,6 +2,7 @@
 
 Eén beslissing per bestand. Geef nieuwe beslissingen een nieuw nummer en verwijs bij
 een herziening vanuit het oude besluit naar de opvolger. Nummers blijven gereserveerd.
+De [PRD](../PRD.md) beschrijft voor wie Throwback is en wat erbij hoort.
 
 | Nummer | Beslissing | Geldt voor |
 | --- | --- | --- |

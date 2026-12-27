@@ -9,22 +9,15 @@ import fyi.kuijper.throwback.ui.screens.IndexStatusText
 /** One folder in the picker's navigation path (root = id null). */
 data class Crumb(val id: String?, val name: String)
 
-/** An auto-detected photo folder (camera album / photos) offered at the top. */
-data class FolderSuggestion(val id: String, val name: String, val childCount: Int)
-
-/**
- * The state a screen consumes. Derived by [MainViewModel] from the navigation flow ([Nav]) combined
- * with the shared engines (slideshow/sync/settings), so the UI knows nothing of that underlying state.
- */
+/** What a screen draws. */
 sealed interface UiState {
-    /** First frame while we synchronously know we're connected but the index is still loading. */
     data object Loading : UiState
     data object NeedsConnect : UiState
     data class ShowCode(val code: SignInCode) : UiState
     data class PickFolder(
         val path: List<Crumb>,
         val folders: List<Folder>,
-        val suggestions: List<FolderSuggestion>,
+        val suggestions: List<Folder>,
         val loading: Boolean,
         val canCancel: Boolean,
         /** A folder was just chosen; the "Kies deze map" button shows a loading state until photos arrive. */
@@ -45,13 +38,9 @@ sealed interface UiState {
     data class Error(val message: String, val canChangeFolder: Boolean) : UiState
 }
 
-/**
- * The app's navigation flow: the discrete "where are we" state owned by [MainViewModel]. Deliberately
- * decoupled from [UiState] so transitions live in one place (the coordinator), with the ongoing engine
- * state (photo, sync progress, settings) combined in separately.
- */
+/** Where the app is. Owned by [MainViewModel]. */
 sealed interface Nav {
-    /** Determined synchronously at start: connected, index loading → shows [UiState.Loading]. */
+    /** Connected, waiting for the first photo. */
     data object Booting : Nav
     data object Connect : Nav
     data class ShowingCode(val code: SignInCode) : Nav

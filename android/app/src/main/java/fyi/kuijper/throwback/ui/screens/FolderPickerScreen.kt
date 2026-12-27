@@ -37,12 +37,11 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import fyi.kuijper.throwback.Crumb
-import fyi.kuijper.throwback.FolderSuggestion
 import fyi.kuijper.throwback.UiState
+import fyi.kuijper.throwback.engine.Folder
 import fyi.kuijper.throwback.ui.components.ActionButton
 import fyi.kuijper.throwback.ui.components.LoadingRow
 import fyi.kuijper.throwback.ui.components.MenuLayout
-import fyi.kuijper.throwback.ui.components.ScreenHeader
 import fyi.kuijper.throwback.ui.components.TvSpinner
 import fyi.kuijper.throwback.ui.components.WideRow
 import fyi.kuijper.throwback.ui.components.Wordmark
@@ -57,7 +56,7 @@ fun FolderPickerScreen(
     onOpen: (Crumb) -> Unit,
     onBack: () -> Unit,
     onSelect: () -> Unit,
-    onSelectSuggestion: (FolderSuggestion) -> Unit,
+    onSelectSuggestion: (Folder) -> Unit,
     onCancel: () -> Unit,
     onReload: () -> Unit,
 ) {
@@ -85,7 +84,10 @@ fun FolderPickerScreen(
         Column {
             Wordmark()
             Spacer(Modifier.height(40.dp))
-            ScreenHeader(title = if (state.preparing) "Je fotomap" else "Kies de fotomap")
+            Text(
+                if (state.preparing) "Je fotomap" else "Kies de fotomap",
+                style = MaterialTheme.typography.headlineMedium,
+            )
             Spacer(Modifier.height(SpaceM))
             Text(
                 state.path.joinToString("  ›  ") { it.name },
@@ -193,7 +195,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 private fun FolderAndSuggestionList(
     state: UiState.PickFolder,
     onOpen: (Crumb) -> Unit,
-    onSelectSuggestion: (FolderSuggestion) -> Unit,
+    onSelectSuggestion: (Folder) -> Unit,
     firstFocus: FocusRequester,
     upTarget: FocusRequester?,
 ) {

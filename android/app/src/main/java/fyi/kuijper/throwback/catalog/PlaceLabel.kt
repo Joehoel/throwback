@@ -3,14 +3,7 @@ package fyi.kuijper.throwback.catalog
 import fyi.kuijper.throwback.core.HomeCountryCode
 import fyi.kuijper.throwback.core.trimToNull
 
-/**
- * Pure (Android-free) composition of the place caption from address fields, so it is unit-testable on
- * its own. See [PlaceResolver] for the Geocoder side.
- *
- * Only the street name is used — the house number is intentionally omitted. Country is included only
- * when it differs from [HomeCountryCode]; junk street values ("Unnamed Road") are dropped; null when
- * nothing usable remains.
- */
+/** Deliberately omits the house number, and the country when it is [HomeCountryCode]. */
 internal object PlaceLabel {
     private val JUNK_STREETS = setOf("unnamed road")
 

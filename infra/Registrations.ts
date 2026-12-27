@@ -1,7 +1,6 @@
 import { Credentials as GraphCredentials } from "@distilled.cloud/microsoft/Credentials"
 import { Stack, inMemoryState, RemovalPolicy } from "alchemy"
-import type { Services } from "alchemy/Alchemist"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 
 import { Clients, originalTv } from "./Clients.ts"
 import { Deployment } from "./Deployment.ts"
@@ -15,60 +14,57 @@ export interface Targets {
   tv: Target
 }
 
-const make = Effect.gen(function* () {
-  const runtime = yield* Effect.context<Services>()
+const applications = Effect.fn("Registrations.applications")(function* ({ mcp, tv }: Targets) {
   const credentials = yield* GraphCredentials
   const graph = Layer.succeed(GraphCredentials, credentials)
   const providers = applicationProvider.pipe(Layer.provideMerge(graph))
 
-  const applications = ({ mcp, tv }: Targets) =>
-    Stack(
-      "Throwback",
-      {
-        providers,
-        state: inMemoryState(),
-      },
-      Effect.gen(function* () {
-        const screen = yield* Application("TV", {
-          access: [Graph.filesRead],
-          audience: "PersonalMicrosoftAccount",
-          displayName: "Throwback TV",
-          reservedIds: "appId" in mcp ? [mcp.appId] : [],
-          target: tv,
-        })
+  return Stack(
+    "Throwback",
+    {
+      providers,
+      state: inMemoryState(),
+    },
+    Effect.gen(function* () {
+      const screen = yield* Application("TV", {
+        access: [Graph.filesRead],
+        audience: "PersonalMicrosoftAccount",
+        displayName: "Throwback TV",
+        reservedIds: "appId" in mcp ? [mcp.appId] : [],
+        target: tv,
+      })
 
-        const desktop = yield* Application("MCP", {
-          access: [Graph.filesRead, Graph.filesReadWrite],
-          audience: "PersonalMicrosoftAccount",
-          displayName: "Throwback MCP",
-          reservedIds: "appId" in tv ? [tv.appId, originalTv] : [originalTv],
-          target: mcp,
-        })
+      const desktop = yield* Application("MCP", {
+        access: [Graph.filesRead, Graph.filesReadWrite],
+        audience: "PersonalMicrosoftAccount",
+        displayName: "Throwback MCP",
+        reservedIds: "appId" in tv ? [tv.appId, originalTv] : [originalTv],
+        target: mcp,
+      })
 
-        return { mcp: desktop.appId, tv: screen.appId }
-      }).pipe(RemovalPolicy.protect()),
-    )
-
-  const configure = (targets: Targets, tenantId: TenantId) =>
-    Deployment.execute(
-      applications(targets),
-      Deployment.Mode.Interactive({
-        message: `Apply TV and MCP changes in ${tenantId} and save the public IDs?`,
-      }),
-    ).pipe(Effect.provideContext(runtime), Effect.flatMap(Schema.decodeEffect(Schema.Option(Clients))))
-
-  const sync = ({ mcp, tv }: Clients, apply: boolean) =>
-    Deployment.execute(
-      applications({ mcp: { appId: mcp }, tv: { appId: tv } }),
-      Deployment.Mode.CI({ apply }),
-    ).pipe(Effect.provideContext(runtime), Effect.asVoid)
-
-  return { configure, sync }
+      return { mcp: desktop.appId, tv: screen.appId }
+    }).pipe(RemovalPolicy.protect()),
+  )
 })
 
-class Service extends Context.Service<Service>()("throwback-infra/Registrations/Service", { make }) {}
+const configure = Effect.fn("Registrations.configure")(function* (targets: Targets, tenantId: TenantId) {
+  const stack = yield* applications(targets)
 
-const layer = Layer.effect(Service, Service.make)
+  const clients = yield* Deployment.execute(
+    stack,
+    Deployment.Mode.Interactive({
+      message: `Apply TV and MCP changes in ${tenantId} and save the public IDs?`,
+    }),
+  )
+
+  return yield* Schema.decodeEffect(Schema.Option(Clients))(clients)
+})
+
+const sync = Effect.fn("Registrations.sync")(function* ({ mcp, tv }: Clients, apply: boolean) {
+  const stack = yield* applications({ mcp: { appId: mcp }, tv: { appId: tv } })
+
+  yield* Deployment.execute(stack, Deployment.Mode.CI({ apply }))
+})
 
 /** @stability unstable */
-export const Registrations = { layer, Service }
+export const Registrations = { configure, sync }

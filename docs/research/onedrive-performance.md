@@ -9,7 +9,7 @@ echte TV is nog onbekend.
 ## Wat al is getest
 
 De [test met twintig jaarmappen](../../android/app/src/test/java/fyi/kuijper/throwback/engine/LibrarySyncTest.kt)
-vindt de eerste Foto in zes verzoeken, inclusief de controles van de oudermappen.
+vindt de eerste Foto in zes verzoeken tegen 44 bij de nulmeting, inclusief de controles van de oudermappen.
 De [test met twaalf wijzigingen](../../android/app/src/test/java/fyi/kuijper/throwback/onedrive/GraphSyncTest.kt)
 kost 300 ms virtuele tijd met vier gelijktijdige verzoeken van 100 ms. Beide tests
 gebruiken een gesimuleerde Graph-verbinding. De controles via de ouderketen blijven
@@ -84,24 +84,14 @@ mee voor de limieten en kunnen op verschillende momenten zijn verwerkt. Een HTTP
 voor de batch kan [afzonderlijke 429’s](https://learn.microsoft.com/en-us/graph/throttling#throttling-and-batching)
 bevatten. Vraag pas na een geslaagde controle een miniatuur op.
 
-## 2. De eerste Foto vinden
+## 2. Miniaturen meeleveren met de mappenlijst
 
-De eerste fotorij kost in een synthetische boom met twintig jaarmappen **6 verzoeken**,
-tegen 44 bij de nulmeting.
+Graph beschrijft [aangepaste maten en het meeleveren van miniaturen](https://learn.microsoft.com/en-us/graph/api/driveitem-list-thumbnails?view=graph-rest-1.0)
+afzonderlijk. De combinatie vereist een proef. Voor alle kinderen miniaturen opvragen
+kost ook bandbreedte voor Foto’s die niemand bekijkt.
 
-- **Beeldformaat.** Behoud eerst de bestaande `c1920x1920`-miniatuur op aanvraag.
-  Graph beschrijft [aangepaste maten en het meeleveren van miniaturen](https://learn.microsoft.com/en-us/graph/api/driveitem-list-thumbnails?view=graph-rest-1.0)
-  afzonderlijk. De combinatie vereist een proef. Voor alle kinderen miniaturen opvragen
-  kost ook bandbreedte voor Foto’s die niemand bekijkt. Begrens de decodeermaat lokaal
-  omdat de teruggegeven afbeelding groter kan zijn dan gevraagd.
-
-### Voorrang en geheugen
-
-Vier vierkante beelden van 1920 pixels in
-[`ARGB_8888`](https://developer.android.com/reference/android/graphics/Bitmap.Config#ARGB_8888)
-vragen samen al 56,25 MiB. Overgangen en vervaagde achtergronden vragen extra ruimte.
-Meet de [werkelijke geheugentoewijzing](https://developer.android.com/reference/android/graphics/Bitmap#getAllocationByteCount())
-en verklein eerst het vooruitlaadvenster. Bewaar geen permanente beeldcache.
+Vier vierkante beelden van 1920 pixels in `ARGB_8888` vragen samen 56,25 MiB. Daarom
+heeft het beeldvenster een grens van 48 MiB.
 
 ## 3. Een kleine wijziging lokaal houden
 
@@ -119,16 +109,10 @@ veroorzaken wanneer Graph de bovenliggende mappen meestuurt.
    Een nieuwe bestandsversie of gewijzigde weergaveoriëntatie maakt het betrokken beeld ongeldig.
 3. Vertraag de achtergrondtaken van hetzelfde account bij 429 of 503. Respecteer
    `Retry-After` en herhaal alleen mislukte deelverzoeken.
-4. Volg de ontvangen paginalinks. Leg de volledige wijzigingen en het nieuwe hervatpunt
-   samen vast. Bij een afgebroken pagina of mislukte detailaanvraag blijft de vorige
-   geldige stand behouden. Start bij een verlopen cursor (410) opnieuw binnen de Hoofdmap.
 
 ### Als delta op de Hoofdmap ontbreekt
 
-De [HTTP-referentie voor delta](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0)
-vermeldt alleen routes vanaf de drive-root. Ook [rclone meldt verschillen tussen drives](https://rclone.org/onedrive/#fast-list).
-Houd delta voor een specifieke map optioneel. Breid het bereik nooit ongemerkt uit
-naar de hele drive. Zie ook het [eerdere onderzoek naar de reikwijdte](graph-delta-scope.md).
+Delta op een specifieke map is [niet gedocumenteerd](graph-delta-scope.md) en blijft daarom optioneel.
 
 Als een volledige delta vanaf de gekozen map werkt, vergelijk die voor de achtergrondindex
 met `children` na de eerste speelbare pagina. Controleer ontbrekende velden zoals de

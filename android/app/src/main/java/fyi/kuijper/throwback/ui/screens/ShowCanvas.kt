@@ -95,7 +95,7 @@ private val dutchDate = DateTimeFormatter.ofPattern("d MMMM yyyy", AppLocale)
  * has no date metadata.
  */
 private fun takenDateLabel(taken: String?, year: Int?): String? {
-    val date = taken?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val date = taken?.take(10)?.let { LocalDate.parse(it) }
     return date?.format(dutchDate) ?: year?.toString()
 }
 

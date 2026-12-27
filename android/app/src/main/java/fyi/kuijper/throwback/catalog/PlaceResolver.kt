@@ -21,15 +21,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Turns photo GPS into readable place labels at *index* time (not per display). Owns the whole
- * geocoding policy: it skips photos without GPS or already labelled, clusters the rest by
- * Gebeurtenis + coarse cell ([GeoCluster]) so each location is looked up once, runs the lookups in
- * parallel (bounded by [MAX_CONCURRENT_LOOKUPS]), caches per (~1 m) coordinate, and composes the
- * label ([PlaceLabel]). The single-coordinate reverse-geocode ([geocodeOne]) is injectable, so the
- * clustering/cache policy is unit-testable without Android's [Geocoder].
- *
- * [resolve] returns id -> label for every photo it could place; a failed or empty lookup simply
- * leaves that photo out, so a later pass retries it.
+ * Looks up place labels while indexing, once per event and coarse cell ([GeoCluster]). A later pass
+ * retries failures and timeouts. Empty results stay cached until [clear] or a restart.
  */
 class PlaceResolver internal constructor(
     private val geocodeOne: suspend (lat: Double, lon: Double) -> String?,
@@ -41,7 +34,6 @@ class PlaceResolver internal constructor(
 
     fun clear() = cache.clear()
 
-    /** Reverse-geocode a batch; returns id -> place label for the photos it could place. */
     suspend fun resolve(
         photos: List<PhotoRow>, onProgress: suspend (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Map<String, String> {

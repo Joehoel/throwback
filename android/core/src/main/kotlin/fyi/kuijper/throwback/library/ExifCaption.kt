@@ -7,8 +7,6 @@ import com.drew.metadata.exif.GpsDirectory
 import com.drew.metadata.iptc.IptcDirectory
 import com.drew.metadata.xmp.XmpDirectory
 import java.io.ByteArrayInputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -106,11 +104,6 @@ private fun repairLatin1Utf8(s: String): String {
     if (s.none { it.code in 0xC2..0xF4 }) return s // no UTF-8 lead-byte → nothing to repair
     if (s.any { it.code > 0xFF }) return s          // real Unicode present → not a Latin-1 misread
     return runCatching {
-        val bytes = ByteArray(s.length) { s[it].code.toByte() }
-        Charsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes))
-            .toString()
+        ByteArray(s.length) { s[it].code.toByte() }.decodeToString(throwOnInvalidSequence = true)
     }.getOrDefault(s)
 }

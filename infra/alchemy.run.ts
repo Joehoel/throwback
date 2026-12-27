@@ -1,4 +1,4 @@
-import { Config, Context, Effect, Layer } from "effect"
+import { Config, Effect, Layer } from "effect"
 
 import { Auth } from "./Auth.ts"
 import { configuredClients } from "./Clients.ts"
@@ -15,10 +15,9 @@ export const deploy = Effect.gen(function* () {
     Effect.mapError(() => UnsafeDeployment.make({ message: "Set APPLY to true or false." })),
   )
 
-  const context = yield* Layer.build(Registrations.layer.pipe(Layer.provide(Auth.githubActions)))
-  const registrations = Context.get(context, Registrations.Service)
+  const context = yield* Layer.build(Auth.githubActions)
 
-  yield* registrations.sync(clients, apply)
+  yield* Registrations.sync(clients, apply).pipe(Effect.provideContext(context))
 })
 
 if (import.meta.main) {

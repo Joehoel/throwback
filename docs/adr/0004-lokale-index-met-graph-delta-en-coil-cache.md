@@ -5,9 +5,9 @@ De bibliotheek telt tienduizenden foto's in een diepe mappenboom. Eisen: snel ku
 Gekozen architectuur (volgt Google's aanbevolen "netwerk → database → UI"-patroon):
 
 - **Room (SQLite)** is de lokale index en bron van waarheid; de Fotoshow speelt uitsluitend uit de index.
-- **Microsoft Graph `delta`** (`/me/drive/root/delta`, delegated, scope `Files.Read`) vult de index. De eerste crawl streamt pagina's binnen — afspelen begint zodra de eerste pagina er is. De `@odata.deltaLink` wordt bewaard; volgende keren halen we alleen wijzigingen op. Geen webhooks (bestaan niet voor consumenten-OneDrive) — we pollen delta bij opstart.
-- **Coil** verzorgt beeldladen met een begrensde geheugencache. We laden TV-formaat thumbnails (~1920px) i.p.v. volle resolutie. Thumbnail-/download-URL's zijn kortlevend en worden niet opgeslagen — vlak vóór weergave ververs je ze per `id`.
-- **Afspeellijst** in geheugen: een geschudde lijst van foto-`id`'s + `currentIndex` (O(1) vooruit/terug), met een prefetch-venster rond de huidige positie.
+- **Microsoft Graph** (delegated, scope `Files.Read`) vult de index. De eerste crawl streamt pagina's binnen — afspelen begint zodra de eerste pagina er is. Daarna haalt `delta` op de gekozen Hoofdmap elke 10 minuten alleen wijzigingen op, vanaf de bewaarde `@odata.deltaLink`. Geen webhooks (bestaan niet voor consumenten-OneDrive).
+- **Coil** decodeert de beelden. `SlideWindow` houdt ze in een begrensde geheugencache. We laden TV-formaat thumbnails (~1920px) i.p.v. volle resolutie. Thumbnail-/download-URL's zijn kortlevend en worden niet opgeslagen — vlak vóór weergave ververs je ze per `id`.
+- **Afspeellijst** in geheugen, met een prefetch-venster rond de huidige positie. Zie update 4 en 5 voor de volgorde.
 
 ## Considered Options
 
@@ -25,7 +25,6 @@ In de [proef met één map](https://github.com/Joehoel/throwback/blob/4d35c001ae
 
 Gevolgen voor het ontwerp:
 - **Initiële index gaat via een recursieve `children`-crawl** in plaats van delta. `children` levert per foto de `description`, en tijdens het aflopen kennen we per map al de gebeurtenis + jaar (uit het pad). Streamt map-voor-map, dus afspelen kan vroeg starten.
-- **Delta blijft een latere optimalisatie** voor goedkoop incrementeel verversen — eventueel hybride: delta om te detecteren *wat* veranderde, en alleen voor die items de `description` bijhalen (per `GET`/`$batch`).
 
 ## Update 2 (2026-05-29) — hybride delta-verversing, ingebedde EXIF-bijschriften, geocoden bij indexeren
 
@@ -37,8 +36,8 @@ Empirisch onderzocht op de echte familie-bibliotheek (read-only via het toestel-
   het bestand: Windows' "Details"-tabblad (Titel/Onderwerp/Opmerkingen) schrijft naar EXIF
   `ImageDescription` + XMP `dc:description`/`dc:title`. Oudere foto's hadden dat nog wél in
   `driveItem.description` (OneDrive extraheerde het toen). **Gevolg:** als `driveItem.description` leeg is,
-  lezen we het bijschrift uit de ingebedde metadata. EXIF/XMP zit vooraan in de JPEG (binnen ~16 KB), dus
-  een begrensde Range-`GET` volstaat — geen volledige download. Zie `ExifCaption` /
+  lezen we het bijschrift uit de ingebedde metadata. EXIF/XMP zit vooraan in de JPEG (meestal binnen ~16 KB), dus
+  een begrensde Range-`GET` van 128 KB, zo nodig tot 1 MB, volstaat — geen volledige download. Zie `ExifCaption` /
   `readMetadataHeader`. Geen extra Graph-scope nodig (`Files.Read` mag content lezen).
 - **Hybride verversing.** De eerste keer een volledige `children`-crawl; daarna haalt een periodieke
   (10 min) delta alleen wijzigingen op. Delta levert geen `description`, dus per gewijzigd item halen
@@ -57,7 +56,7 @@ Empirisch onderzocht op de echte familie-bibliotheek (read-only via het toestel-
   wrappers vervielen).
 - **Geocoden ontkoppeld van de crawl.** Voorheen blokkeerde de seriële geocode-stap (80 ms/foto +
   synchrone `Geocoder`) elke crawl-batch. Nu schrijft de crawl alleen rijen weg (afspelen start direct)
-  en draait het reverse-geocoden als aparte, **parallelle** pass (`Semaphore` + async; async
+  en draait het reverse-geocoden als aparte, **parallelle** pass (per zes tegelijk; async
   `Geocoder`-listener-API op API 33+, sync-fallback daaronder).
 - **Clusteren per gebeurtenis** (`GeoCluster`): foto's van dezelfde gebeurtenis binnen één grove cel
   (~111 m) delen één opzoeking — O(gebeurtenissen) i.p.v. O(foto's). De gebeurtenis in de clustersleutel
@@ -104,8 +103,7 @@ leest ontbrekende beschrijvingen bij het tonen van de foto volgens
 
 De TV bewaart één geverifieerde persoonlijke drive per installatie. Een nieuwe koppeling
 mag de oude index alleen hergebruiken als de drive en de bekende eigenaar overeenkomen.
-Room-schema 2 bewaart per Hoofdmap en item-id een rij. Bij de overstap vervalt de oude
-cache en is eenmalig opnieuw koppelen nodig. De sleutel voor het refresh-token blijft in
+De index bewaart per Hoofdmap en item-id een rij. De sleutel voor het refresh-token blijft in
 Android Keystore. Android-back-ups en apparaatoverdracht sluiten de koppeling en de index uit.
 
 Vraag vóór de recursieve scan een checkpoint voor de Hoofdmap. Verwerk daarna de wijzigingen

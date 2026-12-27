@@ -2,12 +2,9 @@ package fyi.kuijper.throwback.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import fyi.kuijper.throwback.library.EmbeddedMetadata
 
 /**
- * One indexed photo — both the domain model (Graph parser -> slideshow) and the Room row. Deliberately
- * a single model instead of a separate entity + mapper, since the photo flows unchanged from crawl to
- * index to show. [place] is the reverse-geocoded label filled in during indexing (see the catalog).
- *
  * [rootId] is the folder the photo is indexed under (the index is per chosen folder). The crawl leaves
  * it empty. The same photo may be indexed under a parent and a more specific root.
  */
@@ -31,8 +28,6 @@ data class PhotoRow(
     val dateSource: String? = null,
     val descriptionSource: String? = null,
 )
-
-typealias EmbeddedMetadata = fyi.kuijper.throwback.library.EmbeddedMetadata
 
 fun PhotoRow.withMetadata(metadata: EmbeddedMetadata): PhotoRow {
     val date = metadata.original ?: taken

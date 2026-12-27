@@ -7,17 +7,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Snapshot of the settings the UI/engine follows reactively. */
 data class SettingsSnapshot(
     val slideSeconds: Int,
     val shuffle: Boolean,
     val captionEnabled: Boolean,
 )
 
-/**
- * App settings for the slideshow. Persisted in SharedPreferences, but also exposed as [state]
- * ([StateFlow]) so a change lands directly in the combined [UiState] without manual copying.
- */
 class Settings(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("throwback_settings", Context.MODE_PRIVATE)

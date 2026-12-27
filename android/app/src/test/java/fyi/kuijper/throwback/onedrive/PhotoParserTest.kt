@@ -85,12 +85,4 @@ class PhotoParserTest {
         assertNull(row.lat)
         assertNull(row.lon)
     }
-
-    @Test
-    fun `lege of ontbrekende beschrijving wordt null, niet leeg`() {
-        val blank = item("""{"id":"F","name":"a.jpg","description":"  ","file":{"mimeType":"image/jpeg"}}""")
-        val missing = item("""{"id":"G","name":"b.jpg","file":{"mimeType":"image/jpeg"}}""")
-        assertNull(PhotoParser.toPhotoRow("/x", blank)!!.description)
-        assertNull(PhotoParser.toPhotoRow("/x", missing)!!.description)
-    }
 }

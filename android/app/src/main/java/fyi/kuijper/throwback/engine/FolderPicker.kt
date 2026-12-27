@@ -1,7 +1,6 @@
 package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.Crumb
-import fyi.kuijper.throwback.FolderSuggestion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -21,7 +20,7 @@ class FolderPicker(
     data class State(
         val path: List<Crumb> = emptyList(),
         val folders: List<Folder> = emptyList(),
-        val suggestions: List<FolderSuggestion> = emptyList(),
+        val suggestions: List<Folder> = emptyList(),
         val loading: Boolean = false,
         /** A folder was chosen and we're waiting for its first photos; freezes the picker meanwhile. */
         val selected: Crumb? = null,

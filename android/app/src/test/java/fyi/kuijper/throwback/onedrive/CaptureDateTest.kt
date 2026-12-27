@@ -1,7 +1,7 @@
 package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.library.ExifCaption
-import fyi.kuijper.throwback.db.EmbeddedMetadata
+import fyi.kuijper.throwback.library.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.db.withMetadata
 import fyi.kuijper.throwback.db.merge
@@ -109,11 +109,13 @@ class CaptureDateTest {
         }
     }
 
-    @Test fun truncatedHeadersCannotProveAbsence() {
-        val data = jpeg("2024:06:15 23:59:59").copyOf(28)
-        val result = ExifCaption.read(data)
-        assertFalse(result?.complete == true)
-        assertNull(result?.original)
+    @Test fun inconclusiveHeadersCannotProveAbsence() {
+        assertNull(ExifCaption.read(jpeg("2024:06:15 23:59:59").copyOf(28)))
+        val undated = jpeg("2023:02:29 00:01:23")
+        val result = checkNotNull(ExifCaption.read(undated.copyOf(undated.size - 2) + byteArrayOf(0, 0, -1, -38)))
+        assertFalse(result.complete)
+        assertNull(result.original)
+        assertFalse(scan.withMetadata(result).metadataRead)
     }
 
     @Test fun aNewVersionInvalidatesEvidenceAndRejectsLateWrites() = runBlocking {

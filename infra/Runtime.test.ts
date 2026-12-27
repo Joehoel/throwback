@@ -25,6 +25,11 @@ it.layer(TestConsole.layer, { buildPerTest: true })("Runtime", (it) => {
       expected: "Operation failed. Check configuration, tenant, access and connectivity.",
       name: "unexpected defect",
     },
+    {
+      cause: Cause.fail({ _tag: "Auth.AccessDenied", message: "private details" }),
+      expected: "Operation failed. Check configuration, tenant, access and connectivity.",
+      name: "forged error tag",
+    },
   ])("reports a safe message for $name", ({ cause, expected }) =>
     Effect.gen(function* () {
       yield* report(cause)

@@ -1,6 +1,5 @@
 package fyi.kuijper.throwback.onedrive
 
-import fyi.kuijper.throwback.FolderSuggestion
 import fyi.kuijper.throwback.engine.Folder
 import fyi.kuijper.throwback.engine.FolderBrowser
 import kotlinx.coroutines.async
@@ -22,9 +21,9 @@ internal class GraphClient(private val http: GraphHttp) : FolderBrowser {
         listOfNotNull(camera.await(), photos.await()).distinctBy { it.id }
     }
 
-    private suspend fun suggestion(name: String, label: String): FolderSuggestion? = try {
+    private suspend fun suggestion(name: String, label: String): Folder? = try {
         withTimeoutOrNull(2_000) {
-            specialFolder(name)?.let { FolderSuggestion(it.id, label, it.childCount) }
+            specialFolder(name)?.copy(name = label)
         }
     } catch (_: GraphFailure) {
         null

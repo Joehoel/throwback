@@ -5,14 +5,14 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import fyi.kuijper.throwback.catalog.PlaceResolver
 import fyi.kuijper.throwback.db.AppDatabase
-import fyi.kuijper.throwback.db.EmbeddedMetadata
+import fyi.kuijper.throwback.library.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.IndexUpdater
 import fyi.kuijper.throwback.engine.PhotoSource
 import fyi.kuijper.throwback.engine.PreparedPhoto
 import fyi.kuijper.throwback.engine.SlideshowEngine
-import fyi.kuijper.throwback.engine.SourceId
+import fyi.kuijper.throwback.library.SourceId
 import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.engine.photosOf
 import fyi.kuijper.throwback.render.SlideImage
@@ -50,7 +50,7 @@ class SlideshowTest {
     private fun photo(id: String) = PhotoRow(id, id, "Event", 2021, "Caption $id", null, "/$id")
 
     private fun withShow(
-        vararg ids: String, captions: Boolean = true, shuffle: Boolean = false,
+        vararg ids: String, settings: () -> SettingsSnapshot = { SettingsSnapshot(8, false, true) },
         test: suspend (SlideshowEngine, PhotoDao) -> Unit,
     ) = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -59,7 +59,7 @@ class SlideshowTest {
             withContext(Dispatchers.Main.immediate) {
                 val dao = database.photoDao()
                 dao.upsertAll("root", ids.map { photo(it).copy(year = null, description = null, version = "1") })
-                val engine = SlideshowEngine(dao, this) { SettingsSnapshot(8, shuffle, captions) }.apply { hostStarted() }
+                val engine = SlideshowEngine(dao, this, settings = settings).apply { hostStarted() }
                 try {
                     withTimeout(8_000) { test(engine, dao) }
                 } finally {
@@ -117,7 +117,9 @@ class SlideshowTest {
         assertEquals("Recovered", replay.frame?.photo?.description)
     }
 
-    @Test fun hiddenCaptionsDoNotDelayTheImageOrStopDateIndexing() = withShow("a", captions = false) { engine, dao ->
+    @Test fun hiddenCaptionsDoNotDelayTheImageOrStopDateIndexing() = withShow(
+        "a", settings = { SettingsSnapshot(8, false, false) },
+    ) { engine, dao ->
         val release = CompletableDeferred<Unit>()
         val album = object : Album("root") {
             override suspend fun metadata(photo: PhotoRow): EmbeddedMetadata? {
@@ -133,7 +135,7 @@ class SlideshowTest {
         assertEquals(2024, dao.get("root", "a")?.year)
     }
 
-    @Test fun revokingAnAlbumCancelsItsPrefetchedHeader() = withShow("a", "c") { engine, dao ->
+    @Test fun revokingAnAlbumCancelsItsPrefetchedHeader() = withShow("a", "c") { engine, _ ->
         val started = CompletableDeferred<Unit>()
         val cancelled = CompletableDeferred<Unit>()
         val album = object : Album("root") {
@@ -152,76 +154,54 @@ class SlideshowTest {
         engine.revoke("root")
         cancelled.await()
         assertNull(engine.state.value.frame)
-        assertFalse(dao.get("root", "c")!!.metadataRead)
     }
 
     @Test
-    fun streamPauseSkipMissingAndSwitchOrder() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        try {
-            withContext(Dispatchers.Main.immediate) {
-                val rows = database.photoDao()
-                var reads = 0
-                val dao = object : PhotoDao by rows {
-                    override suspend fun get(rootId: String, id: String): PhotoRow? {
-                        reads++
-                        return rows.get(rootId, id)
-                    }
-                }
-                val photos = Album("root").photos
-                var settings = SettingsSnapshot(30, shuffle = true, captionEnabled = true)
-                val engine = SlideshowEngine(dao, this) { settings }.apply { hostStarted() }
-                val updater = IndexUpdater(dao, PlaceResolver { _, _ -> null }, engine::update)
-                try {
-                    withTimeout(10_000) {
-                        engine.play(photos)
-                        updater.store("root", listOf(photo("a")))
-                        val first = engine.state.first { it.frame != null }.frame
-                        assertEquals("a", first?.photo?.id)
-                        assertEquals(1, reads)
-                        rows.upsertAll("root", listOf(photo("a").copy(description = "Gewijzigd")))
-                        engine.next()
-                        val replay = engine.state.first { it.frame?.photo?.description == "Gewijzigd" }
-                        assertSame(first?.image, replay.frame?.image)
-                        assertEquals(2, reads)
-                        engine.setPaused(true)
-                        updater.store("other", listOf(photo("wrong")))
-                        updater.store("root", listOf(photo("c"), photo("b")))
-                        engine.stop()
-                        settings = settings.copy(shuffle = false)
-                        engine.play(photos)
-                        assertTrue(engine.state.value.paused)
-                        engine.next()
-                        val failed = engine.state.first { it.failure != null }
-                        assertEquals("Gewijzigd", failed.frame?.photo?.description)
-                        engine.next()
-                        val next = engine.state.first { it.frame?.photo?.id == "c" }
-                        assertNull(next.failure)
-                        assertTrue(next.paused)
-                        assertTrue(next.clock.userInitiated)
-                        updater.store("root", emptyList(), listOf("c"))
-                        engine.state.first { it.frame?.photo?.id == "a" }
-                        updater.store("root", emptyList(), listOf("a", "b"))
-                        assertNull(engine.state.value.frame)
-                        assertFalse(engine.hasPhotos)
-                        updater.store("root", listOf(photo("d")))
-                        engine.state.first { it.frame?.photo?.id == "d" }
-                        assertTrue(engine.hasPhotos)
-                        updater.store("root", listOf(photo("d").copy(description = "Nieuwe tekst")))
-                        engine.state.first { it.frame?.photo?.description == "Nieuwe tekst" }
-                        assertTrue(engine.state.value.paused)
-                    }
-                } finally {
-                    engine.reset()
-                }
-            }
-        } finally {
-            database.close()
+    fun streamPauseSkipMissingAndSwitchOrder() {
+        var settings = SettingsSnapshot(30, shuffle = true, captionEnabled = true)
+        withShow(settings = { settings }) { engine, dao ->
+            val photos = Album("root").photos
+            val updater = IndexUpdater(dao, PlaceResolver { _, _ -> null }, engine::update)
+            engine.play(photos)
+            updater.store("root", listOf(photo("a")))
+            val first = engine.state.first { it.frame != null }.frame
+            assertEquals("a", first?.photo?.id)
+            dao.upsertAll("root", listOf(photo("a").copy(description = "Gewijzigd")))
+            engine.next()
+            val replay = engine.state.first { it.frame?.photo?.description == "Gewijzigd" }
+            assertSame(first?.image, replay.frame?.image)
+            engine.setPaused(true)
+            updater.store("other", listOf(photo("wrong")))
+            updater.store("root", listOf(photo("c"), photo("b")))
+            engine.stop()
+            settings = settings.copy(shuffle = false)
+            engine.play(photos)
+            assertTrue(engine.state.value.paused)
+            engine.next()
+            val failed = engine.state.first { it.failure != null }
+            assertEquals("Gewijzigd", failed.frame?.photo?.description)
+            engine.next()
+            val next = engine.state.first { it.frame?.photo?.id == "c" }
+            assertNull(next.failure)
+            assertTrue(next.paused)
+            assertTrue(next.clock.userInitiated)
+            updater.store("root", emptyList(), listOf("c"))
+            engine.state.first { it.frame?.photo?.id == "a" }
+            updater.store("root", emptyList(), listOf("a", "b"))
+            assertNull(engine.state.value.frame)
+            assertFalse(engine.hasPhotos)
+            updater.store("root", listOf(photo("d")))
+            engine.state.first { it.frame?.photo?.id == "d" }
+            assertTrue(engine.hasPhotos)
+            updater.store("root", listOf(photo("d").copy(description = "Nieuwe tekst")))
+            engine.state.first { it.frame?.photo?.description == "Nieuwe tekst" }
+            assertTrue(engine.state.value.paused)
         }
     }
 
-    @Test fun dateFilterReadsOriginalOnceAndPlaysThroughAnotherGrantAfterRevocation() = withShow(shuffle = true) { engine, dao ->
+    @Test fun dateFilterReadsOriginalOnceAndPlaysThroughAnotherGrantAfterRevocation() = withShow(
+        settings = { SettingsSnapshot(8, true, true) },
+    ) { engine, dao ->
         val all = Album("all")
         val album = Album("album")
         val scan = photo("scan").copy(year = null, folderYear = 1998, version = "v1")

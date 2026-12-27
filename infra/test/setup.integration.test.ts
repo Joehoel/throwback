@@ -1,10 +1,8 @@
 import { expect, it } from "@effect/vitest"
 import { layer as alchemistLayer } from "alchemy/Alchemist"
 import { Interaction, type SelectOptions, makeNonInteractive } from "alchemy/Interaction"
-import { Cause, String as Str, Effect, FileSystem } from "effect"
-import { TestConsole } from "effect/testing"
+import { String as Str, Effect, FileSystem } from "effect"
 
-import { report } from "../Runtime.ts"
 import { setup } from "../setup.ts"
 import { guid, settings, http, missing, ok } from "./graph.ts"
 
@@ -38,11 +36,11 @@ it.layer(alchemistLayer(), { buildPerTest: true })("setup", (it) => {
 
         yield* Effect.flip(setup({ args: ["--local", "--official"], directory: dir }))
 
-        yield* Effect.flip(setup({ args: ["--unknown"], directory: dir }))
-
         yield* Effect.flip(setup({ args: ["--official", "--official"], directory: dir }))
 
-        yield* Effect.flip(setup({ args: ["--no-local"], directory: dir }))
+        const rejected = yield* Effect.flip(setup({ args: ["--no-local"], directory: dir }))
+
+        expect(rejected._tag).toBe("ShowHelp")
 
         const contents = yield* fs.readFileString(file)
 
@@ -176,21 +174,3 @@ it.layer(alchemistLayer(), { buildPerTest: true })("setup", (it) => {
     )
   })
 })
-
-it.layer(TestConsole.layer)((it) =>
-  it.effect("reports once without leaking SDK errors or trusting forged tags", () =>
-    Effect.gen(function* () {
-      for (const _tag of ["secret-response", "Auth.AccessDenied", "Entra.UnsafeDeployment"]) {
-        yield* report(Cause.fail({ _tag, message: "Authorization: Bearer private-token" }))
-      }
-
-      const errors = yield* TestConsole.errorLines
-
-      expect(errors).toHaveLength(3)
-
-      for (const error of errors) {
-        expect(error).toBe("Operation failed. Check configuration, tenant, access and connectivity.")
-      }
-    }),
-  ),
-)

@@ -4,6 +4,7 @@ import fyi.kuijper.throwback.onedrive.GraphFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -19,7 +20,10 @@ class ErrorsTest {
     @Test
     fun `onbekende fouten lekken geen tijdelijke urls op de tv`() {
         assertEquals("Er ging iets mis.", Errors.message(IllegalStateException("https://cdn/photo?secret=abc")))
-        assertTrue(Errors.message(GraphFailure(404)).contains("andere map"))
+        assertEquals(
+            "Geen internetverbinding. Controleer je wifi en probeer opnieuw.", Errors.message(IOException("sentinel.jpg")),
+        )
+        assertEquals("Deze map is niet meer beschikbaar. Kies een andere map.", Errors.message(GraphFailure(404)))
         assertTrue(Errors.message(GraphFailure(429)).contains("druk"))
         assertEquals("Foto niet beschikbaar", Errors.slideHint(GraphFailure(404)))
     }

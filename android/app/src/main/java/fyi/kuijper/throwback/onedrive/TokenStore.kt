@@ -6,7 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
-import fyi.kuijper.throwback.engine.SourceId
+import fyi.kuijper.throwback.library.SourceId
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -19,9 +19,8 @@ internal class TokenStore internal constructor(private val prefs: SharedPreferen
 
     init {
         // Old installations had neither a verified drive nor a device-bound credential. Relink once.
-        if (prefs.contains("refresh_token") || !prefs.contains("drive_id")) clear()
-        // Pre-split credentials were issued to the original TV client only.
-        if (prefs.getString("client_id", OneDriveAuth.originalTvId) != OneDriveAuth.tv.clientId) invalidate()
+        if (!prefs.contains("drive_id")) clear()
+        if (prefs.getString("client_id", null) != OneDriveAuth.tv.clientId) invalidate()
     }
 
     val identity: DriveIdentity?
@@ -87,12 +86,7 @@ private object DeviceCredential {
         generateKey()
     }
 
-    // Keep the original associated data for existing TV logins, and bind fork credentials to their client.
-    private fun DriveIdentity.binding(): ByteArray {
-        val client = OneDriveAuth.tv.clientId
-        val suffix = if (client == OneDriveAuth.originalTvId) "" else "\u0000$client"
-        return "$id\u0000${ownerId.orEmpty()}$suffix".toByteArray()
-    }
+    private fun DriveIdentity.binding() = "$id\u0000${ownerId.orEmpty()}".toByteArray()
 
     fun seal(value: String, drive: DriveIdentity): String = Cipher.getInstance(TRANSFORMATION).run {
         init(Cipher.ENCRYPT_MODE, key() ?: generate())

@@ -75,12 +75,13 @@ suspend fun <T> Call.read(block: (Response) -> T): T = withContext(Dispatchers.I
     }
 }
 
+private const val GRAPH = "https://graph.microsoft.com/v1.0"
+
 class OkHttpGraphHttp(
     private val accessToken: suspend () -> String,
-    private val base: String = "https://graph.microsoft.com/v1.0",
     private val http: OkHttpClient = oneDriveHttp,
 ) : GraphHttp {
-    private val origin = base.toHttpUrl()
+    private val origin = GRAPH.toHttpUrl()
     private val contentLookup = http.newBuilder().followRedirects(false).build()
 
     override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? =
@@ -114,7 +115,7 @@ class OkHttpGraphHttp(
         resolveContent: Boolean = false,
         parse: (Response) -> T,
     ): T? {
-        val url = (if (path.startsWith('/')) base + path else path).toHttpUrlOrNull()
+        val url = (if (path.startsWith('/')) GRAPH + path else path).toHttpUrlOrNull()
             ?: throw GraphFailure(502)
         // Pagination and delta URLs come from the server. Never attach credentials to a different origin.
         val download = byteCount != null

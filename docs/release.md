@@ -1,9 +1,9 @@
 # Android releases
 
-The [release workflow](../.github/workflows/release.yml) is manual. Pushing a tag alone
-does not publish an APK once this workflow is on the default branch.
+The [release workflow](../.github/workflows/release.yml) is manual. Pushing a tag
+does not publish an APK.
 
-Run `./gradlew checkReleasePolicy` from `android` to test the workflow permissions and
+Run `./gradlew :test` from `android` to test the workflow permissions and
 exercise the tag checks in a temporary Git repository. This also runs as part of
 `./gradlew verify`. Keep signing credentials in the release environment. Both Gradle
 launchers clear them before starting Java. Preserve that step when regenerating the wrappers.

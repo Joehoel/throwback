@@ -1,4 +1,4 @@
-import { Array, Console, Context, Effect, Layer, Option } from "effect"
+import { Array, Console, Effect, Layer, Option } from "effect"
 
 import { Auth } from "./Auth.ts"
 import type { Clients } from "./Clients.ts"
@@ -29,10 +29,8 @@ const configure = Effect.fn("Provisioning.configure")(function* (request: SetupR
   const github = repository === undefined ? undefined : yield* GitHubBootstrap.prepare(repository, tenantId)
   const graph = Auth.management({ bootstrap: github !== undefined, clientId, tenantId })
 
-  const context = yield* Layer.build(Registrations.layer.pipe(Layer.provideMerge(graph)))
-
-  const registrations = Context.get(context, Registrations.Service)
-  const clients = yield* registrations.configure(targets, tenantId)
+  const context = yield* Layer.build(graph)
+  const clients = yield* Registrations.configure(targets, tenantId).pipe(Effect.provideContext(context))
 
   if (Option.isNone(clients)) {
     return

@@ -29,7 +29,7 @@ internal class Fixture(override var images: Boolean = true, var writable: Boolea
     override suspend fun list(folder: String, cursor: String?): Page {
         verifyFolder(folder)
         return when {
-            folder == root -> Page(listOf(Entry("album", "Texel", true, 2019)), null)
+            folder == root -> Page(listOf(Entry("album", "2019", true)), null)
             cursor == null -> Page(emptyList(), "private-cursor")
             else -> Page(List(6) { Entry("item-$it", "photo-$it.jpg", false) }, null)
         }

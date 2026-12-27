@@ -2,27 +2,19 @@ package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.library.folderYear
-import org.apache.commons.text.StringEscapeUtils
 import org.json.JSONObject
 
-/**
- * Pure parser: one Graph `children` item -> [PhotoRow] (or null if it is not a photo). Event and year
- * come from the folder path. No network/IO, so it stays fast to unit-test.
- */
 internal object PhotoParser {
     fun toPhotoRow(folderPath: String, item: JSONObject): PhotoRow? {
-        val id = item.optString("id")
-        if (id.isEmpty()) return null
         if (!GraphSchema.isMediaItem(item)) return null
         return PhotoRow(
-            id = id,
+            id = item.getString("id"),
             name = item.optString("name"),
             event = eventFromPath(folderPath),
             year = null,
             folderYear = yearFromPath(folderPath),
             version = GraphSchema.version(item),
-            // OneDrive sometimes returns descriptions HTML-encoded.
-            description = item.optStringOrNull("description")?.let(StringEscapeUtils::unescapeHtml4),
+            description = GraphSchema.description(item),
             taken = null,
             path = folderPath,
             lat = item.optJSONObject("location")?.coord("latitude"),
@@ -31,7 +23,7 @@ internal object PhotoParser {
     }
 
     private fun JSONObject.coord(key: String): Double? =
-        if (has(key)) optDouble(key).takeIf { !it.isNaN() } else null
+        optDouble(key).takeIf { !it.isNaN() }
 
     fun eventFromPath(path: String): String =
         path.substringAfter("root:", path).trim('/').substringAfterLast('/').ifBlank { "OneDrive" }

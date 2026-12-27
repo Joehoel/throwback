@@ -7,7 +7,7 @@ import { Registrations } from "./Registrations.ts"
 import { type Body, guid, ok, withGraph } from "./test/graph.ts"
 
 const { mcp, tv } = Clients.make({ mcp: ClientId.make(guid(2)), tv: ClientId.make(guid(1)) })
-const sync = Registrations.Service.make.pipe(Effect.flatMap((service) => service.sync({ mcp, tv }, true)))
+const sync = Registrations.sync({ mcp, tv }, true)
 
 it.effect("declares separate delegated grants and leaves a second runner with zero writes", () => {
   const changes = new Map<string, Body>()
@@ -65,9 +65,7 @@ it.effect("never adds MCP scopes when a recovered registration resolves to the p
   const writes: Array<string> = []
 
   return Effect.gen(function* () {
-    const service = yield* Registrations.Service.make
-
-    const mixed = service.configure(
+    const mixed = Registrations.configure(
       {
         mcp: { uniqueName: "fork-mcp" },
         tv: { appId: tv },

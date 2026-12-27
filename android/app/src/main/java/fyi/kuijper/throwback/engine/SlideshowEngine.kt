@@ -1,10 +1,10 @@
 package fyi.kuijper.throwback.engine
 
 import fyi.kuijper.throwback.SettingsSnapshot
-import fyi.kuijper.throwback.db.EmbeddedMetadata
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.db.withMetadata
+import fyi.kuijper.throwback.library.EmbeddedMetadata
 import fyi.kuijper.throwback.player.PhotoKey
 import fyi.kuijper.throwback.player.PhotoOrder
 import fyi.kuijper.throwback.player.SlideClock
@@ -95,10 +95,10 @@ class SlideshowEngine(
     }
 
     /** Install a local order before starting the first scan. Both TV hosts reuse the active show. */
-    suspend fun play(query: Photos): SlideshowEngine = openLock.withLock {
+    suspend fun play(query: Photos): Unit = openLock.withLock {
         val shuffle = settings().shuffle
         val reuse = selection?.query === query
-        if (reuse && loop?.isActive == true && order?.shuffle == shuffle) return this
+        if (reuse && loop?.isActive == true && order?.shuffle == shuffle) return
         if (!reuse) {
             reset()
             val candidates = Selection(query)
@@ -119,13 +119,13 @@ class SlideshowEngine(
                 if (selection === candidates) reset()
                 throw e
             }
-            if (selection !== candidates) return this
+            if (selection !== candidates) return
             // Remote settings can change while Room is loading the initial order.
             initial.shuffle = settings().shuffle
             order = initial
             _state.value = State(hasPhotos = initial.hasPhotos, pendingDates = candidates.pending.isNotEmpty())
             buffered.toList().also { buffered.clear() }.forEach { it() }
-            if (selection !== candidates) return this
+            if (selection !== candidates) return
             for (source in query.sources - revoked - query.exclusions) scope.launch {
                 try {
                     source.refresh()
@@ -138,7 +138,6 @@ class SlideshowEngine(
             setShuffle(shuffle)
         }
         runLoop()
-        return this
     }
 
     // Sample on each draw or batch, including periodic syncs. No status collector per host.

@@ -18,8 +18,6 @@ import org.junit.Test
 class FolderPickerTest {
 
     private class FakeGraphHttp(private val pages: Map<String, JSONObject>) : GraphHttp {
-        override suspend fun getJson(pathOrUrl: String): JSONObject =
-            pages[pathOrUrl] ?: error("onbekende URL: $pathOrUrl")
         override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? = pages[pathOrUrl]
         override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? = null
     }

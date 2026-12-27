@@ -13,7 +13,6 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "diagnostics": true,
         "diagnosticSeverity": {
           "abortControllerInEffect": "error",
           "acquireReleaseDisposable": "error",

@@ -69,7 +69,6 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val state by vm.state.collectAsState()
 
-                    // One-time hint once the show is running, only if the device can configure screensavers.
                     if (showHint && state is UiState.Show) {
                         ScreensaverHintScreen(
                             onOpenSettings = {

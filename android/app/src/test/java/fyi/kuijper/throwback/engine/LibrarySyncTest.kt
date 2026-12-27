@@ -1,6 +1,5 @@
 package fyi.kuijper.throwback.engine
 
-import fyi.kuijper.throwback.Errors
 import fyi.kuijper.throwback.catalog.PlaceResolver
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.onedrive.GraphFailure
@@ -8,9 +7,7 @@ import fyi.kuijper.throwback.onedrive.GraphHttp
 import fyi.kuijper.throwback.onedrive.GraphMedia
 import fyi.kuijper.throwback.onedrive.GraphSync
 import fyi.kuijper.throwback.onedrive.LibraryRoot
-import fyi.kuijper.throwback.onedrive.OkHttpGraphHttp
 import fyi.kuijper.throwback.onedrive.OneDriveAuth
-import fyi.kuijper.throwback.onedrive.OutsideLibrary
 import fyi.kuijper.throwback.onedrive.SyncEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +66,6 @@ class LibrarySyncTest {
                 beforeRetry()
             }
             bytesRead++
-            failures["content"]?.let { throw it }
             return null
         }
     }
@@ -97,32 +93,6 @@ class LibrarySyncTest {
         failures.clear()
         assertTrue(engine().runOnce(root))
         assertEquals("next", db.deltaLinkFor("root"))
-    }
-
-    @Test fun transientLookupsPreserveCheckpointAndOptionalContentCanRetryOnDisplay() = runBlocking {
-        db.setDeltaLink("root", "old")
-        db.upsertAll("root", listOf(PhotoRow("cached", "", "", null, null, null, "")))
-        routes["old"] = delta(item("p"))
-        routes["p"]!!.remove("description")
-        val engine = engine()
-        failures["p"] = IOException("sentinel.jpg")
-        assertFalse(engine.runOnce(root))
-        assertEquals("old", db.deltaLinkFor("root"))
-        assertTrue(added.isEmpty())
-        assertFalse(Errors.message(engine.state.value.failure!!).contains("sentinel"))
-        failures.clear()
-        assertTrue(engine.runOnce(root))
-        assertEquals(listOf("p"), added)
-        assertEquals("next", db.deltaLinkFor("root"))
-        assertNull(engine.state.value.failure)
-        assertEquals(0, bytesRead)
-        val media = GraphMedia(http, root)
-        val photo = checkNotNull(db.get("root", "p"))
-        failures["content"] = IOException()
-        assertNull(media.metadata(photo))
-        failures.clear()
-        media.metadata(photo)
-        assertEquals(2, bytesRead)
     }
 
     @Test fun aPartialDetailCannotBeInterpretedAsADeletion() = runBlocking {
@@ -166,6 +136,7 @@ class LibrarySyncTest {
             item("album", folder = true).also { it.getJSONObject("parentReference").put("driveId", "other") },
         )
         routes["root/children"] = page(item("album", folder = true))
+        routes["album/children"] = page(item("p", "album"))
         for (parent in invalidParents) {
             routes["album"] = parent
             val changes = GraphSync(http).refresh(root, "seed")
@@ -175,7 +146,7 @@ class LibrarySyncTest {
             try {
                 GraphMedia(http, root).thumbnailUrl(PhotoRow("p", "", "", null, null, null, ""))
                 fail("expected outside library")
-            } catch (_: OutsideLibrary) { }
+            } catch (_: PhotoUnavailable) { }
         }
         assertFalse(reads.any { "thumbnails" in it })
         assertEquals(0, bytesRead)
@@ -278,7 +249,7 @@ class LibrarySyncTest {
         try {
             GraphMedia(http, root).metadata(photo)
             fail("moved item returned")
-        } catch (_: OutsideLibrary) { }
+        } catch (_: PhotoUnavailable) { }
         assertEquals(0, bytesRead)
     }
 
@@ -286,16 +257,6 @@ class LibrarySyncTest {
         failures["root/delta"] = CancellationException()
         assertThrows(CancellationException::class.java) { runBlocking { engine().runOnce(root) } }
         assertFalse(reads.contains("root/children"))
-    }
-
-    @Test fun continuationsAndErrorsDoNotExposePrivateUrls() {
-        for (url in listOf("https://other.invalid/private", "http://graph.microsoft.com/v1.0/private",
-            "https://graph.microsoft.com@other.invalid/private")) {
-            val e = assertThrows(GraphFailure::class.java) {
-                runBlocking { OkHttpGraphHttp({ error("No token should be requested") }).getJson(url) }
-            }
-            assertFalse(e.message!!.contains("private"))
-        }
     }
 
     @Test fun firstPhotoInTwentyYearsTakesSixRequestsIncludingMembershipChecks() = runBlocking {

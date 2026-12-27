@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.engine
 
+import fyi.kuijper.throwback.library.SourceId
 import fyi.kuijper.throwback.SettingsSnapshot
 import fyi.kuijper.throwback.db.PhotoDao
 import fyi.kuijper.throwback.db.PhotoRow

@@ -21,11 +21,15 @@ class InfrastructurePolicyTest {
             "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.THROWBACK_DEPLOY_SUBJECT != ''",
             deploy["if"],
         )
-        for (job in listOf(verify, deploy)) {
-            for (step in job["steps"] as List<*>) {
-                val action = (step as Map<*, *>)["uses"] as? String ?: continue
-                assertTrue("Pin $action to a full commit", action.matches(Regex(".+@[0-9a-f]{40}")))
-            }
-        }
+    }
+
+    @Test fun everyWorkflowPinsItsActions() {
+        val workflows = checkNotNull(File(".github/workflows").listFiles()).filter { it.extension in setOf("yml", "yaml") }
+        val actions = workflows.flatMap { file ->
+            val jobs = (Load().loadOne(file.readText()) as Map<*, *>)["jobs"] as Map<*, *>
+            jobs.values.flatMap { job -> listOf(job) + (job as Map<*, *>)["steps"].let { it as? List<*> }.orEmpty() }
+        }.mapNotNull { (it as Map<*, *>)["uses"] as? String }
+        assertTrue(actions.isNotEmpty())
+        for (action in actions) assertTrue("Pin $action to a full commit", action.matches(Regex(".+@[0-9a-f]{40}")))
     }
 }

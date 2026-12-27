@@ -16,7 +16,6 @@ dependencies {
     implementation(project(":onedrive"))
     implementation(project(":tv"))
     implementation(libs.org.json)
-    implementation(libs.commons.text)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)

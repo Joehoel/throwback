@@ -31,7 +31,7 @@ een eigen configuratie. Geen van beide mag buiten de gekozen tak Foto’s ophale
 
 ### Gebeurtenis
 
-De map voor één voorval. De mapnaam levert de titel voor de Fotoshow.
+De map voor één voorval.
 
 ### Foto
 
@@ -125,12 +125,8 @@ aan de beurt. Nieuwe Foto’s kunnen tijdens de lopende Ronde aansluiten.
 
 ### Onderschrift
 
-Het tekstblok over de Foto, bestaande uit de Kop en eventueel de Beschrijving.
-
-### Kop
-
-De naam van de Gebeurtenis met het jaar van de Opnamedatum als dat bekend is,
-bijvoorbeeld “Bruiloft · 2019”.
+Het tekstblok over de Foto. Het toont de Beschrijving, de Opnamedatum (de dag of alleen
+het jaar) en de plaatsnaam, elk voor zover bekend.
 
 ### Foutmeldingen
 

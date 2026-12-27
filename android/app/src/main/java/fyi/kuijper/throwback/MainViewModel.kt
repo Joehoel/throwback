@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.Account
 import fyi.kuijper.throwback.engine.ConnectionUi
+import fyi.kuijper.throwback.engine.Folder
 import fyi.kuijper.throwback.engine.FolderPicker
 import fyi.kuijper.throwback.engine.FolderSelection
 import fyi.kuijper.throwback.engine.IndexPhase
@@ -46,10 +47,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Coordinator: owns only the navigation flow ([Nav]) and derives [UiState] from it, combined with the
- * shared engines (slideshow/sync/settings). The ongoing state (playlist, sync progress, settings) lives
- * in the engines from [AppContainer], not here, so all mutable state sits with its owner and nothing
- * has to be synced by hand.
+ * Owns the navigation flow ([Nav]) and derives [UiState] from it and the engines in [AppContainer],
+ * which hold the playlist, sync progress and settings.
  */
 class MainViewModel(app: Application, container: AppContainer) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, (app as ThrowbackApp).container)
@@ -75,7 +74,6 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         }
     }
 
-    // Load errors are routed via handleError (re-login etc.).
     private val picker = FolderPicker(provider.browser, viewModelScope, ::handleError)
 
     // Read synchronously, so a connected TV never flashes the connect screen.
@@ -211,7 +209,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
     fun openFolder(crumb: Crumb) = picker.open(crumb)
     fun back() = picker.back()
     fun reloadFolders() = picker.openRoot()
-    fun selectSuggestion(suggestion: FolderSuggestion) = onFolderChosen(Crumb(suggestion.id, suggestion.name))
+    fun selectSuggestion(suggestion: Folder) = onFolderChosen(Crumb(suggestion.id, suggestion.name))
     fun selectCurrentFolder() { picker.chooseCurrent()?.let(::onFolderChosen) }
 
     private fun onFolderChosen(crumb: Crumb) {
@@ -287,7 +285,6 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         }
     }
 
-    // Writing to [settings] updates settings.state → the combined UiState follows automatically.
     fun setSlideSeconds(seconds: Int) { settings.slideSeconds = seconds }
     fun setShuffle(shuffle: Boolean) {
         settings.shuffle = shuffle

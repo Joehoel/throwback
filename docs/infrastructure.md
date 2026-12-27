@@ -171,10 +171,8 @@ Graph-applicatierechten uitdelen.
 Gebruik Node 24 voor Vitest en Bun 1.5.0 voor de lockfile. De tests voeren de
 Alchemy-planner en providers uit met gesimuleerde HTTP-antwoorden.
 
-```sh
-(cd infra && bun install --frozen-lockfile --ignore-scripts && bun run check)
-(cd android && ./gradlew verify)
-```
+De [infra-README](../infra/README.md) beschrijft de controle van deze map. Voor Android
+draai je `./gradlew verify` vanuit `android`.
 
 Controleer voor live acceptatie met wegwerpregistraties in een testtenant en
 een aparte OneDrive-map met kopieën. Begin op een schone fork, doorloop de wizard,

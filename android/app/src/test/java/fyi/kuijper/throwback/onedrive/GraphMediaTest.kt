@@ -51,9 +51,8 @@ class GraphMediaTest {
 
     @Test
     fun `slikt een transiente fout niet in maar laat 'm door`() {
-        // The old GraphMedia returned null on any error. Now a 503 propagates, so the caller
-        // (SlideshowEngine) can deliberately decide to degrade.
-        val media = GraphMedia(FakeGraphHttp { error("Graph-fout 503") }, root)
-        assertThrows(IllegalStateException::class.java) { runBlocking { media.thumbnailUrl(photo) } }
+        // The caller decides how to degrade.
+        val media = GraphMedia(FakeGraphHttp { throw GraphFailure(503) }, root)
+        assertThrows(GraphFailure::class.java) { runBlocking { media.thumbnailUrl(photo) } }
     }
 }

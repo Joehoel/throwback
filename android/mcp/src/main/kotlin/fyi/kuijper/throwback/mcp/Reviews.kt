@@ -94,7 +94,6 @@ internal class Reviews(private val source: LibrarySource, directory: Path) {
     }
 
     suspend fun resolve(mark: Mark, ref: PhotoRef) {
-        require(ref.photo == mark.photo && ref.photo.source == source.id)
         source.verify(ref)
         file.locked {
             val rows = load().toMutableList()
