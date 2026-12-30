@@ -2,13 +2,18 @@ package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.PhotoUnavailable
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class GraphMediaTest {
     private val root = LibraryRoot("D", "root")
     private val photo = PhotoRow("p1", "p.jpg", "", null, null, null, "")
@@ -54,5 +59,49 @@ class GraphMediaTest {
         // The caller decides how to degrade.
         val media = GraphMedia(FakeGraphHttp { throw GraphFailure(503) }, root)
         assertThrows(GraphFailure::class.java) { runBlocking { media.thumbnailUrl(photo) } }
+    }
+
+    /** Every Graph call takes 100 ms. The photo sits three folders below the root. */
+    private class SlowTree : GraphHttp {
+        val parents = mutableMapOf("p1" to "c", "c" to "b", "b" to "a", "a" to "root")
+        val reads = mutableListOf<String>()
+        val broken = mutableSetOf<String>()
+
+        override suspend fun getJsonOrNull(pathOrUrl: String, beforeRetry: suspend () -> Unit): JSONObject? {
+            val id = pathOrUrl.removePrefix("/me/drive/items/").substringBefore('?')
+            reads += id
+            delay(100)
+            if (id in broken) throw GraphFailure(500)
+            val kind = if (id == "p1") "photo" else "folder"
+            return JSONObject("""{"id":"$id","$kind":{},"parentReference":{"driveId":"D","id":"${parents[id]}"}}""")
+        }
+        override suspend fun getBytes(pathOrUrl: String, byteCount: Int, beforeRetry: suspend () -> Unit): ByteArray? = null
+    }
+
+    private val tree = SlowTree()
+    private val nested = GraphMedia(tree, root)
+
+    @Test fun aRepeatedCheckReadsEveryFolderAtOnce() = runTest {
+        nested.verify(photo)
+        assertEquals(400, currentTime)
+        tree.reads.clear()
+        nested.verify(photo)
+        assertEquals(500, currentTime)
+        assertEquals(setOf("p1", "c", "b", "a"), tree.reads.toSet())
+    }
+
+    @Test fun aRepeatedCheckStillNoticesAFolderThatLeftTheLibrary() = runTest {
+        nested.verify(photo)
+        tree.parents["b"] = "b"
+        val failure = runCatching { nested.verify(photo) }.exceptionOrNull()
+        assertEquals(PhotoUnavailable::class.java, failure?.javaClass)
+    }
+
+    @Test fun aFailureInAFormerFolderCannotBlockAMovedPhoto() = runTest {
+        nested.verify(photo)
+        tree.parents["p1"] = "a"
+        tree.broken += listOf("b", "c")
+        nested.verify(photo)
+        assertEquals(500, currentTime)
     }
 }

@@ -137,6 +137,15 @@ internal class Selection(val query: Photos) {
         return selected.map { (id, member) -> member.key.copy(id = id) }
     }
 
+    /** Select one photo ahead of the full list. Several libraries must settle their overlap first. */
+    suspend fun opening(load: suspend (String) -> PhotoKey?): String? {
+        val source = query.sources.singleOrNull() ?: return null
+        val key = load(source.scopeId) ?: return null
+        val id = source.id.prefix + key.id
+        put(source, id, key)
+        return id.takeIf { it in selected }
+    }
+
     fun items(source: PhotoSource) = candidates?.values?.mapNotNull { it[source]?.id }.orEmpty()
 
     fun update(source: PhotoSource, rows: List<PhotoKey>, removed: List<String>): Pair<List<PhotoKey>, List<String>> {

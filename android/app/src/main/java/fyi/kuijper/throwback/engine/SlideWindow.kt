@@ -38,6 +38,11 @@ internal class SlideWindow<T>(
         }
     }
 
+    /** Start the first photo before the order around it is known. */
+    fun preload(id: String, load: suspend () -> T) {
+        requests.getOrPut(id) { Request(load) }.task.start()
+    }
+
     suspend fun <R> show(
         id: String,
         neighbours: List<String>,

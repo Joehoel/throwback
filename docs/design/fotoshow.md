@@ -150,6 +150,10 @@ toegang en versie, ook bij terugbladeren. Een album kan na het vooruitladen verp
 zijn. Bij een gewijzigde versie vervalt het voorbereide beeld. Een time-out geeft geen
 toestemming om een nieuw beeld te tonen.
 
+Bij shuffle begint de download van de eerste Foto al terwijl de index de afspeellijst
+inleest ([ADR-0004](../adr/0004-lokale-index-met-graph-delta-en-coil-cache.md)). Duurt het
+laden langer dan een seconde, dan valt er een stapel polaroids in beeld die zich ontwikkelen.
+
 De huidige Foto krijgt voorrang. Het vooruitladen van de volgende Foto’s begint zodra zij
 in beeld is. De indexering en het opzoeken van plaatsnamen lopen los daarvan op de achtergrond. Bij snel doorbladeren vervalt
 achterhaald werk. De app en de screensaver delen een begrensde beeldcache in

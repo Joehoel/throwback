@@ -169,4 +169,46 @@ class SlideshowEngineTest {
         assertEquals(SlideshowEngine.State(), engine.state.value)
         assertEquals(emptyList<String>(), requested)
     }
+
+    private val openingPhoto = PhotoRow("b", "b", "", null, null, null, "/", rootId = "root")
+    private val openingCatalog = object : PhotoDao by dao {
+        override suspend fun opening(rootId: String) = openingPhoto.key()
+        override suspend fun get(rootId: String, id: String) = openingPhoto.copy(id = id)
+    }
+    private val downloading = CompletableDeferred<Unit>()
+    private val slow = object : PhotoSource by source {
+        override val photos get() = Photos.from(this)
+        override suspend fun prepare(photo: PhotoRow): PreparedPhoto {
+            requested += photo.id
+            downloading.await()
+            throw IOException("Offline")
+        }
+    }
+
+    @Test fun theFirstPhotoDownloadsOnceWhileTheLibraryStillLoads() = runTest {
+        settings = settings.copy(captionEnabled = false)
+        val engine = engine(openingCatalog)
+        val opening = launch { engine.play(slow.photos) }
+        loading.await()
+        runCurrent()
+        assertEquals(listOf("b"), requested)
+        resume.complete(Unit)
+        opening.join()
+        // The first scan rechecks what is on screen. Nothing is, so the download continues.
+        engine.recheckFrame()
+        runCurrent()
+        assertEquals(listOf("b"), requested)
+        downloading.complete(Unit)
+        runCurrent()
+        assertEquals("Offline", engine.state.value.failure?.message)
+    }
+
+    @Test fun aFilterAppliesToTheFirstPhotoToo() = runTest {
+        val engine = engine(openingCatalog)
+        val opening = launch { engine.play(slow.photos.folder("Texel")) }
+        loading.await()
+        runCurrent()
+        assertEquals(emptyList<String>(), requested)
+        opening.cancel()
+    }
 }

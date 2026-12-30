@@ -24,6 +24,13 @@ interface PhotoDao {
         coalesce(length(trim(description)), 0) > 0 AS hasDescription FROM photo WHERE rootId = :rootId""")
     suspend fun playlist(rootId: String): List<PhotoKey>
 
+    /** One draw from the photos that [PhotoKey.metadataScore] ranks highest, without loading the whole list. */
+    @Query("""SELECT id, path, year, taken, name, version, metadataRead,
+        coalesce(length(trim(description)), 0) > 0 AS hasDescription FROM photo WHERE rootId = :rootId
+        ORDER BY hasDescription * 2 + CASE WHEN taken IS NOT NULL THEN 2 WHEN year IS NOT NULL THEN 1 ELSE 0 END DESC,
+        random() LIMIT 1""")
+    suspend fun opening(rootId: String): PhotoKey?
+
     @Query("""SELECT COUNT(*) AS total,
         COUNT(CASE WHEN NOT metadataRead THEN 1 END) AS pending,
         COUNT(taken) AS dated, COUNT(NULLIF(trim(description), '')) AS described,

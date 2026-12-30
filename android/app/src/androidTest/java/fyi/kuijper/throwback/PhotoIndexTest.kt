@@ -68,6 +68,9 @@ class PhotoIndexTest {
             dao.upsertAll("elsewhere", listOf(photo.copy(description = "Private")))
             dao.upsertAll("root", listOf(photo, photo.copy(id = "b", description = "Strand"),
                 photo.copy(id = "c", taken = "2001-01-02", year = 2001, metadataRead = true)))
+            assertNull(dao.opening("missing"))
+            // A date and a description rank equally. Neither depends on the order of the rows.
+            assertEquals(setOf("b", "c"), List(40) { dao.opening("root")?.id }.toSet())
             suspend fun page(filter: String, after: String = "", limit: Int = 10, visible: String? = "b") =
                 dao.indexPage("root", IndexQuery(filter, after, limit), visible, false)
             assertEquals("b", page("current", after = "a").photos.single().id)
