@@ -1,0 +1,26 @@
+name: Device tests
+description: Run the instrumentation tests against the shrunk release build on an Android TV emulator.
+
+runs:
+  using: composite
+  steps:
+    - name: Allow the emulator to use KVM
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    # Build first, so that Gradle and the emulator do not compete for the runner.
+    - name: Build the shrunk app and its tests
+      shell: bash
+      working-directory: android
+      run: ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -PtvTest
+    - name: Test on Android TV
+      uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      with:
+        api-level: 36
+        target: android-tv
+        arch: x86_64
+        profile: tv_1080p
+        working-directory: android
+        script: ./gradlew :app:connectedReleaseAndroidTest -PtvTest -Pandroid.testInstrumentationRunnerArguments.notClass=fyi.kuijper.throwback.RenderProbeTest

@@ -45,6 +45,9 @@ jobs:
           unzip -q android/tv/build/distributions/throwback-*.zip -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/throwback/bin/throwback" devices --json | jq -e '.devices == []'
 
+      - name: Test the shrunk release build on Android TV
+        uses: ./.github/actions/device-tests
+
       - name: Upload reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -53,6 +56,7 @@ jobs:
           path: |
             android/build/reports/tests/
             android/app/build/reports/tests/
+            android/app/build/reports/androidTests/
             android/core/build/reports/tests/
             android/mcp/build/reports/tests/
             android/onedrive/build/reports/tests/

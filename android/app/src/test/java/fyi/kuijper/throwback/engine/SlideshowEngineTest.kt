@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.engine
 
+import fyi.kuijper.throwback.library.EmbeddedMetadata
 import fyi.kuijper.throwback.library.SourceId
 import fyi.kuijper.throwback.SettingsSnapshot
 import fyi.kuijper.throwback.db.PhotoDao
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
@@ -240,6 +242,32 @@ class SlideshowEngineTest {
         downloading.complete(Unit)
         runCurrent()
         assertEquals("Offline", engine.state.value.failure?.message)
+    }
+
+    @Test fun failedReadsAreCountedUntilOneSucceeds() = runTest {
+        var details: EmbeddedMetadata? = null
+        val album = object : PhotoSource by source {
+            override val photos get() = Photos.from(this)
+            override suspend fun metadata(photo: PhotoRow) = details ?: throw IllegalStateException()
+            override suspend fun prepare(photo: PhotoRow): PreparedPhoto {
+                delay(100) // The header arrives before the image.
+                throw IOException("Offline")
+            }
+        }
+        settings = settings.copy(shuffle = false)
+        resume.complete(Unit)
+        val engine = engine(openingCatalog)
+        engine.play(album.photos)
+        advanceTimeBy(200)
+        val failed = engine.state.value.unreadable
+        assertTrue("$failed", failed > 0)
+        engine.next()
+        advanceTimeBy(200)
+        assertTrue(engine.state.value.unreadable > failed)
+        details = EmbeddedMetadata("2024-06-15", null, true)
+        engine.next()
+        advanceTimeBy(200)
+        assertEquals(0, engine.state.value.unreadable)
     }
 
     @Test fun aFilterAppliesToTheFirstPhotoToo() = runTest {

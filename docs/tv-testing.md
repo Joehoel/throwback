@@ -6,8 +6,14 @@ Choose its serial explicitly, especially when several devices are connected.
 
 ```sh
 cd android
-ANDROID_SERIAL=emulator-5556 ./gradlew connectedDebugAndroidTest -PtvTest
+ANDROID_SERIAL=emulator-5556 ./gradlew :app:connectedReleaseAndroidTest -PtvTest
 ```
+
+The suite runs the shrunk release build, because R8 can remove code that a debug build still
+has. [CI](../.github/actions/device-tests/action.yml) runs it for every change and before
+signing a release. Run it before installing a local build on a TV as well.
+[device-test.pro](../android/app/device-test.pro) lists the packages that stay whole so
+the tests can call them. Shrinking inside those packages is not covered.
 
 To try an agent against simulated TVs, follow the [MCP evaluation guide](mcp-testing.md).
 
@@ -28,7 +34,7 @@ a rescan shows 75% when six of eight known photos have been found, and focus sta
 on the selected setting as the index updates.
 
 One fixture omits both the OneDrive description and the download link. The test
-checks that the title and date embedded in the JPEG reach the screen and the index.
+checks that the title in XMP and the camera date in EXIF reach the screen and the index.
 [Playback tests](../android/app/src/androidTest/java/fyi/kuijper/throwback/SlideshowTest.kt)
 delay the photo header and check the first frame, stepping during prefetch,
 retry after a timeout, hidden captions and cancellation on revocation.
@@ -57,7 +63,7 @@ test device. This clears the device’s SurfaceFlinger measurement counters.
 # From android/ with the serial of the dedicated test device.
 export ANDROID_SERIAL=emulator-5556
 adb shell dumpsys SurfaceFlinger --timestats -clear -enable
-./gradlew :app:connectedDebugAndroidTest -PtvTest \
+./gradlew :app:connectedReleaseAndroidTest -PtvTest \
   -Pandroid.testInstrumentationRunnerArguments.class=fyi.kuijper.throwback.RenderProbeTest
 adb shell dumpsys SurfaceFlinger --timestats -dump > /tmp/throwback-motion.txt
 adb shell dumpsys SurfaceFlinger --timestats -disable
@@ -86,8 +92,8 @@ when the TV only filled a quarter of the screen.
 ## Check an update without changing the TV
 
 The repository checks run `:tv:testApks` offline against the debug app and
-instrumentation APKs. If you just ran the device suite with `-PtvTest`, rebuild
-the normal debug APK with `./gradlew :app:assembleDebug` from `android`.
+instrumentation APKs. The device suite leaves its `.fixture` build in the release output.
+Run `./gradlew :app:assembleRelease` from `android` before installing a local release build.
 
 Use the [Throwback CLI](../android/tv/src/bundle/README.md#connect-a-tv) to save a
 test device as `test-tv`. From the repository root, compare the local debug

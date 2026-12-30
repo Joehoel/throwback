@@ -98,8 +98,21 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  sign:
+  device:
     needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/device-tests
+
+  sign:
+    needs: [verify, device]
     environment: release
     runs-on: ubuntu-latest
     permissions: {}

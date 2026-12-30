@@ -96,6 +96,7 @@ internal fun describe(result: JsonObject): String {
             }
             "$name · Throwback ${state.text("version")} · $mode · ${state.text("indexed")} indexed" +
                 (if (state.getValue("syncing").jsonPrimitive.boolean) " · syncing" else "") +
+                (state["unreadable"]?.let { " · last ${it.jsonPrimitive.content} caption reads failed" }.orEmpty()) +
                 "\n" + options(state.getValue("settings").jsonObject)
         }
         result["version"] == JsonNull -> "$name · Throwback is not installed."

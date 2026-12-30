@@ -42,12 +42,15 @@ class ReleasePolicyTest {
 
     @Test
     fun `signing secrets and publishing permissions stay in separate jobs`() {
-        assertEquals(setOf("verify", "cli", "sign", "publish"), jobs.keys)
+        assertEquals(setOf("verify", "cli", "device", "sign", "publish"), jobs.keys)
         assertEquals(mapOf("contents" to "read"), workflow["permissions"])
         assertFalse("secrets." in workflow.filterKeys { it != "jobs" }.toString())
         val sign = jobs["sign"] as Mapping
         val publish = jobs["publish"] as Mapping
-        assertEquals("verify", sign["needs"])
+        // Nothing is signed before the shrunk app has passed its tests on Android TV.
+        assertEquals(listOf("verify", "device"), sign["needs"])
+        assertEquals("verify", (jobs["device"] as Mapping)["needs"])
+        assertTrue((jobs["device"] as Mapping).steps().any { it["uses"] == "./.github/actions/device-tests" })
         assertEquals("release", sign["environment"])
         assertEquals(emptyMap<String, String>(), sign["permissions"])
         assertFalse("checkout@" in sign.toString())
@@ -69,7 +72,7 @@ class ReleasePolicyTest {
                 assertFalse("$name has an environment", "environment" in job)
                 assertFalse("$name references secrets", "secrets." in job.toString())
             }
-            if (name == "verify" || name == "cli") assertFalse("permissions" in job)
+            if (name in setOf("verify", "cli", "device")) assertFalse("permissions" in job)
         }
     }
 }

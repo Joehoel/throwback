@@ -19,7 +19,7 @@ val repository = layout.projectDirectory.asFile.parentFile
 
 tasks.test {
     workingDir(repository)
-    inputs.dir(repository.resolve(".github/workflows"))
+    inputs.dir(repository.resolve(".github"))
 }
 
 tasks.register("checkDocumentation") {

@@ -53,6 +53,8 @@ class SlideshowEngine(
         val failure: Exception? = null,
         val hasPhotos: Boolean = frame != null,
         val pendingDates: Boolean = false,
+        /** Failed attempts in a row to read file details. Playback continues, so Settings reports it. */
+        val unreadable: Int = 0,
     ) {
         val paused get() = clock.paused
     }
@@ -91,7 +93,7 @@ class SlideshowEngine(
     // on a cold start. A slow or missing header must not hold up the slideshow indefinitely.
     private suspend fun prepare(source: PhotoSource, photo: PhotoRow): Slide = coroutineScope {
         val metadata = if (photo.metadataRead || !settings().captionEnabled) null else async {
-            withTimeoutOrNull(HEADER_TIMEOUT_MS) { optionalMetadata { source.metadata(photo) } }
+            withTimeoutOrNull(HEADER_TIMEOUT_MS) { optionalMetadata { source.metadata(photo) } }.also(::countUnreadable)
         }
         val image = source.prepare(photo)
         Slide(image, metadata?.await())
@@ -358,7 +360,7 @@ class SlideshowEngine(
     private suspend fun resolveMetadata(selection: Selection, member: Selection.Member, frame: Frame?) {
         val photo = frame?.photo ?: row(member)
         try {
-            val metadata = optionalMetadata { member.source.metadata(photo) } ?: return
+            val metadata = optionalMetadata { member.source.metadata(photo) }.also(::countUnreadable) ?: return
             currentCoroutineContext().ensureActive()
             if (selection !== this.selection || member.source in revoked) return
             val enriched = enrich(photo, metadata)
@@ -371,6 +373,12 @@ class SlideshowEngine(
         } catch (_: PhotoUnavailable) {
             discard(member)
         }
+    }
+
+    // One damaged or unusual file is normal. A long series means that reading itself is broken.
+    private fun countUnreadable(metadata: EmbeddedMetadata?) {
+        val count = if (metadata == null) state.value.unreadable + 1 else 0
+        if (count != state.value.unreadable) _state.value = state.value.copy(unreadable = count)
     }
 
     private suspend fun enrich(photo: PhotoRow, metadata: EmbeddedMetadata): PhotoRow {

@@ -48,7 +48,17 @@ data class IndexStatusText(
     val bar: IndexBar? = null,
 )
 
-internal fun indexStatusText(state: SourceStatus): IndexStatusText {
+private const val UNREADABLE_LIMIT = 5
+
+/** A series of failed reads replaces the last line, as the slideshow itself keeps running without captions. */
+internal fun indexStatusText(state: SourceStatus, unreadable: Int = 0): IndexStatusText {
+    val text = indexStatusText(state)
+    if (unreadable < UNREADABLE_LIMIT) return text
+    val detail = "De laatste ${fmt(unreadable)} pogingen zijn mislukt. Beschrijving en datum kunnen ontbreken."
+    return text.copy(third = StatusLine(IndexIcon.Error, "Fotogegevens lezen lukt niet", detail))
+}
+
+private fun indexStatusText(state: SourceStatus): IndexStatusText {
     val last = state.lastCheckedAt?.let { checkedAt(it) }
     val check = last?.let { StatusLine(IndexIcon.Clock, "Laatste controle", it) }
     val library = StatusLine(IndexIcon.Photos, photos(state.indexed), "Inclusief submappen")

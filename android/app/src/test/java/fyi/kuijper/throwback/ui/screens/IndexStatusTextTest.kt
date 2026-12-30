@@ -34,6 +34,15 @@ class IndexStatusTextTest {
         assertNull(text.bar)
     }
 
+    @Test fun onlyASeriesOfFailedReadsWarnsAboutMissingCaptions() {
+        val state = idle.copy(indexed = 1234, located = 480, geocoded = 312, lastCheckedAt = last)
+        assertEquals(indexStatusText(state), indexStatusText(state, unreadable = 4))
+        val text = indexStatusText(state, unreadable = 5)
+        assertEquals("Index bijgewerkt", text.status.title)
+        assertEquals(IndexIcon.Error, text.third?.icon)
+        assertEquals("Fotogegevens lezen lukt niet", text.third?.title)
+    }
+
     @Test fun currentFolderAndProcessedCountDoNotImplyATotal() {
         val scan = idle.copy(phase = IndexPhase.Scanning("Vakantie/Texel", 120), indexed = 480)
         val text = indexStatusText(scan)

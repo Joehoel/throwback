@@ -60,6 +60,8 @@ data class TvStatus(
     val syncing: Boolean,
     val indexed: Int,
     val settings: TvSettings,
+    /** Failed attempts in a row to read a photo’s description and date. Omitted when zero. */
+    val unreadable: Int = 0,
 )
 
 @Serializable
