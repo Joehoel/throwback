@@ -1,5 +1,6 @@
 package fyi.kuijper.throwback.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,17 +12,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
@@ -30,11 +37,13 @@ import androidx.tv.material3.Text
 import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.core.AppLocale
 import fyi.kuijper.throwback.db.PhotoRow
+import fyi.kuijper.throwback.music.Track
 import fyi.kuijper.throwback.render.PhotoSurface
 import fyi.kuijper.throwback.ui.theme.SafeH
 import fyi.kuijper.throwback.ui.theme.SafeV
 import fyi.kuijper.throwback.ui.theme.SpaceM
 import fyi.kuijper.throwback.ui.theme.SpaceS
+import fyi.kuijper.throwback.ui.theme.SpaceXl
 import fyi.kuijper.throwback.ui.theme.SpaceXs
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -46,33 +55,47 @@ fun ShowCanvas(state: UiState.Show, modifier: Modifier = Modifier, showPauseBadg
     Box(modifier.fillMaxSize().background(Color.Black)) {
         if (frame != null) {
             PhotoSurface(frame.image, state.clock)
-            if (state.captionEnabled) Caption(frame.photo, Modifier.align(Alignment.BottomStart))
         } else if (state.hint == null) {
             LoadingScreen()
         }
-        Column(
-            Modifier.align(Alignment.TopEnd).padding(horizontal = SafeH, vertical = SafeV),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(SpaceS),
-        ) {
-            state.hint?.let { StatusBadge(it, Icons.Default.CloudOff) }
-            NowPlaying(state.music)
+        PhotoText(frame?.photo?.takeIf { state.captionEnabled }, state.music?.takeIf { it.playing }, Modifier.align(Alignment.BottomStart))
+        state.hint?.let {
+            StatusBadge(it, Icons.Default.CloudOff, Modifier.align(Alignment.TopEnd).padding(horizontal = SafeH, vertical = SafeV))
         }
         if (showPauseBadge && state.clock.paused) StatusBadge("Gepauzeerd", Icons.Default.Pause, Modifier.align(Alignment.TopStart).padding(horizontal = SafeH, vertical = SafeV))
     }
 }
 
+/** The caption and the current song share one gradient along the bottom of the photo. */
 @Composable
-private fun Caption(p: PhotoRow, modifier: Modifier) {
-    val date = takenDateLabel(p.taken, p.year)
-    if (p.description.isNullOrBlank() && date == null && p.place.isNullOrBlank()) return
-    Column(
+private fun PhotoText(photo: PhotoRow?, music: Track?, modifier: Modifier) {
+    val captioned = photo != null &&
+        (!photo.description.isNullOrBlank() || takenDateLabel(photo.taken, photo.year) != null || !photo.place.isNullOrBlank())
+    // Keep the last song while it fades out.
+    var last by remember { mutableStateOf(music) }
+    if (music != null) last = music
+    val visibility by animateFloatAsState(if (music != null) 1f else 0f, label = "music")
+    val song = last?.takeIf { music != null || visibility > 0f }
+    if (!captioned && song == null) return
+    // A caption appears together with its photo, so only the song may fade the gradient.
+    val shade = MaterialTheme.colorScheme.background.copy(alpha = if (captioned) .86f else .86f * visibility)
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.86f))))
-            .padding(start = 48.dp, end = 48.dp, bottom = 32.dp, top = 64.dp),
-        verticalArrangement = Arrangement.spacedBy(SpaceXs),
+            .background(Brush.verticalGradient(listOf(Color.Transparent, shade)))
+            .padding(start = SafeH, end = SafeH, bottom = 32.dp, top = 64.dp),
+        horizontalArrangement = Arrangement.spacedBy(SpaceXl),
+        verticalAlignment = Alignment.Bottom,
     ) {
+        Box(Modifier.weight(1f)) { if (photo != null && captioned) Caption(photo) }
+        if (song != null) NowPlaying(song, Modifier.graphicsLayer { alpha = visibility }, Modifier.widthIn(max = 210.dp))
+    }
+}
+
+@Composable
+private fun Caption(p: PhotoRow) {
+    val date = takenDateLabel(p.taken, p.year)
+    Column(verticalArrangement = Arrangement.spacedBy(SpaceXs)) {
         p.description?.let {
             Text(it, style = MaterialTheme.typography.titleLarge, color = Color.White)
         }

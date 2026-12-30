@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import fyi.kuijper.throwback.music.Music
+import fyi.kuijper.throwback.music.MusicAction
 import fyi.kuijper.throwback.music.MusicListener
 import fyi.kuijper.throwback.music.Track
 import java.util.concurrent.atomic.AtomicInteger
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -33,6 +35,8 @@ class MusicTest {
     private val app = instrumentation.targetContext.applicationContext as ThrowbackApp
     private val component = "${app.packageName}/${MusicListener::class.java.name}"
     private val plays = AtomicInteger()
+    private val pauses = AtomicInteger()
+    private val skips = AtomicInteger()
     private lateinit var music: Music
     private lateinit var session: MediaSession
 
@@ -50,6 +54,8 @@ class MusicTest {
             )
             session.setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { plays.incrementAndGet() }
+                override fun onPause() { pauses.incrementAndGet(); state(PlaybackState.STATE_PAUSED) }
+                override fun onSkipToNext() { skips.incrementAndGet() }
             }, Handler(Looper.getMainLooper()))
             session.setMetadata(
                 MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Stille nacht")
@@ -70,13 +76,13 @@ class MusicTest {
 
     private fun state(state: Int) = session.setPlaybackState(
         PlaybackState.Builder().setState(state, 0, 1f)
-            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE).build(),
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT).build(),
     )
 
     private suspend fun set(state: Int) = withContext(Dispatchers.Main) { state(state) }
 
     private suspend fun awaitTrack(present: Boolean): Track? =
-        withTimeout(15_000) { music.playing.first { (it != null) == present } }
+        withTimeout(15_000) { music.track.first { (it?.playing == true) == present } }
 
     /** Stands in for the TV preview on the home screen. */
     private suspend fun preview() {
@@ -95,6 +101,8 @@ class MusicTest {
         track.release()
     }
 
+    private suspend fun control(action: MusicAction) = withContext(Dispatchers.Main) { music.perform(action) }
+
     private suspend fun open() = withContext(Dispatchers.Main) { music.resumeInterrupted() }
 
     @Test fun interruptedMusicResumesAndOtherMusicStaysPaused() = runBlocking {
@@ -104,6 +112,7 @@ class MusicTest {
         preview()
         open()
         assertEquals(0, plays.get())
+        assertNull(music.track.value)
 
         // Paused by hand, without another player.
         set(PlaybackState.STATE_PLAYING)
@@ -139,5 +148,19 @@ class MusicTest {
         withTimeout(5_000) { while (plays.get() == 1) delay(50) }
         open()
         assertEquals(2, plays.get())
+
+        // The slideshow controls the song, and a pause from there is never an interruption.
+        set(PlaybackState.STATE_PLAYING)
+        assertEquals(setOf(MusicAction.PlayPause, MusicAction.Next), checkNotNull(awaitTrack(true)).actions)
+        control(MusicAction.Next)
+        withTimeout(5_000) { while (skips.get() == 0) delay(50) }
+        control(MusicAction.PlayPause)
+        assertEquals("Stille nacht", awaitTrack(false)?.title)
+        assertEquals(1, pauses.get())
+        preview()
+        open()
+        assertEquals(2, plays.get())
+        control(MusicAction.PlayPause)
+        withTimeout(5_000) { while (plays.get() == 2) delay(50) }
     }
 }

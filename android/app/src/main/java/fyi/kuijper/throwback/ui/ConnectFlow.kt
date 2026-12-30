@@ -37,6 +37,8 @@ fun ConnectFlow(
             onNext = vm::nextPhoto,
             onPrev = vm::previousPhoto,
             onSetPaused = vm::setPaused,
+            onMusic = vm::controlMusic,
+            onStartSpotify = vm::startSpotify,
             onMark = vm::mark,
             onUndo = vm::undo,
             onOpenSettings = vm::openSettings,

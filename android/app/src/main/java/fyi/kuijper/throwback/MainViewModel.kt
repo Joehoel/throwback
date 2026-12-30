@@ -16,6 +16,7 @@ import fyi.kuijper.throwback.engine.SlideshowEngine
 import fyi.kuijper.throwback.engine.SourceStatus
 import fyi.kuijper.throwback.library.Mark
 import fyi.kuijper.throwback.library.Reason
+import fyi.kuijper.throwback.music.MusicAction
 import fyi.kuijper.throwback.remote.Action
 import fyi.kuijper.throwback.remote.Command
 import fyi.kuijper.throwback.remote.Reply
@@ -52,6 +53,8 @@ import kotlin.time.TimeSource
  */
 class MainViewModel(app: Application, container: AppContainer) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, (app as ThrowbackApp).container)
+
+    private val music = container.music
 
     private val db = container.db
     private val marks = container.marks
@@ -107,8 +110,8 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             if (syncS == null && nav !is Nav.PickingFolder) {
                 UiState.Error("Kies één fotomap voor de fotoshow.", canChangeFolder = true)
             } else render(nav, slide, syncS ?: SourceStatus(), set, pick)
-        }.combine(container.music.playing) { ui, track ->
-            if (ui is UiState.Show) ui.copy(music = track) else ui
+        }.combine(music.track.combine(music.spotify, ::Pair)) { ui, (track, spotify) ->
+            if (ui is UiState.Show) ui.copy(music = track, spotify = spotify) else ui
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
@@ -208,6 +211,8 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         }
     }
 
+    fun startSpotify() = music.startSpotify()
+    fun controlMusic(action: MusicAction) = music.perform(action)
     fun openFolder(crumb: Crumb) = picker.open(crumb)
     fun back() = picker.back()
     fun reloadFolders() = picker.openRoot()
