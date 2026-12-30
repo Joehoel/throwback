@@ -37,6 +37,7 @@ interface Playback {
 }
 
 private const val HEADER_TIMEOUT_MS = 5_000L
+private const val STEP_PATIENCE_MS = 10_000L
 
 /** Cursor changes, source membership and frame publication are serialized on main. */
 class SlideshowEngine(
@@ -60,6 +61,7 @@ class SlideshowEngine(
     val state = _state.asStateFlow()
     override val hasPhotos get() = state.value.hasPhotos
 
+    private data class Step(val forward: Boolean, val startedNanos: Long)
     private data class Slide(val image: PreparedPhoto, val metadata: EmbeddedMetadata?)
 
     private val slides = SlideWindow<Slide>(scope, 48L * 1024 * 1024, { it.image.bytes }) { id ->
@@ -69,6 +71,7 @@ class SlideshowEngine(
     private var selection: Selection? = null
     private var order: PhotoOrder? = null
     private var loop: Job? = null
+    private var loadingStep: Step? = null // until its photo appears or fails
     private var dates: Job? = null
     private val openLock = Mutex()
     private val buffered = mutableListOf<() -> Unit>()
@@ -225,14 +228,21 @@ class SlideshowEngine(
         _state.value = State()
     }
 
-    override fun next() {
-        activeOrder()?.playlist?.next()
-        runLoop(userInitiated = true)
-    }
+    override fun next() = step(forward = true)
+    override fun previous() = step(forward = false)
 
-    override fun previous() {
-        activeOrder()?.playlist?.previous()
-        runLoop(userInitiated = true)
+    /**
+     * A step cancels the load before it, so pressing on while nothing happens would restart the download forever.
+     * Let it finish. Turning back works at once, and a stalled photo can be skipped after a while.
+     */
+    private fun step(forward: Boolean) {
+        val now = nanoTime()
+        loadingStep?.let {
+            if (it.forward == forward && now - it.startedNanos < STEP_PATIENCE_MS * 1_000_000) return
+        }
+        val playlist = activeOrder()?.playlist
+        if (forward) playlist?.next() else playlist?.previous()
+        runLoop(Step(forward, now))
     }
 
     override fun setPaused(paused: Boolean) {
@@ -243,12 +253,13 @@ class SlideshowEngine(
         activeOrder()?.shuffle = shuffle
     }
 
-    private fun runLoop(userInitiated: Boolean = false) {
+    private fun runLoop(step: Step? = null) {
         loop?.cancel()
+        loadingStep = step
         val selection = selection ?: return
         if (order == null) return
         loop = scope.launch {
-            var manual = userInitiated
+            var manual = step != null
             while (isActive) {
                 hosts.first { it > 0 }
                 val playlist = activeOrder()?.playlist ?: return@launch
@@ -268,6 +279,7 @@ class SlideshowEngine(
                     if (frame.photo.version != null && !frame.photo.metadataRead && settings().captionEnabled) {
                         slides.discard(id)
                     }
+                    loadingStep = null
                     if (frame.photo != photo) updateOrder(selection, member, frame.photo)
                     _state.value = state.value.copy(
                         frame = frame, failure = null, hasPhotos = true,
@@ -284,6 +296,7 @@ class SlideshowEngine(
                     return@launch
                 } catch (e: Exception) {
                     currentCoroutineContext().ensureActive()
+                    loadingStep = null
                     slides.discard(id)
                     val previous = state.value.frame?.takeUnless {
                         it.photo.id == member.key.id && it.photo.rootId == member.source.scopeId

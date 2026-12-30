@@ -8,6 +8,7 @@ import fyi.kuijper.throwback.player.PhotoKey
 import fyi.kuijper.throwback.player.key
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -109,6 +110,44 @@ class SlideshowEngineTest {
         advanceTimeBy(1)
         runCurrent()
         assertEquals(listOf("a", "b"), requested)
+    }
+
+    @Test fun repeatedStepsLetASlowPhotoFinishButCanTurnBackOrLeaveAStalledOne() = runTest {
+        val finished = mutableListOf<String>()
+        var loadMillis = 0L
+        val slow = object : PhotoDao by dao {
+            override suspend fun playlist(rootId: String) = listOf("a", "b", "c").map { PhotoKey(it, "/", null, null, it) }
+            override suspend fun get(rootId: String, id: String): Nothing? {
+                requested += id
+                delay(loadMillis)
+                finished += id
+                throw IOException("Offline")
+            }
+        }
+        settings = settings.copy(slideSeconds = 60, shuffle = false)
+        val engine = engine(slow)
+        engine.play(source.photos)
+        runCurrent()
+        loadMillis = 4_000
+        // Someone who sees nothing happen keeps pressing. That may not restart the download.
+        repeat(4) {
+            engine.next()
+            advanceTimeBy(1_000)
+        }
+        runCurrent()
+        assertEquals(listOf("a", "b"), finished)
+        engine.next()
+        runCurrent()
+        engine.previous()
+        runCurrent()
+        assertEquals(listOf("a", "b", "c", "b"), requested)
+        loadMillis = 60_000
+        engine.next()
+        runCurrent()
+        advanceTimeBy(10_000)
+        engine.next()
+        runCurrent()
+        assertEquals(listOf("a", "b", "c", "b", "c", "a"), requested)
     }
 
     @Test fun nothingLoadsWithoutAVisibleHost() = runTest {
