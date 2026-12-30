@@ -49,7 +49,7 @@ class ProtocolTest {
     }
 
     @Test fun statusAndFailureAreMutuallyExclusive() {
-        val status = TvStatus("1.2.3", Screen.SHOW, true, false, 12, TvSettings(10, false, true))
+        val status = TvStatus("1.2.3", Screen.SHOW, true, false, 12, TvSettings(10, false, true), unreadable = 6)
         val data = ByteArrayOutputStream().apply { writeFrame(Reply(status)) }.toByteArray()
         assertEquals(status, data.inputStream().readFrame<Reply>().status)
         assertThrows(IllegalArgumentException::class.java) { Reply() }

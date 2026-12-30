@@ -29,7 +29,7 @@ internal object McpSchemas {
         "captions" to boolean,
     )
     private val options = Json.encodeToJsonElement(schema(settings)).jsonObject
-    private val state = Json.encodeToJsonElement(schema(mapOf(
+    private val stateFields = mapOf(
         "version" to string,
         "screen" to buildJsonObject {
             put("type", "string")
@@ -39,7 +39,11 @@ internal object McpSchemas {
         "syncing" to boolean,
         "indexed" to type("integer"),
         "settings" to options,
-    ))).jsonObject
+    )
+    private val state = Json.encodeToJsonElement(
+        // Only reported while reading descriptions and dates fails.
+        schema(stateFields + ("unreadable" to type("integer")), required = stateFields.keys.toList()),
+    ).jsonObject
 
     val noInput = schema(emptyMap())
     private val targetFields = mapOf("device" to buildJsonObject {

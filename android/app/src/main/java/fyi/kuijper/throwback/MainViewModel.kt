@@ -142,7 +142,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             captionEnabled = set.captionEnabled,
             hint = slide.failure?.let(Errors::slideHint),
         )
-        is Nav.SettingsOpen -> UiState.Settings(set, indexStatusText(syncS), nav.folderPath)
+        is Nav.SettingsOpen -> UiState.Settings(set, indexStatusText(syncS, slide.unreadable), nav.folderPath)
         is Nav.Failed -> UiState.Error(nav.message, source != null)
     }
 
@@ -357,6 +357,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             paused = slideshow.state.value.paused.takeIf { screen == Screen.SHOW },
             syncing = syncState.syncing,
             indexed = syncState.indexed,
+            unreadable = slideshow.state.value.unreadable,
             settings = TvSettings(settings.slideSeconds, settings.shuffle, settings.captionEnabled),
         ))
     }

@@ -28,8 +28,13 @@ class InfrastructurePolicyTest {
         val actions = workflows.flatMap { file ->
             val jobs = (Load().loadOne(file.readText()) as Map<*, *>)["jobs"] as Map<*, *>
             jobs.values.flatMap { job -> listOf(job) + (job as Map<*, *>)["steps"].let { it as? List<*> }.orEmpty() }
-        }.mapNotNull { (it as Map<*, *>)["uses"] as? String }
-        assertTrue(actions.isNotEmpty())
-        for (action in actions) assertTrue("Pin $action to a full commit", action.matches(Regex(".+@[0-9a-f]{40}")))
+        } + File(".github/actions").walk().filter { it.name == "action.yml" }.flatMap { file ->
+            ((Load().loadOne(file.readText()) as Map<*, *>)["runs"] as Map<*, *>)["steps"] as List<*>
+        }
+        val used = actions.mapNotNull { (it as Map<*, *>)["uses"] as? String }
+        // An action in this repository comes from the same commit. The actions it uses are checked here too.
+        val (local, external) = used.partition { it.startsWith("./.github/actions/") }
+        assertTrue(local.isNotEmpty() && external.any { "android-emulator-runner" in it })
+        for (action in external) assertTrue("Pin $action to a full commit", action.matches(Regex(".+@[0-9a-f]{40}")))
     }
 }

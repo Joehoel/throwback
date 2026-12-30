@@ -50,6 +50,8 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Only runs against the isolated fixture package. No Microsoft login, real photos or network. */
 class TvLibraryTest {
@@ -144,13 +146,18 @@ class TvLibraryTest {
             assertEquals("/me/drive/items/photo/content", pathOrUrl)
             val packet = """<x:xmpmeta xmlns:x="adobe:ns:meta/">
                 <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-                    <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"
-                        xmlns:dc="http://purl.org/dc/elements/1.1/" xmp:CreateDate="2003-05-01" dc:title="Strand"/>
+                    <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:title="Strand"/>
                 </rdf:RDF></x:xmpmeta>"""
-            val xmp = ("http://ns.adobe.com/xap/1.0/\u0000" + packet).toByteArray()
-            val size = xmp.size + 2
-            // JPEG SOI, APP1 with XMP, then start of scan.
-            return byteArrayOf(-1, -40, -1, -31, (size shr 8).toByte(), size.toByte()) + xmp + byteArrayOf(-1, -38)
+            // A camera stores the date in EXIF: IFD0 points to a subdirectory with DateTimeOriginal.
+            val tiff = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN)
+                .putShort(0x4949).putShort(42).putInt(8)
+                .putShort(1).putShort(0x8769.toShort()).putShort(4).putInt(1).putInt(26).putInt(0)
+                .putShort(1).putShort(0x9003.toShort()).putShort(2).putInt(20).putInt(44).putInt(0)
+                .put("2003:05:01 12:30:00".toByteArray()).array()
+            fun app1(data: ByteArray) =
+                byteArrayOf(-1, -31, ((data.size + 2) shr 8).toByte(), (data.size + 2).toByte()) + data
+            return byteArrayOf(-1, -40) + app1("Exif\u0000\u0000".toByteArray() + tiff) +
+                app1(("http://ns.adobe.com/xap/1.0/\u0000" + packet).toByteArray()) + byteArrayOf(-1, -38)
         }
     }
 
@@ -202,7 +209,7 @@ class TvLibraryTest {
         ui.onNodeWithText("1 mei 2003").assertIsDisplayed()
         val saved = checkNotNull(runBlocking { app.db.get(album, "photo") })
         assertEquals("Strand", saved.description)
-        assertEquals("2003-05-01", saved.taken)
+        assertEquals("2003-05-01T12:30:00", saved.taken)
     }
 
     @Test fun indexReadOnlyReturnsTheActiveSelectionAndStopsOnExpiry() {

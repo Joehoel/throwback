@@ -17,6 +17,9 @@ val appVersionCode: Int = releaseSemver?.split(".")?.let { (maj, min, patch) ->
     maj.toInt() * 10000 + min.toInt() * 100 + patch.toInt()
 } ?: 1
 
+// Device tests run the shrunk release build, as installed on a TV. R8 can remove code that only reflection uses.
+val deviceTest = providers.gradleProperty("tvTest").isPresent
+
 android {
     namespace = "fyi.kuijper.throwback"
     compileSdk {
@@ -34,11 +37,9 @@ android {
         versionName = appVersionName
     }
 
+    if (deviceTest) testBuildType = "release"
+
     buildTypes {
-        debug {
-            // Device tests must never replace a personal installation or inherit its OneDrive session.
-            if (providers.gradleProperty("tvTest").isPresent) applicationIdSuffix = ".fixture"
-        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -46,6 +47,12 @@ android {
             // Gradle never receives a production key. CI hands the unsigned APK to an isolated signer.
             signingConfig = if (providers.gradleProperty("unsignedRelease").isPresent) null
                 else signingConfigs.getByName("debug")
+            if (deviceTest) {
+                // Device tests must never replace a personal installation or inherit its OneDrive session.
+                applicationIdSuffix = ".fixture"
+                proguardFile("device-test.pro")
+                testProguardFile("device-test-runner.pro")
+            }
         }
     }
     compileOptions {
@@ -59,7 +66,7 @@ android {
 }
 
 // Fail before Gradle installs the APK if a connected test was invoked without isolation.
-if (!providers.gradleProperty("tvTest").isPresent) {
+if (!deviceTest) {
     tasks.matching { it.name == "connectedDebugAndroidTest" }.configureEach {
         doFirst { error("Device tests require -PtvTest. See docs/tv-testing.md") }
     }
@@ -103,5 +110,5 @@ dependencies {
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    if (deviceTest) releaseImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -205,7 +205,8 @@ fotogegevens tegelijk voor, ook voor de volgende twee Foto’s. Na de laatste
 toegangscontrole verschijnen beeld, tekst en kleurverloop samen en begint de
 vertoningstijd. De speler geeft de fotogegevens vanaf het begin van de aanvraag
 maximaal vijf seconden. Bij een storing toont de TV de beschikbare gegevens en
-probeert de speler het bij een volgende vertoning opnieuw. Zonder tekst blijft
+probeert de speler het bij een volgende vertoning opnieuw. Na vijf mislukte
+leespogingen op rij meldt **Instellingen** dat het lezen niet lukt. Zonder tekst blijft
 het kleurverloop weg. Bij uitgeschakelde Onderschriften kan het beeld meteen
 verschijnen en wordt de datum op de achtergrond verwerkt.
 

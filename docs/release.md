@@ -36,7 +36,8 @@ removed, other workflows with access to repository secrets can still reference t
 4. The first job checks the tag and revision against `main`, reruns
    [`./gradlew verify`](../README.md#build-from-source)
    and builds an unsigned APK. Desktop jobs then package the CLI for Linux, macOS and
-   Windows from the same commit, without access to the release environment. Review
+   Windows from the same commit, without access to the release environment. Another job
+   runs the [device tests](tv-testing.md) against the shrunk app. Review
    the verification run before approving the environment deployment.
 5. The signing job receives only the unsigned artifact and signs it with Android
    [apksigner](https://developer.android.com/tools/apksigner). Before uploading the signed
