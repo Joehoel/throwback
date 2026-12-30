@@ -156,7 +156,9 @@ laden langer dan een seconde, dan valt er een stapel polaroids in beeld die zich
 
 De huidige Foto krijgt voorrang. Het vooruitladen van de volgende Foto’s begint zodra zij
 in beeld is. De indexering en het opzoeken van plaatsnamen lopen los daarvan op de achtergrond. Bij snel doorbladeren vervalt
-achterhaald werk. De app en de screensaver delen een begrensde beeldcache in
+achterhaald werk. Zolang de Foto van een stap nog laadt, tellen extra stappen in dezelfde
+richting niet mee, zodat de download niet telkens opnieuw begint. Na tien seconden kan de
+kijker een vastgelopen Foto wel overslaan. Van richting wisselen werkt altijd meteen. De app en de screensaver delen een begrensde beeldcache in
 het geheugen en gebruiken [dezelfde weergavemodule](../adr/0032-fotoshow-op-de-schermklok.md).
 De adapter mag een tijdelijke URL, een geautoriseerde download of een lokaal bestand
 gebruiken. De speler krijgt geen toegangstokens of downloadlinks.

@@ -101,6 +101,24 @@ class SlideshowTest {
         assertEquals(2, album.reads)
     }
 
+    @Test fun steppingFasterThanPhotosLoadStillChangesThePhoto() = withShow("a", "c", "d", "e", "f", "g") { engine, _ ->
+        val album = object : Album("root") {
+            override suspend fun prepare(photo: PhotoRow): PreparedPhoto {
+                delay(300)
+                return super.prepare(photo)
+            }
+        }
+        engine.play(album.photos)
+        engine.state.first { it.frame != null }
+        val shown = mutableSetOf<String>()
+        repeat(20) {
+            engine.next()
+            delay(100)
+            engine.state.value.frame?.let { shown += it.photo.id }
+        }
+        assertEquals(setOf("a", "c", "d", "e", "f", "g"), shown)
+    }
+
     @Test fun stalledHeaderCannotBlockPlaybackAndIsRetriedOnReplay() = withShow("a") { engine, _ ->
         val album = object : Album("root") {
             override suspend fun metadata(photo: PhotoRow): EmbeddedMetadata {
