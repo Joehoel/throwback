@@ -110,8 +110,8 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
             if (syncS == null && nav !is Nav.PickingFolder) {
                 UiState.Error("Kies één fotomap voor de fotoshow.", canChangeFolder = true)
             } else render(nav, slide, syncS ?: SourceStatus(), set, pick)
-        }.combine(music.track) { ui, track ->
-            if (ui is UiState.Show) ui.copy(music = track) else ui
+        }.combine(music.track.combine(music.spotify, ::Pair)) { ui, (track, spotify) ->
+            if (ui is UiState.Show) ui.copy(music = track, spotify = spotify) else ui
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
@@ -211,6 +211,7 @@ class MainViewModel(app: Application, container: AppContainer) : AndroidViewMode
         }
     }
 
+    fun startSpotify() = music.startSpotify()
     fun controlMusic(action: MusicAction) = music.perform(action)
     fun openFolder(crumb: Crumb) = picker.open(crumb)
     fun back() = picker.back()

@@ -12,6 +12,9 @@
         <intent>
             <action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
         </intent>
+        <!-- Om Spotify vanuit de balk te starten. -->
+        <package android:name="com.spotify.tv.android" />
+        <package android:name="com.spotify.music" />
     </queries>
 
     <uses-feature

@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
@@ -70,7 +72,7 @@ fun ActionButton(
 }
 
 @Composable
-fun RoundButton(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun RoundButton(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false) {
     IconButton(
         onClick = onClick,
         modifier = modifier.size(44.dp),
@@ -81,7 +83,8 @@ fun RoundButton(label: String, icon: ImageVector, onClick: () -> Unit, modifier:
             focusedContentColor = MaterialTheme.colorScheme.onPrimary,
         ),
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
+        if (busy) TvSpinner(Modifier.semantics { contentDescription = label }, size = 24.dp, strokeWidth = 3.dp)
+        else Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
     }
 }
 

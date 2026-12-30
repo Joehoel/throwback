@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import fyi.kuijper.throwback.music.MusicAction
+import fyi.kuijper.throwback.music.SpotifyStart
 import fyi.kuijper.throwback.music.Track
 import fyi.kuijper.throwback.player.SlideClock
 import fyi.kuijper.throwback.ui.screens.SlideshowScreen
@@ -28,11 +29,12 @@ class MusicControlsTest {
     private val state = mutableStateOf(UiState.Show(null, SlideClock.Idle, true, "Geen verbinding", song))
     private val actions = mutableListOf<MusicAction>()
     private var photos = 0
+    private var starts = 0
 
     private fun show() = ui.setContent {
         ThrowbackTheme {
             SlideshowScreen(
-                state.value, { photos++ }, { photos-- }, {}, actions::add, { _, _ -> null }, { false }, {}, {},
+                state.value, { photos++ }, { photos-- }, {}, actions::add, { starts++ }, { _, _ -> null }, { false }, {}, {},
             )
         }
     }
@@ -76,6 +78,19 @@ class MusicControlsTest {
         ui.onNodeWithContentDescription("Volgend nummer").assertDoesNotExist()
         ui.runOnIdle { state.value = state.value.copy(music = null) }
         ui.onNodeWithText("Pauze").assertIsFocused()
+    }
+
+    @Test fun spotifyButtonMakesWayForTheMusicItStarts() {
+        state.value = state.value.copy(music = null, spotify = SpotifyStart.Ready)
+        show()
+        key(Key.DirectionDown)
+        repeat(3) { key(Key.DirectionRight) }
+        ui.onNodeWithContentDescription("Spotify afspelen").assertIsFocused()
+        key(Key.DirectionCenter)
+        ui.runOnIdle { assertEquals(1, starts) }
+        ui.runOnIdle { state.value = state.value.copy(music = song, spotify = null) }
+        ui.onNodeWithContentDescription("Spotify afspelen").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Muziek pauzeren").assertIsFocused()
     }
 
     @Test fun longTitleDoesNotStretchTheBar() {
