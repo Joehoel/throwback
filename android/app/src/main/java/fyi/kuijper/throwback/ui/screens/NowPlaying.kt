@@ -47,7 +47,8 @@ import fyi.kuijper.throwback.ui.theme.SpaceS
 @Composable
 internal fun NowPlaying(track: Track, modifier: Modifier = Modifier, textModifier: Modifier = Modifier, coverSize: Dp = 44.dp) {
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        val shape = RoundedCornerShape(8.dp)
+        // At 64 dp the corner is 24 dp: the 40 dp corner of the control bar minus its 16 dp padding.
+        val shape = RoundedCornerShape(coverSize * .375f)
         val cover = track.cover
         if (cover != null) {
             val image = remember(cover) { cover.asImageBitmap() }
@@ -87,7 +88,7 @@ private object NoMinWidth : LayoutModifier {
 internal fun MusicControls(track: Track, focus: FocusRequester, onAction: (MusicAction) -> Unit, modifier: Modifier = Modifier) {
     val first = if (MusicAction.PlayPause in track.actions) MusicAction.PlayPause else track.actions.firstOrNull()
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(SpaceM), Alignment.CenterVertically) {
-        NowPlaying(track, Modifier.weight(1f).then(NoMinWidth), Modifier.weight(1f), coverSize = 52.dp)
+        NowPlaying(track, Modifier.weight(1f).then(NoMinWidth), Modifier.weight(1f), coverSize = 64.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(SpaceS)) {
             for (action in MusicAction.entries) if (action in track.actions) {
                 val (label, icon) = when (action) {
