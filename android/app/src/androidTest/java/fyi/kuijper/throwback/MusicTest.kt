@@ -127,5 +127,17 @@ class MusicTest {
         withTimeout(5_000) { while (plays.get() == 0) delay(50) }
         open()
         assertEquals(1, plays.get())
+
+        // A busy TV reports the pause only after the preview.
+        set(PlaybackState.STATE_PLAYING)
+        awaitTrack(true)
+        delay(1_500)
+        preview()
+        set(PlaybackState.STATE_PAUSED)
+        awaitTrack(false)
+        open()
+        withTimeout(5_000) { while (plays.get() == 1) delay(50) }
+        open()
+        assertEquals(2, plays.get())
     }
 }

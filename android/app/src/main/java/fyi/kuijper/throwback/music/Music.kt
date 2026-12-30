@@ -124,19 +124,26 @@ class Music(context: Context) {
     }
 
     private inner class Watched(val controller: MediaController) : MediaController.Callback() {
-        var active = controller.playbackState?.state in activeStates
-            private set
+        private var state = controller.playbackState?.state
+        val active get() = state in activeStates
 
-        init { controller.registerCallback(this, Handler(Looper.getMainLooper())) }
+        init {
+            controller.registerCallback(this, Handler(Looper.getMainLooper()))
+            if (active) interruption.playing(SystemClock.elapsedRealtime())
+        }
 
         fun stop() = controller.unregisterCallback(this)
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             val wasActive = active
-            active = state?.state in activeStates
-            if (active) interruption.clear()
-            else if (wasActive && state?.state == PlaybackState.STATE_PAUSED && controller.isMusic()) {
-                interruption.paused(controller, SystemClock.elapsedRealtime())
+            val changed = state?.state != this.state
+            this.state = state?.state
+            val now = SystemClock.elapsedRealtime()
+            // Music also reports its position while playing. That must not hide a preview that just started.
+            if (active) {
+                if (changed) interruption.playing(now)
+            } else if (wasActive && this.state == PlaybackState.STATE_PAUSED && controller.isMusic()) {
+                interruption.paused(controller, now)
             }
             publish()
         }

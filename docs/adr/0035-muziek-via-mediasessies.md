@@ -17,6 +17,9 @@ Audiofocus van het startscherm blokkeren via ADB laat tv en muziek door elkaar k
 - Hervat alleen muziek die de app zelf heeft zien spelen, die daarna pauzeerde en waarbij
   binnen 2,2 seconden een andere speler begon. In zes metingen startte de tv-weergave
   1,2 tot 1,8 seconde na Home. Zelf gepauzeerde muziek blijft daardoor stil.
+- Herken ook een pauze die tot 3 seconden ná de start van de andere speler binnenkomt.
+  Op een drukke tv meldde Spotify de pauze 1,7 seconde na het begin van de tv-weergave.
+  Een speler die binnen een seconde na het begin van de muziek start, hoort bij de muziek zelf.
 - Wacht tot de andere speler stopt. Hervat hooguit één keer en alleen binnen twee minuten.
 - Hervat alleen sessies met muziek als audiotype en een artiest, om films en
   tv-zenders niet op de achtergrond te starten.
