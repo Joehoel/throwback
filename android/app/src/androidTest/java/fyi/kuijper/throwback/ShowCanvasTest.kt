@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.graphics.createBitmap
@@ -25,6 +26,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -100,7 +102,7 @@ class ShowCanvasTest {
         compose.runOnIdle { assertNull(surface()) }
     }
 
-    @Test fun currentSongFitsBelowTheOfflineMessage() {
+    @Test fun currentSongSharesTheCaptionAndLeavesWhenPaused() {
         val state = mutableStateOf(
             UiState.Show(frame(Color.WHITE, portrait = false), SlideClock.Idle, true, "Geen verbinding", Track("Stille nacht", "Koor")),
         )
@@ -108,7 +110,9 @@ class ShowCanvasTest {
         compose.onNodeWithText("Geen verbinding").assertIsDisplayed()
         compose.onNodeWithText("Stille nacht").assertIsDisplayed()
         compose.onNodeWithText("Koor").assertIsDisplayed()
-        compose.runOnIdle { state.value = state.value.copy(music = null) }
+        val caption = compose.onNodeWithText("Aan tafel").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(caption.right <= compose.onNodeWithText("Stille nacht").getBoundsInRoot().left)
+        compose.runOnIdle { state.value = state.value.copy(music = state.value.music?.copy(playing = false)) }
         compose.onNodeWithText("Stille nacht").assertDoesNotExist()
     }
 }

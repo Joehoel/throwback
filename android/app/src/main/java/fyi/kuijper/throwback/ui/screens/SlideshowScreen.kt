@@ -10,9 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
@@ -23,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +49,7 @@ import fyi.kuijper.throwback.UiState
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.library.Mark
 import fyi.kuijper.throwback.library.Reason
+import fyi.kuijper.throwback.music.MusicAction
 import fyi.kuijper.throwback.ui.components.ActionButton
 import fyi.kuijper.throwback.ui.theme.SafeV
 import fyi.kuijper.throwback.ui.theme.SpaceM
@@ -69,6 +74,7 @@ fun SlideshowScreen(
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onSetPaused: (Boolean) -> Unit,
+    onMusic: (MusicAction) -> Unit,
     onMark: suspend (PhotoRow, Reason) -> Mark?,
     onUndo: suspend (Mark) -> Boolean,
     onOpenSettings: () -> Unit,
@@ -79,7 +85,11 @@ fun SlideshowScreen(
     val scope = rememberCoroutineScope()
     val showFocus = remember { FocusRequester() }
     val barFocus = remember { FocusRequester() }
+    val musicFocus = remember { FocusRequester() }
+    var inMusic by remember { mutableStateOf(false) }
+    var lastKey by remember { mutableIntStateOf(0) }
     val photo = state.frame?.photo
+    val musicActions = state.music?.actions.orEmpty()
     val marking = panel as? Panel.Marking
 
     fun openMarks() {
@@ -129,12 +139,25 @@ fun SlideshowScreen(
     }
 
     LaunchedEffect(panel) {
-        if (panel == null) showFocus.requestFocus() else {
-            barFocus.requestFocus()
-            if (panel == Panel.Controls) {
-                delay(CONTROLS_HIDE_DELAY_MS)
-                panel = null
-            }
+        inMusic = false
+        if (panel == null) showFocus.requestFocus() else barFocus.requestFocus()
+    }
+
+    // Skipping a few songs takes a while, so every key keeps the controls open.
+    LaunchedEffect(panel, lastKey) {
+        if (panel == Panel.Controls) {
+            delay(CONTROLS_HIDE_DELAY_MS)
+            panel = null
+        }
+    }
+
+    // The focused music button can disappear with its app or its song.
+    LaunchedEffect(musicActions) {
+        if (panel == Panel.Controls && inMusic) {
+            if (musicActions.isEmpty()) {
+                inMusic = false
+                barFocus.requestFocus()
+            } else musicFocus.requestFocus()
         }
     }
 
@@ -146,10 +169,19 @@ fun SlideshowScreen(
             .focusable()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                lastKey++
                 val repeat = e.nativeKeyEvent.repeatCount > 0
                 val option = MarkOption.forKey(e.nativeKeyEvent.keyCode)
                 when {
                     option != null -> if (!repeat) mark(option)
+                    panel == Panel.Controls && musicActions.isNotEmpty() && e.key == Key.DirectionUp -> if (!inMusic) {
+                        inMusic = true
+                        musicFocus.requestFocus()
+                    }
+                    inMusic && e.key == Key.DirectionDown -> {
+                        inMusic = false
+                        barFocus.requestFocus()
+                    }
                     e.key == Key.DirectionUp -> if (!repeat) {
                         if (marking == null) openMarks() else panel = null
                     }
@@ -166,7 +198,7 @@ fun SlideshowScreen(
             },
     ) {
         ShowCanvas(
-            state = if (panel != null) state.copy(captionEnabled = false) else state,
+            state = if (panel != null) state.copy(captionEnabled = false, music = null) else state,
             showPauseBadge = panel == null,
         )
         notice?.let {
@@ -197,17 +229,24 @@ fun SlideshowScreen(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Row(Modifier.controlBar(), horizontalArrangement = Arrangement.spacedBy(SpaceM)) {
-                val paused = state.clock.paused
-                ActionButton(
-                    label = if (paused) "Hervatten" else "Pauze",
-                    icon = if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                    onClick = { onSetPaused(!paused); panel = null },
-                    modifier = Modifier.focusRequester(barFocus),
-                    primary = true,
-                )
-                ActionButton("Instellingen", Icons.Default.Settings, onOpenSettings)
-                ActionButton("Markeren", Icons.Default.Flag, ::openMarks)
+            // The photo buttons set the width. A long title may not stretch the bar.
+            Column(
+                Modifier.controlBar().width(IntrinsicSize.Min),
+                verticalArrangement = Arrangement.spacedBy(SpaceM),
+            ) {
+                state.music?.let { MusicControls(it, musicFocus, onMusic) }
+                Row(horizontalArrangement = Arrangement.spacedBy(SpaceM)) {
+                    val paused = state.clock.paused
+                    ActionButton(
+                        label = if (paused) "Hervatten" else "Pauze",
+                        icon = if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        onClick = { onSetPaused(!paused); panel = null },
+                        modifier = Modifier.focusRequester(barFocus),
+                        primary = true,
+                    )
+                    ActionButton("Instellingen", Icons.Default.Settings, onOpenSettings)
+                    ActionButton("Markeren", Icons.Default.Flag, ::openMarks)
+                }
             }
         }
     }

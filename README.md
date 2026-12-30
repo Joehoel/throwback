@@ -10,7 +10,8 @@ Menus are in Dutch. The TV has read-only access to OneDrive.
 
 **← / →** previous or next photo · **OK** pause or resume · **↑** mark a photo · **↓** toggle controls · **Back** close controls or exit
 
-The current song from Spotify and other music apps appears in the corner. If the TV’s
+The current song from Spotify and other music apps appears in the corner. Press **↓** and
+then **↑** to pause it or skip songs. If the TV’s
 home screen paused your music, Throwback resumes it. The app asks once for notification
 access, which Android requires for this. It never reads your notifications.
 
