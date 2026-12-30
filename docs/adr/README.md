@@ -20,6 +20,7 @@ De [PRD](../PRD.md) beschrijft voor wie Throwback is en wat erbij hoort.
 | [0032](0032-fotoshow-op-de-schermklok.md) | Eén fotolaag op de schermklok | TV |
 | [0033](0033-gedeelde-fotobibliotheek.md) | Gedeelde fotoregels en onafhankelijke toegang voor tv en fotobeheer | Gedeeld |
 | [0034](0034-entra.md) | Aparte OneDrive-clients en beheer via Alchemy en OIDC | Gedeeld |
+| [0035](0035-muziek-via-mediasessies.md) | Huidig nummer en hervatten via mediasessies | TV |
 
 ## Historie
 

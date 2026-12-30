@@ -17,6 +17,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.view.descendants
 import fyi.kuijper.throwback.db.PhotoRow
 import fyi.kuijper.throwback.engine.SlideshowEngine
+import fyi.kuijper.throwback.music.Track
 import fyi.kuijper.throwback.player.SlideClock
 import fyi.kuijper.throwback.render.SlideImage
 import fyi.kuijper.throwback.ui.screens.ShowCanvas
@@ -97,5 +98,17 @@ class ShowCanvasTest {
         compose.onNodeWithText("Aan tafel").assertDoesNotExist()
         compose.onNodeWithText("Geen verbinding").assertDoesNotExist()
         compose.runOnIdle { assertNull(surface()) }
+    }
+
+    @Test fun currentSongFitsBelowTheOfflineMessage() {
+        val state = mutableStateOf(
+            UiState.Show(frame(Color.WHITE, portrait = false), SlideClock.Idle, true, "Geen verbinding", Track("Stille nacht", "Koor")),
+        )
+        compose.setContent { ShowCanvas(state.value) }
+        compose.onNodeWithText("Geen verbinding").assertIsDisplayed()
+        compose.onNodeWithText("Stille nacht").assertIsDisplayed()
+        compose.onNodeWithText("Koor").assertIsDisplayed()
+        compose.runOnIdle { state.value = state.value.copy(music = null) }
+        compose.onNodeWithText("Stille nacht").assertDoesNotExist()
     }
 }
