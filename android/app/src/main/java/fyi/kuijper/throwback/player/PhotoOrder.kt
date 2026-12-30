@@ -25,7 +25,7 @@ private val chronological = compareBy<PhotoKey>(
 /** Keeps both ordering modes in sync with the same stream of index changes. */
 class PhotoOrder(
     initial: List<PhotoKey>, shuffle: Boolean, private val random: Random = Random.Default,
-    preferMetadata: Boolean = false,
+    preferMetadata: Boolean = false, startAt: String? = null,
 ) {
     var preferMetadata = preferMetadata
         set(value) {
@@ -36,7 +36,7 @@ class PhotoOrder(
         }
 
     private val photos = initial.associateByTo(LinkedHashMap()) { it.id }
-    private var cursor = create(shuffle, null)
+    private var cursor = create(shuffle, startAt)
     private var needsSort = false
     val current get() = cursor.current
     val hasPhotos get() = photos.isNotEmpty()

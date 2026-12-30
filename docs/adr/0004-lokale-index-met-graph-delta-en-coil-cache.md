@@ -117,6 +117,28 @@ Controleer de actuele ouderketen bij indexeren, vooruitladen en tonen. Toon alle
 geslaagd gedecodeerde foto met het bijbehorende onderschrift. De app en de screensaver delen
 een begrensde geheugencache en [één fotolaag](0032-fotoshow-op-de-schermklok.md). Er is geen permanente beeldcache of externe foutregistratie.
 
+## Update 7 (2026-12-30) — sneller naar de eerste foto
+
+Op een KPN-tv met 20.130 foto's duurde een koude start met een releasebuild 6,3 tot
+6,7 seconden vanaf het openen van de app tot de eerste foto. Met de aanpassingen hieronder
+is dat 3,2 tot 3,9 seconden (drie metingen per versie).
+
+- **De eerste foto wacht niet op de afspeellijst.** Het inlezen van alle rijen kost de TV
+  anderhalve seconde. Bij shuffle loot één query de eerste foto uit de foto's met de meeste
+  zichtbare informatie. Die downloadt terwijl de lijst laadt en is daarna het begin van de
+  shuffle. Bij chronologisch afspelen en bij meerdere bronnen bepaalt de volledige lijst
+  nog steeds de eerste foto.
+- **Bekende oudermappen worden gelijktijdig gecontroleerd.** De app onthoudt in het geheugen
+  welke map onder welke hangt en vraagt die mappen in één keer op. Elke controle leest nog
+  steeds elke map opnieuw en vergelijkt iedere ouderrelatie. Een verouderde gok kost alleen
+  een extra verzoek.
+- **De app vernieuwt de aanmelding meteen**, terwijl Room opent.
+- **Een nieuwe scan herstart de eerste download niet.** Die foto krijgt vlak voor weergave
+  al een eigen toegangscontrole.
+
+Een debugbuild draait op deze TV ongecompileerd en deed er 15 seconden over. Meet laadtijden
+daarom met een releasebuild. Volledig vooraf compileren maakte de releasebuild niet sneller.
+
 ## Vervolgontwerp
 
 [ADR-0030](0030-fotoshow-met-verwisselbare-bronnen.md) legt vast welke taken bij de

@@ -13,12 +13,14 @@ import fyi.kuijper.throwback.engine.PhotoUnavailable
 import fyi.kuijper.throwback.engine.Photos
 import fyi.kuijper.throwback.engine.PreparedPhoto
 import fyi.kuijper.throwback.library.SourceId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -46,7 +48,19 @@ internal class OneDrive(
         override suspend fun suggestions() = authenticated { graph.suggestions() }
     }
 
-    init { restore() }
+    init {
+        restore()
+        // Renewing the login takes half a second on a TV. Do it while Room opens.
+        if (transport == null && active.value.isNotEmpty()) context.scope.launch {
+            try {
+                authenticated { session.accessToken() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The first photo tries again and reports the failure.
+            }
+        }
+    }
 
     private fun revoke() {
         active.value.forEach { context.revoke(it.scopeId) }

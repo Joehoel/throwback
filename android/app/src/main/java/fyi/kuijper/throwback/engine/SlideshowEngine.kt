@@ -111,9 +111,16 @@ class SlideshowEngine(
                     status.failure?.let { throw it }
                     if (status.lastCheckedAt == null) throw PhotoUnavailable()
                 }
+                // Reading a large library takes seconds on a TV. Download the first photo meanwhile.
+                val opening = if (shuffle) candidates.opening(db::opening) else null
+                if (selection !== candidates) return
+                if (opening != null && hosts.value > 0) {
+                    val member = checkNotNull(candidates[opening])
+                    slides.preload(opening) { prepare(member.source, row(member)) }
+                }
                 withContext(Dispatchers.Default) {
                     // Opening a new selection always starts a refresh below.
-                    PhotoOrder(candidates.initialKeys(db::playlist), shuffle, preferMetadata = true)
+                    PhotoOrder(candidates.initialKeys(db::playlist), shuffle, preferMetadata = true, startAt = opening)
                 }
             } catch (e: Exception) {
                 if (selection === candidates) reset()
@@ -190,6 +197,8 @@ class SlideshowEngine(
     }
 
     fun recheckFrame() {
+        // The first photo is still loading and gets its own access check before it appears.
+        if (state.value.frame == null && state.value.failure == null) return
         slides.clear()
         _state.value = state.value.copy(frame = null)
         if (loop != null) runLoop()

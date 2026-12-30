@@ -1,7 +1,13 @@
 package fyi.kuijper.throwback.onedrive
 
 import fyi.kuijper.throwback.library.SourceId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.supervisorScope
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 data class DriveIdentity(val id: String, val ownerId: String?) {
     init { require(id.isNotBlank()) }
@@ -36,13 +42,16 @@ const val ITEM_FIELDS = "id,name,description,folder,file,photo,location,parentRe
 
 /** IDs survive moves. Resolve the current chain, including for previously indexed photos and URLs. */
 class GraphAccess(private val http: GraphHttp, private val root: LibraryRoot) {
-    suspend fun authorized(id: String, fields: String = ITEM_FIELDS): JSONObject? {
-        val item = current(id, fields) ?: return null
+    // Only a guess about which folders to request together. Each check still reads and compares every folder.
+    private val parents = ConcurrentHashMap<String, String>()
+
+    suspend fun authorized(id: String, fields: String = ITEM_FIELDS): JSONObject? = check(id) {
+        val item = current(id, fields) ?: return@check null
         // An incomplete detail response must not be mistaken for a deletion and advance delta.
         if (item.isNull("file") && item.isNull("photo") && item.isNull("folder")) throw GraphFailure(502)
-        if (!GraphSchema.isMediaItem(item)) return null
+        if (!GraphSchema.isMediaItem(item)) return@check null
         if (item.optJSONObject("parentReference")?.optStringOrNull("id") == null) throw GraphFailure(502)
-        return item.takeIf { inside(it) }
+        item.takeIf { inside(it) }
     }
 
     suspend fun rootFolder(): JSONObject? {
@@ -60,9 +69,18 @@ class GraphAccess(private val http: GraphHttp, private val root: LibraryRoot) {
         return (path.substringAfter("root:").trim('/') + "/" + name).trimStart('/')
     }
 
-    suspend fun folder(id: String): Boolean {
-        val item = current(id) ?: return false
-        return GraphSchema.isFolder(item) && inside(item)
+    suspend fun folder(id: String): Boolean = check(id) {
+        val item = current(id) ?: return@check false
+        GraphSchema.isFolder(item) && inside(item)
+    }
+
+    /** A failed guess outside the real chain must not fail the check, nor keep it waiting. */
+    private suspend fun <T> check(id: String, block: suspend Chain.() -> T): T = supervisorScope {
+        try {
+            Chain(this).apply { request(parents[id]) }.block()
+        } finally {
+            coroutineContext.cancelChildren()
+        }
     }
 
     private suspend fun current(id: String, fields: String = "id,folder,parentReference,remoteItem,deleted"): JSONObject? =
@@ -70,15 +88,30 @@ class GraphAccess(private val http: GraphHttp, private val root: LibraryRoot) {
             ?.also { if (it.optStringOrNull("id") != id) throw GraphFailure(502) }
             ?.takeIf { it.isNull("deleted") && it.isNull("remoteItem") }
 
-    private suspend fun inside(item: JSONObject): Boolean {
-        val seen = mutableSetOf(item.getString("id"))
-        var child = item
-        while (seen.size <= 256) {
-            val parent = child.optJSONObject("parentReference")?.optStringOrNull("id") ?: return false
-            if (!root.directChild(child, parent) || !seen.add(parent)) return false
-            if (parent == root.folderId) return true
-            child = current(parent)?.takeIf(GraphSchema::isFolder) ?: return false
+    private inner class Chain(private val scope: CoroutineScope) {
+        private val folders = mutableMapOf<String, Deferred<JSONObject?>>()
+
+        fun request(from: String?) {
+            var id = from
+            while (id != null && id != root.folderId && id !in folders) {
+                val folder = id
+                folders[folder] = scope.async { current(folder) }
+                id = parents[folder]
+            }
         }
-        return false
+
+        suspend fun inside(item: JSONObject): Boolean {
+            val seen = mutableSetOf(item.getString("id"))
+            var child = item
+            while (seen.size <= 256) {
+                val parent = child.optJSONObject("parentReference")?.optStringOrNull("id") ?: return false
+                if (!root.directChild(child, parent) || !seen.add(parent)) return false
+                parents[child.getString("id")] = parent
+                if (parent == root.folderId) return true
+                request(parent)
+                child = folders.getValue(parent).await()?.takeIf(GraphSchema::isFolder) ?: return false
+            }
+            return false
+        }
     }
 }
