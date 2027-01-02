@@ -5,7 +5,7 @@ import type { Html } from "effect/ui/html"
 import { Input } from "effect/ui/kit"
 
 import { Notice } from "../typography/typography.component.ts"
-import { field, form, label } from "./form.recipe.ts"
+import { choice, field, form, label } from "./form.recipe.ts"
 
 interface FieldProps<M> {
   readonly disabled?: boolean
@@ -83,3 +83,28 @@ export const MonthField = Function.dual<
   <M>(props: FieldProps<NoInfer<M>>) => (h: Html.H<M>) => ReturnType<typeof renderMonthField<M>>,
   typeof renderMonthField
 >(2, renderMonthField)
+
+type ChoiceProps<M> = {
+  checked: boolean
+  disabled?: boolean
+  label: string
+  name: string
+  onChange: M
+  type: "checkbox" | "radio"
+  value: string
+}
+
+const renderChoice = <M>(h: Html.H<M>, props: ChoiceProps<M>) =>
+  h.label.class(choice.slots.root()).children(
+    h.input
+      .attrs({ name: props.name, type: props.type, value: props.value })
+      .checked(props.checked)
+      .disabled(props.disabled === true)
+      .on("change", () => props.onChange),
+    props.label,
+  )
+
+export const Choice = Function.dual<
+  <M>(props: ChoiceProps<NoInfer<M>>) => (h: Html.H<M>) => ReturnType<typeof renderChoice<M>>,
+  typeof renderChoice
+>(2, renderChoice)

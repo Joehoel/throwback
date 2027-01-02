@@ -7,7 +7,8 @@
     "./library": "./src/protocol/library.ts",
     "./library/service": "./src/library/service.ts",
     "./onedrive": "./src/protocol/onedrive.ts",
-    "./passkeys": "./src/protocol/passkeys.ts"
+    "./passkeys": "./src/protocol/passkeys.ts",
+    "./tokens": "./src/protocol/tokens.ts"
   },
   "dependencies": {
     "@effect/sql-d1": "4.2.2",

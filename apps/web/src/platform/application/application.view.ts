@@ -3,6 +3,7 @@ import { Button, Heading, Link, Notice } from "@throwback/ui"
 import { AccountPage } from "../../feature/accounts/accounts.component.ts"
 import { Platform } from "../../feature/connection/connection.component.ts"
 import { OneDrivePage } from "../../feature/onedrive/onedrive.component.ts"
+import { TokensPage } from "../../feature/tokens/tokens.component.ts"
 import { type Drive, type Guest, type Member, Routes } from "../routing/routes.define.ts"
 import { Application, Message } from "./application.define.ts"
 import { centeredPage } from "./layout.view.ts"
@@ -69,5 +70,12 @@ export const view = Application.view((h, { account, notice, route, status }) => 
     Register: guest,
     Sessions: member,
     Status: () => Platform(h, { key }),
+    Tokens: () => {
+      if (status !== "ready" || account === null) {
+        return pending()
+      }
+
+      return TokensPage(h, { key, onEmit: Message.Saved, props: {} })
+    },
   })
 })
