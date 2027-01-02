@@ -4,9 +4,8 @@ import { Photo, id as photoId } from "@throwback/protocol/photo"
 import { Array as Arr, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 
-import { owner } from "../data/database.ts"
 import { PhotoQuery } from "../protocol/library.ts"
-import type { AccountSession } from "../sources/session.ts"
+import { ActiveAccount } from "./access.ts"
 import { decode, failure, input, databaseError, json } from "./boundary.ts"
 
 const search = input(PhotoQuery)
@@ -36,9 +35,9 @@ const cursorSchema = Schema.StringFromBase64Url.pipe(
 const decodeCursor = Schema.decodeEffect(cursorSchema)
 const encodeCursor = Schema.encodeEffect(cursorSchema)
 
-export const photosFor = Effect.fnUntraced(function* ({ token }: AccountSession) {
+export const photosFor = Effect.gen(function* () {
   const sql = yield* SqlClient
-  const account = yield* owner(token)
+  const account = yield* ActiveAccount
 
   const fields = sql`id, source_id AS sourceId, name, revision, nullif(captured_at, '') AS capturedAt,
   capture_source AS captureSource, height, width, metadata, needs_review AS needsReview`

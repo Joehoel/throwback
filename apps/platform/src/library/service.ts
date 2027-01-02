@@ -3,9 +3,9 @@ import type { SqlClient } from "effect/sql/SqlClient"
 
 import { cryptography } from "../auth/crypto.ts"
 import type { SyncInput, SyncStep } from "../protocol/sync.ts"
-import type { AccountSession } from "../sources/session.ts"
+import { sessionAuthority, type AccountSession } from "../sources/session.ts"
 import type { LibraryError } from "./boundary.ts"
-import { library } from "./operations.ts"
+import { makeLibrary } from "./operations.ts"
 import { PhotoSources, type Provider } from "./provider.ts"
 
 export { failure, LibraryError } from "./boundary.ts"
@@ -17,13 +17,14 @@ export type { Asset, Provider } from "./provider.ts"
 type Providers<R> = ReadonlyMap<string, Provider<R>>
 
 const forAccount = (account: AccountSession) => {
-  const client = library(account)
+  const { sourceState, ...client } = makeLibrary(Effect.succeed(sessionAuthority(account)))
   const local = Effect.provide(cryptography)
 
   return {
     ...client,
     changeGroup: flow(client.changeGroup, local),
     createGroup: flow(client.createGroup, local),
+    sources: sourceState,
     sync: flow(client.sync, local),
     syncStep: flow(client.syncStep, local),
   }

@@ -3,9 +3,13 @@ import { Fiber, Effect, Layer, Array as Arr } from "effect"
 import { WorkflowEngine } from "effect/workflow"
 
 import { firstRow, checkRows } from "../data/database.fixture.ts"
+import { owner } from "../data/database.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
 import { folder, picture } from "../onedrive/drive.fixture.ts"
+import { CurrentPrincipal } from "./access.ts"
 import { libraryTest } from "./library.fixture.ts"
+import { library as core } from "./operations.ts"
+import { failSync } from "./runs.ts"
 import { executeSync, PhotoSync, processBatch } from "./workflow.ts"
 
 const path = "/items/camera/children"
@@ -342,5 +346,47 @@ it.live(
       yield* work.run(second.id)
 
       yield* library.checkStatus({ changed: 0, error: null, pages: 1, status: "completed" })
+    }),
+)
+
+it.live(
+  "restarts a scan from the root after a provider invalidated its continuation",
+  ({ drive, library, work }) =>
+    Effect.gen(function* () {
+      const start = core.sync(library.source.id).pipe(
+        Effect.provideService(CurrentPrincipal, {
+          account: owner(drive.account.sessionHash),
+          scopes: ["library:read", "sync:write"],
+        }),
+        drive.provide,
+      )
+
+      drive.responders.set(path, (request) =>
+        offset(request) === 1
+          ? Response.json({ "@odata.nextLink": token(2), value: [picture(1)] })
+          : new Response(null, { status: 410 }),
+      )
+
+      const first = yield* start
+
+      const error = yield* Effect.flip(work.run(first.id))
+
+      expect(error).toBe("RestartRequired")
+
+      drive.responders.set(path, (request) =>
+        offset(request) === 1 ? Response.json({ value: [picture(1)] }) : new Response(null, { status: 410 }),
+      )
+
+      const second = yield* start
+
+      expect(second.id).not.toBe(first.id)
+
+      yield* failSync({ part: 0, runId: second.id }, "Unavailable", "launch").pipe(drive.provide)
+
+      const retry = yield* start
+
+      yield* work.run(retry.id)
+
+      yield* library.checkStatus({ error: null, status: "completed" })
     }),
 )

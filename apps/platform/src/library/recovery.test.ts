@@ -4,10 +4,13 @@ import { SqlClient } from "effect/sql/SqlClient"
 
 import { firstRow } from "../data/database.fixture.ts"
 import { picture } from "../onedrive/drive.fixture.ts"
+import { sessionAuthority } from "../sources/session.ts"
+import { CurrentPrincipal } from "./access.ts"
 import { failure } from "./boundary.ts"
 import { it } from "./library.fixture.ts"
+import { library as core } from "./operations.ts"
 import { dispatchSync, reserveNextPart, SyncEngine } from "./recovery.ts"
-import { failSync, startSync, StartSync, type SyncPart } from "./runs.ts"
+import { failSync, StartSync, type SyncPart } from "./runs.ts"
 import { processBatch } from "./workflow.ts"
 
 const expire = Effect.fnUntraced(function* (id: string) {
@@ -48,22 +51,25 @@ it.live(
       const attempts: Array<string> = []
       const source = library.source
 
-      const rejection = yield* startSync({ accountId, token }, source.id, {
-        checkpoint: source.checkpoint!,
-      }).pipe(
-        Effect.provideService(StartSync, (id) =>
-          Effect.gen(function* () {
-            attempts.push(id)
+      const rejection = yield* core
+        .sync(source.id, {
+          checkpoint: source.checkpoint!,
+        })
+        .pipe(
+          Effect.provideService(CurrentPrincipal, sessionAuthority({ accountId, token })),
+          Effect.provideService(StartSync, (id) =>
+            Effect.gen(function* () {
+              attempts.push(id)
 
-            if (attempts.length === 1) {
-              yield* library.start().pipe(Effect.orDie)
-            }
+              if (attempts.length === 1) {
+                yield* library.start().pipe(Effect.orDie)
+              }
 
-            return yield* failure("Unavailable")
-          }),
-        ),
-        Effect.flip,
-      )
+              return yield* failure("Unavailable")
+            }),
+          ),
+          Effect.flip,
+        )
 
       expect(rejection.reason).toBe("Unavailable")
 

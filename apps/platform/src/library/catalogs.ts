@@ -1,9 +1,8 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 
-import { owner } from "../data/database.ts"
 import { Source } from "../protocol/library.ts"
-import type { AccountSession } from "../sources/session.ts"
+import { ActiveAccount } from "./access.ts"
 import { decode, failure, databaseError } from "./boundary.ts"
 import { Selection } from "./provider.ts"
 
@@ -25,9 +24,9 @@ export const connectedCatalogs = Effect.gen(function* () {
   LEFT JOIN photo_sync_runs r ON r.catalog_id = c.id AND r.connection_id = c.connection_id`
 })
 
-export const sources = Effect.fn("Library.sources")(function* ({ token }: AccountSession) {
+export const sources = Effect.fn("Library.sources")(function* () {
   const sql = yield* SqlClient
-  const account = yield* owner(token)
+  const account = yield* ActiveAccount
 
   const results = yield* sql`SELECT s.source_id AS id, c.checkpoint, s.provider, s.collection_name AS folder,
             CASE WHEN r.status IN ('queued','running') THEN 1
@@ -68,21 +67,24 @@ const fields = Effect.gen(function* () {
     ${yield* connectedCatalogs}`
 })
 
-const read = Effect.fn("Library.readCatalog")(function* (row: unknown, token: Uint8Array | null) {
+const read = Effect.fn("Library.readCatalog")(function* (
+  row: unknown,
+  account: typeof ActiveAccount.Service | null,
+) {
   const { accountId, collectionId, connectionId, provider, sourceId, ...scan } = yield* decodeCatalog(row)
 
   return {
     ...scan,
+    account,
     source: { accountId, collectionId, connectionId, provider, sourceId },
-    token,
   }
 })
 
 export type Catalog = Effect.Success<ReturnType<typeof read>>
 
-export const catalog = Effect.fn("Library.catalog")(function* (session: AccountSession, sourceId: string) {
+export const catalog = Effect.fn("Library.catalog")(function* (sourceId: string) {
   const sql = yield* SqlClient
-  const account = yield* owner(session.token)
+  const account = yield* ActiveAccount
 
   const [row] =
     yield* sql`${yield* fields} WHERE s.account_id = (${account}) AND s.source_id = ${sourceId}`.pipe(
@@ -97,7 +99,7 @@ export const catalog = Effect.fn("Library.catalog")(function* (session: AccountS
     return yield* failure("Stale")
   }
 
-  return yield* read(row, session.token)
+  return yield* read(row, account)
 })
 
 export const scheduledCatalog = Effect.fn("Library.scheduledCatalog")(function* (

@@ -5,8 +5,7 @@ import { Base64Url } from "effect/encoding"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { hash, identifier } from "../auth/crypto.ts"
-import { owner } from "../data/database.ts"
-import type { AccountSession } from "../sources/session.ts"
+import { ActiveAccount } from "./access.ts"
 import { decode, failure, input, databaseError, json } from "./boundary.ts"
 
 const listGroups = input(GroupQuery)
@@ -41,9 +40,9 @@ const snapshot = Effect.fn("Library.groupSnapshot")(function* (row: unknown) {
 const receipt = decode(Schema.Struct({ fingerprint: Schema.String, id: Schema.NullOr(Group.fields.id) }))
 const parseGroup = decode(Group)
 
-export const groupsFor = Effect.fnUntraced(function* ({ token }: AccountSession) {
+export const groupsFor = Effect.gen(function* () {
   const sql = yield* SqlClient
-  const account = yield* owner(token)
+  const account = yield* ActiveAccount
   const visible = sql`SELECT 1 FROM library_photos p WHERE p.id = m.photo_id AND p.account_id = g.account_id`
 
   const summary = sql`g.id, g.revision, g.title,
