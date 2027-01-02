@@ -1,5 +1,5 @@
 import type { ExecutionContext, KVNamespace } from "@cloudflare/workers-types"
-import { prefix } from "@throwback/protocol"
+import { oauthEndpoints, prefix } from "@throwback/protocol"
 import { Scope } from "@throwback/protocol/security"
 import { Context, Duration, Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
@@ -16,7 +16,7 @@ export class OAuthStorage extends Context.Service<OAuthStorage, KVNamespace | un
 export const sdk = Effect.promise(() => import("@cloudflare/workers-oauth-provider"))
 
 export const metadataPath = "/.well-known/oauth-authorization-server"
-export const tokenPath = "/oauth/token"
+export const tokenPath = oauthEndpoints.tokenUrl
 
 const failure = (status: number, error: string) =>
   Response.json({ error }, { headers: { "Cache-Control": "no-store" }, status })
@@ -66,7 +66,13 @@ export const issuer = Effect.gen(function* () {
       try: () => server.fetch(request, env, ctx),
     }).pipe(Effect.flatMap(finish))
 
-  return { api: server.getOAuthApi(env), fetch }
+  const validate = (token: string) =>
+    Effect.tryPromise({
+      catch: () => HttpApiError.ServiceUnavailable.make({}),
+      try: () => server.validateToken<unknown>(resource, token, env),
+    })
+
+  return { api: server.getOAuthApi(env), fetch, validate }
 })
 
 const bounded = (request: Request) =>

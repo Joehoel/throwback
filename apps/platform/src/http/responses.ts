@@ -4,6 +4,8 @@ import { Effect, String as Str } from "effect"
 import { HttpServerRespondable, HttpServerResponse } from "effect/http"
 import { HttpApiError } from "effect/http-api"
 
+import { challenge } from "../oauth/resource.ts"
+
 export const enforce = Effect.fn("Api.enforce")(function* (binding: RateLimit, key: string) {
   const { success } = yield* Effect.tryPromise({
     catch: () => Problem.Unavailable.make({}),
@@ -33,7 +35,10 @@ const fallback = (status: number) => {
   }
 }
 
-export const publicResponse = Effect.fn("Api.respond")(function* (response: Response) {
+export const publicResponse = Effect.fn("Api.respond")(function* (
+  response: Response,
+  { origin, supplied }: { origin: string; supplied: boolean },
+) {
   const validated =
     response.ok || Str.startsWith(response.headers.get("Content-Type") ?? "", "application/problem+json")
       ? response
@@ -56,7 +61,11 @@ export const publicResponse = Effect.fn("Api.respond")(function* (response: Resp
   }
 
   if (status === 401) {
-    headers.set("WWW-Authenticate", 'Bearer realm="Throwback"')
+    headers.set("WWW-Authenticate", challenge(origin) + (supplied ? ', error="invalid_token"' : ""))
+  }
+
+  if (status === 403) {
+    headers.set("WWW-Authenticate", challenge(origin) + ', error="insufficient_scope"')
   }
 
   if ((status === 429 || status === 503) && !headers.has("Retry-After")) {

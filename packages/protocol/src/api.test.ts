@@ -20,13 +20,12 @@ it("limits v1 to supported library operations and requires bearer authentication
         continue
       }
 
-      expect(op.security).toEqual([{ personalToken: [] }])
+      const scopes = Predicate.hasProperty(op, "x-throwback-scopes") ? op["x-throwback-scopes"] : undefined
+
+      expect(op.security).toEqual([{ personalToken: [] }, { oauth: scopes }])
       expect(op.responses["401"]?.content?.["application/problem+json"]).toBeDefined()
 
-      actions.push([
-        op.operationId,
-        Predicate.hasProperty(op, "x-throwback-scopes") ? op["x-throwback-scopes"] : undefined,
-      ])
+      actions.push([op.operationId, scopes])
     }
   }
 
@@ -43,6 +42,23 @@ it("limits v1 to supported library operations and requires bearer authentication
     "sources.list": ["library:read"],
     "sources.sync": ["library:read", "sync:write"],
     "sources.syncStatus": ["library:read"],
+  })
+
+  expect(spec.components.securitySchemes.oauth).toMatchObject({
+    flows: {
+      authorizationCode: {
+        authorizationUrl: "/oauth/authorize",
+        scopes: {
+          "groups:write": expect.any(String),
+          "library:read": expect.any(String),
+          "metadata:write": expect.any(String),
+          "previews:read": expect.any(String),
+          "sync:write": expect.any(String),
+        },
+        tokenUrl: "/oauth/token",
+      },
+    },
+    type: "oauth2",
   })
 
   expect(spec.components.securitySchemes.personalToken).toMatchObject({ scheme: "Bearer", type: "http" })
@@ -167,6 +183,7 @@ it("checks each published example against the matching Effect contract", () => {
       expect(op.summary).toBeTruthy()
       expect(op.description).toBeTruthy()
       expect(op.responses[401].headers).toHaveProperty("WWW-Authenticate")
+      expect(op.responses[403].headers).toHaveProperty("WWW-Authenticate")
       expect(op.responses[429].headers).toHaveProperty("Retry-After")
       expect(op.responses[503].headers).toHaveProperty("Retry-After")
 

@@ -4,9 +4,11 @@ import { SqlSchema } from "effect/sql"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { authorized } from "../data/database.ts"
+import { accessToken, authenticateOAuth } from "../oauth/access.ts"
 import { PersonalToken, secret } from "../protocol/tokens.ts"
 import { hash } from "./crypto.ts"
 
+export const isCredential = Schema.is(Schema.Union([secret, accessToken]))
 const valid = Schema.is(secret)
 
 const lookup = SqlSchema.findOne({
@@ -22,7 +24,9 @@ const lookup = SqlSchema.findOne({
   }),
 })
 
-export const authenticate = Effect.fn("Tokens.authenticate")(function* (token: Redacted.Redacted<string>) {
+export const authenticatePersonal = Effect.fn("Tokens.authenticate")(function* (
+  token: Redacted.Redacted<string>,
+) {
   const value = Redacted.value(token)
 
   if (!valid(value)) {
@@ -40,4 +44,12 @@ export const authenticate = Effect.fn("Tokens.authenticate")(function* (token: R
   })
 
   return { id, principal: { account, scopes } }
+})
+
+export const authenticate = Effect.fn("Bearer.authenticate")(function* (token: Redacted.Redacted<string>) {
+  if (token.pipe(Redacted.value, valid)) {
+    return yield* authenticatePersonal(token)
+  }
+
+  return yield* authenticateOAuth(token)
 })

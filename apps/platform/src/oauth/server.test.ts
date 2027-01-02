@@ -1,21 +1,12 @@
 import { expect, makeMethods } from "@effect/vitest"
-import { Effect, Schema, String as Str } from "effect"
+import { Effect, String as Str } from "effect"
 
-import { json, origin, readBody } from "../api.fixture.ts"
+import { json, origin } from "../api.fixture.ts"
 import { hash } from "../auth/crypto.ts"
 import { exchange } from "./exchange.ts"
-import { oauthTest } from "./runtime.fixture.ts"
+import { oauthTest, tokens } from "./runtime.fixture.ts"
 
 const authorize = "/oauth/authorize?"
-
-const tokens = readBody(
-  Schema.Struct({
-    access_token: Schema.NonEmptyString,
-    expires_in: Schema.Int,
-    refresh_token: Schema.NonEmptyString,
-    scope: Schema.String,
-  }),
-)
 
 const it = makeMethods(oauthTest)
 

@@ -3,7 +3,7 @@
   "info": {
     "title": "Throwback API",
     "version": "1.0.0",
-    "description": "Search, group and curate your personal photo library. Create a personal access token in your account and send it as a Bearer token. Browser sessions are not accepted. Times expressed as integers are Unix seconds. Ignore additional fields in responses. Send JSON bodies of at most 64 KiB. Request validation can return an input error before the token and its permissions have been verified. Rate limits apply per IP and per token. On 429 or 503, wait for the number of seconds in Retry-After."
+    "description": "Search, group and curate your personal photo library. Use a Bearer token from a registered OAuth client (authorization code with S256 PKCE) or create a personal access token in your account. Browser sessions are not accepted. Times expressed as integers are Unix seconds. Ignore additional fields in responses. Send JSON bodies of at most 64 KiB. Request validation can return an input error before the token and its permissions have been verified. Rate limits apply per IP and per personal token or OAuth connection. On 429 or 503, wait for the number of seconds in Retry-After."
   },
   "paths": {
     "/api/v1/sources": {
@@ -16,6 +16,11 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read"
+            ]
           }
         ],
         "responses": {
@@ -65,7 +70,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -78,6 +83,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -183,6 +199,12 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read",
+              "sync:write"
+            ]
           }
         ],
         "responses": {
@@ -230,7 +252,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -243,6 +265,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -357,6 +390,11 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read"
+            ]
           }
         ],
         "responses": {
@@ -411,7 +449,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -424,6 +462,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -620,6 +669,11 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read"
+            ]
           }
         ],
         "responses": {
@@ -678,7 +732,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -691,6 +745,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -796,6 +861,11 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read"
+            ]
           }
         ],
         "responses": {
@@ -855,7 +925,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -868,6 +938,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -986,6 +1067,12 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read",
+              "previews:read"
+            ]
           }
         ],
         "responses": {
@@ -1026,7 +1113,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1039,6 +1126,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -1145,6 +1243,12 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read",
+              "metadata:write"
+            ]
           }
         ],
         "responses": {
@@ -1206,7 +1310,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1219,6 +1323,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -1373,6 +1488,11 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read"
+            ]
           }
         ],
         "responses": {
@@ -1421,7 +1541,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1434,6 +1554,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -1524,6 +1655,12 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read",
+              "groups:write"
+            ]
           }
         ],
         "responses": {
@@ -1567,7 +1704,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1580,6 +1717,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -1723,6 +1871,11 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read"
+            ]
           }
         ],
         "responses": {
@@ -1770,7 +1923,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1783,6 +1936,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -1886,6 +2050,12 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read",
+              "groups:write"
+            ]
           }
         ],
         "responses": {
@@ -1933,7 +2103,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1946,6 +2116,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -2097,6 +2278,12 @@
         "security": [
           {
             "personalToken": []
+          },
+          {
+            "oauth": [
+              "library:read",
+              "groups:write"
+            ]
           }
         ],
         "responses": {
@@ -2127,7 +2314,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -2140,6 +2327,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "examples": [
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
+                  ],
+                  "type": "string"
                 }
               }
             }
@@ -3316,6 +3514,23 @@
       "personalToken": {
         "type": "http",
         "scheme": "Bearer"
+      },
+      "oauth": {
+        "description": "Registered clients only. Use PKCE S256 and the absolute /api/v1 URL as resource.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/oauth/authorize",
+            "tokenUrl": "/oauth/token",
+            "scopes": {
+              "groups:write": "Create, update and remove photo groups",
+              "library:read": "Read sources, photo metadata including locations, and groups",
+              "metadata:write": "Correct photo titles, locations and orientations",
+              "previews:read": "View photo previews",
+              "sync:write": "Start source synchronization"
+            }
+          }
+        },
+        "type": "oauth2"
       }
     }
   },

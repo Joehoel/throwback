@@ -10,6 +10,15 @@ import { createAccount } from "../data/sessions.fixture.ts"
 import { Consent, RequestId, Redirect } from "../protocol/oauth.ts"
 import { platformBundle } from "../worker.fixture.ts"
 
+export const tokens = readBody(
+  Schema.Struct({
+    access_token: Schema.NonEmptyString,
+    expires_in: Schema.Int,
+    refresh_token: Schema.NonEmptyString,
+    scope: Schema.String,
+  }),
+)
+
 const readClient = readBody(
   Schema.Struct({ clientId: Schema.NonEmptyString, clientSecret: Schema.NonEmptyString }),
 )

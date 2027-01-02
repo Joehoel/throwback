@@ -5,6 +5,7 @@ import { Effect, Layer } from "effect"
 
 import { Database, domain, observability, sourceBindings } from "./resources.ts"
 import { authentication, library } from "./src/limits.ts"
+import { resourcePath } from "./src/oauth/resource.ts"
 import LibrarySync from "./sync.run.ts"
 
 export default Stack(
@@ -23,7 +24,7 @@ export default Stack(
     const site = yield* Website.Vite("Platform", {
       assets: {
         notFoundHandling: "single-page-application",
-        runWorkerFirst: ["/api/*", "/oauth/*", "/.well-known/oauth-authorization-server"],
+        runWorkerFirst: ["/api/*", "/oauth/*", "/.well-known/oauth-authorization-server", resourcePath],
       },
       dev: { port: 1337, strictPort: true },
       domain,

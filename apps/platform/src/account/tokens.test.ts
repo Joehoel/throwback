@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest"
 import { Array as Arr, Order, Effect, Redacted, String as Str } from "effect"
 
 import { it, json, origin, readBody } from "../api.fixture.ts"
-import { authenticate } from "../auth/bearer.ts"
+import { authenticatePersonal } from "../auth/bearer.ts"
 import { hash } from "../auth/crypto.ts"
 import { checkRows, firstRow } from "../data/database.fixture.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
@@ -64,7 +64,7 @@ it.live(
       expect((yield* revoke(b.cookie)).status).toBe(204)
 
       const own = yield* request(path, { headers: headers(a.cookie) }).pipe(Effect.flatMap(json))
-      const { principal } = yield* authenticate(secret)
+      const { principal } = yield* authenticatePersonal(secret)
       const account = Effect.flatten(principal.account)
       const active = yield* account
 
@@ -76,7 +76,7 @@ it.live(
       const inactive = yield* account
 
       expect(inactive).toEqual([])
-      expect((yield* secret.pipe(authenticate, Effect.flip))._tag).toBe("Unauthorized")
+      expect((yield* secret.pipe(authenticatePersonal, Effect.flip))._tag).toBe("Unauthorized")
 
       yield* checkRows("token_challenges", 0)
 
@@ -148,7 +148,7 @@ it.live(
       VALUES (${accountId},${digest},'Expired','["library:read"]',unixepoch()-1,unixepoch())`
 
       for (const value of [token, Str.split(cookie, "=")[1], "invalid"]) {
-        const result = yield* Redacted.make(value).pipe(authenticate, Effect.flip)
+        const result = yield* Redacted.make(value).pipe(authenticatePersonal, Effect.flip)
 
         expect(result._tag).toBe("Unauthorized")
       }
