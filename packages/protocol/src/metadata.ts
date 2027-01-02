@@ -3,7 +3,7 @@ import { DateTime, Option, Schema } from "effect"
 export const title = Schema.Trimmed.check(Schema.isBetweenLength(1, 512))
 
 export const Day = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
   Schema.makeFilter((value) =>
     DateTime.make(value).pipe(Option.exists((date) => DateTime.formatIsoDateUtc(date) === value)),
   ),

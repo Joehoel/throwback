@@ -1,9 +1,9 @@
 import { expect } from "@effect/vitest"
 import { prefix, publicApi } from "@throwback/protocol"
-import { Scope } from "@throwback/protocol/security"
-import { Effect, type Redacted } from "effect"
+import { RequiredScope, Scope } from "@throwback/protocol/security"
+import { Effect, type Redacted, Context } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { HttpApiClient } from "effect/http-api"
+import { HttpApiClient, type HttpApiEndpoint } from "effect/http-api"
 
 import { json, origin } from "../api.fixture.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
@@ -30,8 +30,25 @@ it.live(
   "runs the generated client against all twelve public operations and the same browser library",
   ({ drive, library, withDatabase }) =>
     Effect.gen(function* () {
-      const { token } = yield* grant(drive.account.accountId, "a", Scope.literals)
-      const api = yield* connect(drive.sendPublic, token)
+      const scoped = Effect.fnUntraced(function* (letter: string, endpoint: HttpApiEndpoint.Top) {
+        const scope = Context.getOrUndefined(endpoint.annotations, RequiredScope)
+
+        if (scope === undefined) {
+          return yield* Effect.die("Missing endpoint scope")
+        }
+
+        const rights: ReadonlyArray<Scope> = scope === "library:read" ? [scope] : ["library:read", scope]
+        const { token } = yield* grant(drive.account.accountId, letter, rights)
+
+        return yield* connect(drive.sendPublic, token)
+      })
+
+      const { groups, photos, sources } = publicApi.groups
+      const api = yield* scoped("a", photos.endpoints.list)
+      const previews = yield* scoped("b", photos.endpoints.preview)
+      const metadata = yield* scoped("c", photos.endpoints.correct)
+      const manage = yield* scoped("d", groups.endpoints.create)
+      const sync = yield* scoped("e", sources.endpoints.sync)
 
       drive.responders.set("/items/camera/children", () => Response.json({ value: [picture(1), picture(2)] }))
 
@@ -59,13 +76,13 @@ it.live(
 
       const photo = yield* api.photos.get({ params })
       const original = yield* library.details(id)
-      const preview = yield* api.photos.preview({ params, query: { revision } })
+      const preview = yield* previews.photos.preview({ params, query: { revision } })
 
       expect(photo).toEqual(original)
       expect(preview.image).toMatch(/^data:image\/jpeg;base64,/)
 
       const changes = { location: { latitude: 45, longitude: 15 }, orientation: 6, title: "Zomer" }
-      const correct = api.photos.correct({ params, payload: { changes, revision } })
+      const correct = metadata.photos.correct({ params, payload: { changes, revision } })
       const saved = yield* correct
       const stale = yield* Effect.flip(correct)
       const seen = yield* library.details(id)
@@ -76,8 +93,8 @@ it.live(
       expect(stale._tag).toBe("Conflict")
 
       const payload = { photoIds: [id], requestId: yield* library.uuid, title: "Reis" }
-      const group = yield* api.groups.create({ payload })
-      const retry = yield* api.groups.create({ payload })
+      const group = yield* manage.groups.create({ payload })
+      const retry = yield* manage.groups.create({ payload })
       const page = yield* api.groups.list({ query: {} })
       const selected = { id: group.id }
       const details = yield* api.groups.get({ params: selected })
@@ -86,23 +103,23 @@ it.live(
       expect(page.groups).toEqual([group])
       expect(details.photoIds).toEqual([id])
 
-      const changed = yield* api.groups.change({
+      const changed = yield* manage.groups.change({
         params: selected,
         payload: { revision: group.revision, title: "Vakantie" },
       })
 
-      const outdated = yield* api.groups
+      const outdated = yield* manage.groups
         .remove({ params: selected, query: { revision: group.revision } })
         .pipe(Effect.flip)
 
       expect(changed.title).toBe("Vakantie")
       expect(outdated._tag).toBe("Conflict")
 
-      yield* api.groups.remove({ params: selected, query: { revision: changed.revision } })
+      yield* manage.groups.remove({ params: selected, query: { revision: changed.revision } })
 
       const removed = yield* api.groups.get({ params: selected }).pipe(Effect.flip)
       const target = { params: { id: source.id } }
-      const job = yield* api.sources.sync(target)
+      const job = yield* sync.sources.sync(target)
       const current = yield* api.sources.syncStatus(target)
 
       expect(removed._tag).toBe("Missing")

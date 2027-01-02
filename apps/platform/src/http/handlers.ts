@@ -1,4 +1,4 @@
-import { publicApi } from "@throwback/protocol"
+import { prefix, publicApi } from "@throwback/protocol"
 import { Problem } from "@throwback/protocol/errors"
 import { BearerToken } from "@throwback/protocol/security"
 import { Effect, Layer } from "effect"
@@ -76,7 +76,7 @@ const groups = HttpApiBuilder.group(publicApi, "groups", (routes) =>
     .handle("remove", ({ params, query }) => run(library.deleteGroup(params.id, query.revision))),
 )
 
-export const publicRoutes = HttpApiBuilder.layer(publicApi).pipe(
+export const publicRoutes = HttpApiBuilder.layer(publicApi, { openapiPath: `${prefix}/openapi.json` }).pipe(
   Layer.provide([sources, photos, groups]),
   Layer.provide([authorization, HttpApiMiddleware.layerProblemDetails()]),
 )

@@ -9,8 +9,9 @@ import {
 } from "effect/http-api"
 
 import { CorrectPhoto } from "./correction.ts"
-import { bodyErrors } from "./errors.ts"
+import { bodyErrors, Problem } from "./errors.ts"
 import { ChangeGroup, CreateGroup, Group, GroupDetails, GroupQuery, Groups } from "./groups.ts"
+import { allowResponseExtensions, documentOperation } from "./openapi.ts"
 import { id, PhotoDetails, revision, Thumbnail } from "./photo.ts"
 import { PhotoQuery, Photos } from "./photos.ts"
 import { Authorization, RequiredScope, type Scope } from "./security.ts"
@@ -27,6 +28,7 @@ const operation = (summary: string, description: string, scope: Scope = "library
       (scope === "library:read" ? " Requires library:read." : " Requires library:read and " + scope + "."),
     override: { "x-throwback-scopes": scope === "library:read" ? [scope] : ["library:read", scope] },
     summary,
+    transform: documentOperation,
   }).pipe(Context.add(RequiredScope, scope))
 
 const sources = HttpApiGroup.make("sources").add(
@@ -37,6 +39,7 @@ const sources = HttpApiGroup.make("sources").add(
     ),
   ),
   HttpApiEndpoint.post("sync", "/sources/:id/sync", {
+    error: Problem.TooLarge,
     params,
     success: SyncRun.pipe(HttpApiSchema.status(202)),
   }).annotateMerge(
@@ -58,7 +61,7 @@ const photos = HttpApiGroup.make("photos").add(
   HttpApiEndpoint.get("list", "/photos", { query: PhotoQuery, success: Photos }).annotateMerge(
     operation(
       "Search the library",
-      "Dates include from and exclude before. Pass next as after with unchanged filters until next is null. The default page size is 50.",
+      "Dates include from and exclude before. Pass next as after with unchanged filters until next is null.",
     ),
   ),
   HttpApiEndpoint.get("get", "/photos/:id", { params, success: PhotoDetails }).annotateMerge(
@@ -119,7 +122,11 @@ const groups = HttpApiGroup.make("groups").add(
       "groups:write",
     ),
   ),
-  HttpApiEndpoint.delete("remove", "/groups/:id", { params, query: { revision } }).annotateMerge(
+  HttpApiEndpoint.delete("remove", "/groups/:id", {
+    error: Problem.TooLarge,
+    params,
+    query: { revision },
+  }).annotateMerge(
     operation(
       "Delete a group",
       "Removes the group at the given revision. Photos remain in the library.",
@@ -138,8 +145,13 @@ export const publicApi = HttpApi.make("throwback-public")
   .annotateMerge(
     OpenApi.annotations({
       description:
-        "Search, group and curate your personal photo library. All times expressed as integers are Unix seconds.",
+        "Search, group and curate your personal photo library. Create a personal access token in your account and send it as a Bearer token. Browser sessions are not accepted. " +
+        "Times expressed as integers are Unix seconds. Ignore additional fields in responses. Send JSON bodies of at most 64 KiB. " +
+        "Request validation can return an input error before the token and its permissions have been verified. " +
+        "Rate limits apply per IP and per token. On 429 or 503, wait for the number of seconds in Retry-After.",
+      servers: [{ url: "/" }],
       title: "Throwback API",
+      transform: allowResponseExtensions,
       version: "1.0.0",
     }),
   )

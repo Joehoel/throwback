@@ -1,5 +1,6 @@
 import { CorrectPhoto } from "@throwback/protocol/correction"
 import { Correction, Metadata } from "@throwback/protocol/metadata"
+import { defaultLimit } from "@throwback/protocol/pagination"
 import { Photo, id as photoId } from "@throwback/protocol/photo"
 import { Array as Arr, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
@@ -47,7 +48,7 @@ export const photosFor = Effect.gen(function* () {
 
   const list = Effect.fn("Library.photos")(function* (query: typeof PhotoQuery.Type) {
     const filters = yield* search(query)
-    const { after, before, from, groupId, limit = 50, needsReview, sourceId } = filters
+    const { after, before, from, groupId, limit = defaultLimit, needsReview, sourceId } = filters
 
     const cursor =
       after === undefined

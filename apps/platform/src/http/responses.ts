@@ -46,6 +46,15 @@ export const publicResponse = Effect.fn("Api.respond")(function* (response: Resp
 
   headers.set("X-Content-Type-Options", "nosniff")
 
+  if (Str.startsWith(headers.get("Content-Type") ?? "", "text/html")) {
+    headers.set("Referrer-Policy", "no-referrer")
+
+    headers.set(
+      "Content-Security-Policy",
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    )
+  }
+
   if (status === 401) {
     headers.set("WWW-Authenticate", 'Bearer realm="Throwback"')
   }
