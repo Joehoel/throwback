@@ -1,11 +1,14 @@
 import { toRpcAsync } from "@alchemy.run/cloudflare/Workers/RpcAsync"
 import type { D1Database, RateLimit, Service } from "@cloudflare/workers-types"
+import { prefix } from "@throwback/protocol"
 import { Context, Effect, Layer, Record, String as Str, HashSet } from "effect"
 import { HttpIncomingMessage } from "effect/http"
 
 import type LibrarySync from "../sync.run.ts"
-import { handler } from "./api.ts"
+import { handler, publicHandler } from "./api.ts"
 import { database } from "./data/database.ts"
+import { enforce, problem, publicResponse } from "./http/responses.ts"
+import { TokenLimit } from "./http/security.ts"
 import { failure } from "./library/boundary.ts"
 import { StartSync } from "./library/runs.ts"
 import { contentType, requestLimit } from "./limits.ts"
@@ -33,7 +36,8 @@ export const serve = Effect.fn("Platform.serve")(function* (request: Request, bi
   const { AUTH_LIMIT, AUTH_ORIGIN, DB, LIBRARY_LIMIT, SYNC } = bindings
   const { origin, pathname } = new URL(request.url)
   const library = Str.startsWith(pathname, "/api/library/") || HashSet.has(browsing, pathname)
-  const writing = request.method !== "GET"
+  const versioned = pathname === prefix || Str.startsWith(pathname, prefix + "/")
+  const writing = !versioned && request.method !== "GET"
 
   if (writing) {
     if (request.headers.get("Origin") !== AUTH_ORIGIN || origin !== AUTH_ORIGIN) {
@@ -45,11 +49,12 @@ export const serve = Effect.fn("Platform.serve")(function* (request: Request, bi
     }
   }
 
+  const ip = request.headers.get("CF-Connecting-IP") ?? "local"
+
   if (library || (writing && pathname !== authentication.endpoints.logout.path)) {
     const limiter = library ? LIBRARY_LIMIT : AUTH_LIMIT
 
-    const key = request.headers.get("CF-Connecting-IP") ?? "local"
-    const { success } = yield* Effect.promise(() => limiter.limit({ key }))
+    const { success } = yield* Effect.promise(() => limiter.limit({ key: ip }))
 
     if (!success) {
       return new Response(null, { headers: { ...noStore, "Retry-After": "60" }, status: 429 })
@@ -68,9 +73,18 @@ export const serve = Effect.fn("Platform.serve")(function* (request: Request, bi
             }),
     ),
     Context.add(HttpIncomingMessage.MaxBodySize, requestLimit),
+    Context.add(TokenLimit, (id) => enforce(LIBRARY_LIMIT, "v1:token:" + id)),
   )
 
   const services = providers(bindings).pipe(Layer.provideMerge([database(DB), Layer.succeedContext(context)]))
+
+  if (versioned) {
+    return yield* enforce(LIBRARY_LIMIT, "v1:ip:" + ip).pipe(
+      Effect.andThen(publicHandler(services)(request)),
+      Effect.catch(problem),
+      Effect.flatMap(publicResponse),
+    )
+  }
 
   const response = yield* handler(services)(request)
 
