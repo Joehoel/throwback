@@ -9,6 +9,8 @@ import { registrationHandlers } from "./auth/registration.ts"
 import { sessionHandlers } from "./auth/session.ts"
 import { api, Health } from "./contract.ts"
 import { decodeRow, databaseError } from "./data/database.ts"
+import { publicRoutes } from "./http/handlers.ts"
+import type { TokenLimit } from "./http/security.ts"
 import { libraryHandlers } from "./library/handlers.ts"
 import type { StartSync } from "./library/runs.ts"
 import { driveHandlers } from "./onedrive/handlers.ts"
@@ -25,7 +27,7 @@ const health = Effect.fn("Platform.health")(function* () {
 
 const handlers = HttpApiBuilder.group(api, "system", (routes) => routes.handle("health", health))
 
-type Services = SqlClient | StartSync | Layer.Success<ReturnType<typeof providers>>
+type Services = TokenLimit | SqlClient | StartSync | Layer.Success<ReturnType<typeof providers>>
 
 class RequestServices extends Context.Service<RequestServices, Layer.Layer<Services>>()(
   "@throwback/platform/api/RequestServices",
@@ -56,13 +58,21 @@ const routes = HttpApiBuilder.layer(api).pipe(
   Layer.provide(supply),
 )
 
+const external = HttpRouter.toWebHandler(
+  publicRoutes.pipe(Layer.provide(HttpServer.layerServices), Layer.provide(supply)),
+  { disableLogger: true },
+)
+
 const server = HttpRouter.toWebHandler(routes, {
   disableLogger: true,
   routerConfig: { maxParamLength: 1364 },
 })
 
-export const handler = (layer: Layer.Layer<Services>) => {
+const bind = (target: typeof server) => (layer: Layer.Layer<Services>) => {
   const context = RequestServices.context(layer)
 
-  return (request: Request) => Effect.promise(() => server.handler(request, context))
+  return (request: Request) => Effect.promise(() => target.handler(request, context))
 }
+
+export const handler = bind(server)
+export const publicHandler = bind(external)

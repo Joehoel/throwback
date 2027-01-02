@@ -4,8 +4,9 @@ import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { origin, apiTest, encode, readBody } from "../api.fixture.ts"
-import { handler } from "../api.ts"
+import { handler, publicHandler } from "../api.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
+import { TokenLimit } from "../http/security.ts"
 import { StartSync } from "../library/runs.ts"
 import { Preview } from "../protocol/onedrive.ts"
 import { providers } from "../providers.ts"
@@ -135,6 +136,7 @@ export const driveTest = apiTest.extend("drive", ({ db, withDatabase }, { onClea
     const launches: Array<string> = []
 
     const services = Context.make(SqlClient, db).pipe(
+      Context.add(TokenLimit, () => Effect.void),
       Context.add(StartSync, (id) =>
         Effect.sync(() => {
           launches.push(id)
@@ -220,6 +222,7 @@ export const driveTest = apiTest.extend("drive", ({ db, withDatabase }, { onClea
       readPreview,
       request,
       responders,
+      sendPublic: publicHandler(Layer.succeedContext(context)),
       start,
       tokens,
     }
