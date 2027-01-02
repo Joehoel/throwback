@@ -4,7 +4,7 @@ import { HtmlLocator } from "effect/ui/html/testing"
 import { Button } from "../button/button.component.ts"
 import { Container, Section } from "../layout/layout.component.ts"
 import { Notice } from "../typography/typography.component.ts"
-import { Form, MonthField, TextField } from "./form.component.ts"
+import { Choice, Form, MonthField, TextField } from "./form.component.ts"
 
 export const form = make({
   args: { disabled: false, error: "", saved: false, secret: false, value: "" },
@@ -79,4 +79,22 @@ export const month = make({
     }),
   scenarios: { disabled: { args: { disabled: true }, steps: [] }, empty: { args: { value: "" }, steps: [] } },
   title: "Maandkiezer",
+})
+
+export const choice = make({
+  args: { checked: false, disabled: false },
+  render: (h, args) =>
+    Choice(h, {
+      ...args,
+      label: "Voorbeelden bekijken",
+      name: "example",
+      onChange: { checked: !args.checked },
+      type: "checkbox",
+      value: "previews",
+    }),
+  scenarios: {
+    disabled: { args: { disabled: true }, steps: [] },
+    selected: { args: { checked: true }, steps: [] },
+  },
+  title: "Keuze",
 })

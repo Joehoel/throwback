@@ -115,6 +115,16 @@ const overview = (h: H, account: Profile, disabled: boolean) =>
         ],
         h,
       }),
+      Panel(h, {
+        children: [
+          accountSummary({
+            action: Link(h, { disabled, href: Routes.Tokens.href(), label: "API-tokens beheren" }),
+            h,
+            label: "Externe toegang",
+            title: "API-tokens",
+          }),
+        ],
+      }),
       accountPanel({
         children: [
           Heading(h, { children: "Sessies", level: 2 }),

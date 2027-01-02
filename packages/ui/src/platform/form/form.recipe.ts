@@ -115,3 +115,18 @@ export const field = makeOverride(
     },
   },
 })
+
+export const choice = make(makeSingle("Choice"))({
+  base: {
+    root: {
+      alignItems: Align.Center,
+      color: Color.Text,
+      display: Display.Flex,
+      fontFamily: Font.Body,
+      fontSize: TypeSize.Detail,
+      fontWeight: Weight.Medium,
+      gap: Space[2],
+      minHeight: Size.Control,
+    },
+  },
+})

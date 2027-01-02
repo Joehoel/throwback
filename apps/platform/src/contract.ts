@@ -6,6 +6,7 @@ import { library } from "./protocol/library-api.ts"
 import { onedrive } from "./protocol/onedrive.ts"
 import { registration } from "./protocol/registration.ts"
 import { authentication } from "./protocol/session.ts"
+import { tokens } from "./protocol/tokens.ts"
 
 export { Account, Session } from "./protocol/session.ts"
 
@@ -25,6 +26,7 @@ export const api = HttpApi.make("throwback").add(
   registration,
   authentication,
   account,
+  tokens,
   onedrive,
   library,
 )

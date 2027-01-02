@@ -9,6 +9,8 @@ import { Outcome } from "../../feature/accounts/accounts.define.ts"
 import { CheckDatabase } from "../../feature/connection/connection.command.ts"
 import { RequestDrive } from "../../feature/onedrive/onedrive.command.ts"
 import { Outcome as DriveResult } from "../../feature/onedrive/onedrive.define.ts"
+import { RequestTokens } from "../../feature/tokens/tokens.command.ts"
+import { Outcome as TokenResult } from "../../feature/tokens/tokens.define.ts"
 import { Routes } from "../routing/routes.define.ts"
 import { App } from "./application.component.ts"
 
@@ -22,6 +24,7 @@ const application = (url: string, initial: typeof account | null = null) =>
     Router.memory({ restore: false, routes: Routes, url }),
     CheckDatabase.toLayer(() => Effect.succeed({ checkedAt: 1_700_000_000 })),
     RestoreSession.toLayer(() => Effect.succeed(initial)),
+    RequestTokens.toLayer(() => Effect.succeed(TokenResult.Loaded({ tokens: [] }))),
     RequestDrive.toLayer(() =>
       Effect.succeed(DriveResult.Connection({ connection: { _tag: "Disconnected" } })),
     ),
@@ -331,6 +334,26 @@ layer(
       yield* play.expect(HtmlLocator.role("status")).toHaveText("Je sessie is verlopen. Log opnieuw in.")
 
       yield* play.expect(button("OneDrive koppelen")).toBeAbsent()
+    }),
+  )
+})
+
+layer(application("/account/tokens"))((it) => {
+  it.effect("restores the token manager only after signing in", () =>
+    Effect.gen(function* () {
+      const router = yield* Router.Router
+      const play = yield* open()
+
+      expect(router.location().url).toBe("/")
+
+      yield* play.expect(button("Nieuw token")).toBeAbsent()
+
+      yield* play.click(button("Inloggen met passkey"))
+
+      expect(router.location().url).toBe("/account/tokens")
+      expect(play.root.head().title).toBe("API-tokens – Throwback")
+
+      yield* play.expect(button("Nieuw token")).toExist()
     }),
   )
 })

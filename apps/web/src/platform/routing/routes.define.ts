@@ -23,13 +23,14 @@ export const Routes = Route.union({
   Register: Route.make("/register"),
   Sessions: Route.make("/account/sessions"),
   Status: Route.make("/status"),
+  Tokens: Route.make("/account/tokens"),
 })
 
 export const Guest = Routes.subset(["Login", "Register"])
 export const Member = Routes.subset(["Account", "ChangeName", "NewPasskey", "Passkey", "Sessions"])
 
 export const Drive = Routes.subset(["OneDrive", "OneDriveFolders", "OneDriveDisconnect"])
-export const Protected = Schema.Union([Member, Drive])
+export const Protected = Schema.Union([Member, Drive, Routes.subset(["Tokens"])])
 
 export const titles = {
   Account: "Account",
@@ -44,4 +45,5 @@ export const titles = {
   Register: "Account aanmaken",
   Sessions: "Sessies",
   Status: "Systeemstatus",
+  Tokens: "API-tokens",
 } satisfies Record<(typeof Routes.Type)["_tag"], string>

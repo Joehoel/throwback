@@ -1,38 +1,12 @@
-import {
-  browserSupportsWebAuthn,
-  startAuthentication,
-  startRegistration,
-  WebAuthnAbortService,
-} from "@simplewebauthn/browser"
+import { startRegistration } from "@simplewebauthn/browser"
 import { Session } from "@throwback/platform/contract"
 import { Effect, Layer, Schema } from "effect"
 import { HttpApiClientError, HttpApiError } from "effect/http-api"
 import { Command } from "effect/ui"
 
 import { connect, isRateLimited, type Client } from "../../platform/http/client.command.ts"
+import { confirmPasskey, promptPasskey } from "../../platform/http/passkey.command.ts"
 import { Action, Outcome } from "./accounts.define.ts"
-
-const promptPasskey = <A>(operation: () => Promise<A>) =>
-  Effect.suspend(() => {
-    if (!browserSupportsWebAuthn()) {
-      return Effect.fail("Deze browser ondersteunt geen passkeys. Open Throwback in een recente browser.")
-    }
-
-    return Effect.tryPromise({
-      catch: (cause) => {
-        if (cause instanceof Error && cause.name === "InvalidStateError") {
-          return "Deze passkey bestaat al. Kies een ander apparaat of een andere wachtwoordmanager."
-        }
-
-        if (cause instanceof Error && cause.name === "NotSupportedError") {
-          return "Op dit apparaat kun je geen passkey gebruiken. Probeer een ander apparaat."
-        }
-
-        return "De verificatie is geannuleerd of verlopen. Probeer het opnieuw."
-      },
-      try: operation,
-    }).pipe(Effect.onInterrupt(() => Effect.sync(() => WebAuthnAbortService.cancelCeremony())))
-  })
 
 const run = Effect.fn("Accounts.run")(function* (
   { account, authentication, registration }: Client,
@@ -43,7 +17,7 @@ const run = Effect.fn("Accounts.run")(function* (
   switch (action._tag) {
     case "Login": {
       const optionsJSON = yield* authentication.options({ payload: {} })
-      const payload = yield* promptPasskey(() => startAuthentication({ optionsJSON }))
+      const payload = yield* confirmPasskey(optionsJSON)
 
       yield* authentication.verify({ payload })
 
@@ -92,7 +66,7 @@ const run = Effect.fn("Accounts.run")(function* (
       break
     case "Authorize": {
       const optionsJSON = yield* account.reauthenticate({ payload: {} })
-      const payload = yield* promptPasskey(() => startAuthentication({ optionsJSON }))
+      const payload = yield* confirmPasskey(optionsJSON)
       const options = yield* account.authorize({ payload })
 
       return Outcome.Authorized({ name: action.name, options })

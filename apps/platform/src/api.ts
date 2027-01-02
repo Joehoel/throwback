@@ -4,6 +4,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { accountHandlers } from "./account/handlers.ts"
+import { tokenHandlers } from "./account/tokens.ts"
 import { registrationHandlers } from "./auth/registration.ts"
 import { sessionHandlers } from "./auth/session.ts"
 import { api, Health } from "./contract.ts"
@@ -47,6 +48,7 @@ const routes = HttpApiBuilder.layer(api).pipe(
     registrationHandlers,
     sessionHandlers,
     accountHandlers,
+    tokenHandlers,
     driveHandlers,
     libraryHandlers,
   ]),
