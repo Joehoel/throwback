@@ -42,7 +42,7 @@ Voor een eigen distributie neem je de twee publieke ID’s na controle op in
 [android/throwback.properties](../android/throwback.properties). De release bouwt uit
 de beoordeelde commit. Gradle leest geen GitHub-variabelen en start geen deployment.
 De wizard en Gradle lezen de sleutelnamen en de oorspronkelijke tv-ID uit
-[client-properties.json](../infra/client-properties.json). Laat die ID ook bij een
+[throwback.properties](../android/throwback.properties). Laat die ID ook bij een
 eigen distributie staan. De tv gebruikt hem om bestaande aanmeldingen te herkennen
 en MCP mag deze ID nooit gebruiken.
 
@@ -82,7 +82,7 @@ mag beheren. Er is geen Azure CLI of client secret nodig.
    de publieke ID’s lokaal klaar. GitHub krijgt een afzonderlijk plan en een tweede
    bevestiging. Trek tijdelijke beheerrechten na afloop weer in.
 
-De [applicatiestack](../infra/Registrations.ts) beheert de naam, het accounttype,
+De [applicatiestack](../apps/tv-setup/src/registrations.ts) beheert de naam, het accounttype,
 publieke clientflows, v2-tokens en gedelegeerde Graph-machtigingen. Entra staat voor
 registraties met uitsluitend persoonlijke Microsoft-accounts geen service principal
 toe. Alleen de deployment-app krijgt er een in de eigen tenant. De tv vraagt
@@ -110,7 +110,7 @@ kan ook door andere workflows op die branch worden aangevraagd.
    alleen de standaard [GitHub OIDC-subjects](https://docs.github.com/en/actions/reference/security/oidc)
    op github.com ondersteund, met of zonder onveranderlijke numerieke ID’s.
 2. Kies GitHub in de wizard. Vul `eigenaar/repository` in en controleer het subject en
-   de goedkeurder. De [bootstrap](../infra/GitHubBootstrap.ts) maakt de deployment-app,
+   de goedkeurder. De [bootstrap](../apps/tv-setup/src/github/github-bootstrap.ts) maakt de deployment-app,
    service principal, eigenaarschap van beide apps en de federatieve koppeling aan.
    Controleer na afloop de GitHub-omgeving. Verwijder het tijdelijke token uit je
    shell en trek het in.
@@ -171,7 +171,7 @@ Graph-applicatierechten uitdelen.
 Gebruik Node 24 voor Vitest en Bun 1.5.0 voor de lockfile. De tests voeren de
 Alchemy-planner en providers uit met gesimuleerde HTTP-antwoorden.
 
-De [infra-README](../infra/README.md) beschrijft de controle van deze map. Voor Android
+De [setup-README](../apps/tv-setup/README.md) beschrijft de controle van deze map. Voor Android
 draai je `./gradlew verify` vanuit `android`.
 
 Controleer voor live acceptatie met wegwerpregistraties in een testtenant en

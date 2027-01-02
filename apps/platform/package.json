@@ -1,0 +1,32 @@
+{
+  "name": "@throwback/platform",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts",
+    "./library": "./src/protocol/library.ts",
+    "./library/service": "./src/library/service.ts",
+    "./onedrive": "./src/protocol/onedrive.ts",
+    "./passkeys": "./src/protocol/passkeys.ts"
+  },
+  "dependencies": {
+    "@effect/sql-d1": "4.2.2",
+    "@simplewebauthn/server": "14.2.1",
+    "effect": "catalog:",
+    "oauth4webapi": "3.8.9"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/sql": "2.0.0-beta.88",
+    "@cloudflare/workers-types": "5.20261229.1",
+    "@distilled.cloud/microsoft": "1.0.0-rc.25",
+    "@effect/platform-bun": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@throwback/entra": "workspace:*",
+    "alchemy": "2.0.0-beta.88",
+    "miniflare": "5.20261217.1",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

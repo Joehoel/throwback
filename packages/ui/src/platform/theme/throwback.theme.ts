@@ -1,0 +1,80 @@
+import { make } from "@weft/design-system/theme"
+import { Layer } from "effect"
+
+import { tokens } from "./contract.token.ts"
+
+const { Color, Duration, Font, Shadow, Size, Space, TypeSize, Viewport, Weight } = tokens
+
+export const throwback = make(tokens, {
+  default: true,
+  layer: Layer.mergeAll(
+    Layer.succeed(Color, {
+      accent: "#ff9f4b",
+      accentPressed: "#f48a36",
+      border: "#fff1d664",
+      clear: "#0000",
+      danger: "#ff927e",
+      error: "#ff6641",
+      focus: "#ff933b",
+      highlight: "#ffb778",
+      hover: "#fff1d611",
+      ink: "#22170f",
+      muted: "#c0bdb8",
+      pending: "#ffc34d",
+      pressed: "#fff1d626",
+      raised: "#202329",
+      success: "#9adeb0",
+      surface: "#15171c",
+      text: "#fff1d6",
+    }),
+    Layer.succeed(Space, {
+      1: "0.25rem",
+      10: "2.5rem",
+      12: "3rem",
+      16: "4rem",
+      2: "0.5rem",
+      3: "0.75rem",
+      4: "1rem",
+      5: "1.25rem",
+      6: "1.5rem",
+      8: "2rem",
+    }),
+    Layer.succeed(Size, {
+      access: "22rem",
+      content: "64rem",
+      control: "3rem",
+      gutter: 16,
+      headerLogo: "10rem",
+      icon: "1.25rem",
+      iconButton: 48,
+      indicator: "0.5625rem",
+      line: 1,
+      logo: "13.5rem",
+      panel: "1.375rem",
+      pill: "999rem",
+      previewHeight: "8.5rem",
+      previewWidth: "9rem",
+      profile: "39rem",
+      radius: "0.875rem",
+      ring: 2,
+    }),
+    Layer.succeed(Viewport, {
+      bottom: "8dvh",
+      headerLogo: "32vw",
+      screen: "100dvh",
+    }),
+    Layer.succeed(Duration, { press: "140 millis" }),
+    Layer.succeed(Font, { body: ["DM Sans Variable", "sans-serif"] }),
+    Layer.succeed(TypeSize, {
+      body: "1rem",
+      detail: "0.9375rem",
+      display: "2rem",
+      label: "0.875rem",
+      smallDisplay: "1.75rem",
+      title: "1.3125rem",
+    }),
+    Layer.succeed(Weight, { medium: 560, regular: 400, strong: 580 }),
+    Layer.succeed(Shadow, { indicator: "0 0 0 5px #fff1d60d" }),
+  ),
+  name: "throwback",
+})

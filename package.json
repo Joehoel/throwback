@@ -1,6 +1,47 @@
 {
+  "name": "throwback",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
   "scripts": {
-    "setup": "cd infra && bun install --production --frozen-lockfile --ignore-scripts && bun run setup.ts"
+    "prepare": "vp config --no-agent",
+    "check": "vp run verify",
+    "setup": "bun install --filter @throwback/tv-setup --production --frozen-lockfile --ignore-scripts && cd apps/tv-setup && bun run src/main.ts",
+    "lsp": "effect-tsgo tsrs --lsp --stdio"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.81.1",
+    "@interfere/landmines": "0.5.0",
+    "@kndwin/reed": "https://pkg.pr.new/kndwin/reed/@kndwin/reed@97b7fae",
+    "@nkzw/oxlint-config": "4.2.1",
+    "@types/bun": "1.5.0",
+    "effect": "catalog:",
+    "eslint-plugin-perfectionist": "5.14.0",
+    "typescript": "7.1.2",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "overrides": {
+    "@distilled.cloud/aws": "1.0.0-rc.25",
+    "@distilled.cloud/core": "1.0.0-rc.25",
+    "@distilled.cloud/github": "1.0.0-rc.25",
+    "@distilled.cloud/s3": "1.0.0-rc.25",
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "packageManager": "bun@1.5.0",
+  "catalog": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vitest": "5.1.2",
+    "vite-plus": "1.12.0",
+    "effect": "4.2.2",
+    "@effect/platform-bun": "4.2.2",
+    "@effect/platform-node": "4.2.2",
+    "@effect/vitest": "4.2.2"
   }
 }

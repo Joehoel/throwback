@@ -1,0 +1,24 @@
+{
+  "name": "@throwback/entra",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./application": "./src/application.ts",
+    "./deployment": "./src/deployment.ts",
+    "./errors": "./src/errors.ts",
+    "./graph": "./src/graph.ts",
+    "./ids": "./src/ids.ts",
+    "./manifest": "./src/manifest.ts",
+    "./testing": "./test/graph.ts"
+  },
+  "dependencies": {
+    "@distilled.cloud/microsoft": "1.0.0-rc.25",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "vitest": "catalog:"
+  }
+}

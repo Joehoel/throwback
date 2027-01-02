@@ -16,11 +16,11 @@ De applicatiestack leest de werkelijke configuratie op ID, ook op een schone run
 Een onveranderlijke sleutel maakt een onderbroken creatie herstelbaar. Verwijderen
 vereist menselijke controle. Zo volstaat lokale state voor de optionele bootstrap.
 
-[LocalClients](../../infra/LocalClients.ts) verzorgt de lokale opslag en
-[Registrations](../../infra/Registrations.ts) het beheer. Eén schema valideert de publieke
+[LocalClients](../../apps/tv-setup/src/local-clients.ts) verzorgt de lokale opslag en
+[Registrations](../../apps/tv-setup/src/registrations.ts) het beheer. Eén schema valideert de publieke
 ID’s in de wizard, het bestand en CI. De authenticatielaag levert de SDK-credentials
 aan de providers. Tokens blijven zo buiten de resourcedefinities en de opgeslagen
-state. [Deployment](../../infra/Deployment.ts) houdt de Alchemy-scope open van
+state. [Deployment](../../packages/entra/src/deployment.ts) houdt de Alchemy-scope open van
 planning tot bevestiging en uitvoering. Zo past Alchemy precies het beoordeelde
 plan toe.
 

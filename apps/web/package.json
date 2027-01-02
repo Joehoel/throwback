@@ -1,0 +1,17 @@
+{
+  "name": "@throwback/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@simplewebauthn/browser": "14.2.0",
+    "@throwback/platform": "workspace:*",
+    "@throwback/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

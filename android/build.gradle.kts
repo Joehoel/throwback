@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.room) apply false
 }
 
-// Keep repository tests and their dependencies separate from both products.
+// Keep repository tests and their dependencies separate from the Android application.
 kotlin { jvmToolchain(21) }
 
 dependencies {
@@ -44,11 +44,8 @@ tasks.register("checkDocumentation") {
 }
 
 tasks.register("verify") {
-    dependsOn(":core:test", ":onedrive:test", ":mcp:test", ":mcp:installDist")
     group = "verification"
-    description = "Run repository checks, unit tests, Android lint, APK checks and desktop packaging."
-    dependsOn("checkDocumentation", ":test")
-    dependsOn(":app:test", ":remote:test", ":tv:test", ":app:lintDebug")
-    // testApks also assembles the app and instrumentation debug APKs.
-    dependsOn(":tv:testApks", ":tv:bundleCli")
+    description = "Run repository checks, Android tests, lint and APK builds."
+    dependsOn("checkDocumentation", ":test", ":core:test", ":onedrive:test", ":remote:test")
+    dependsOn(":app:test", ":app:lintDebug", ":app:assembleDebug", ":app:assembleDebugAndroidTest")
 }

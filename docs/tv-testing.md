@@ -95,7 +95,7 @@ The repository checks run `:tv:testApks` offline against the debug app and
 instrumentation APKs. The device suite leaves its `.fixture` build in the release output.
 Run `./gradlew :app:assembleRelease` from `android` before installing a local release build.
 
-Use the [Throwback CLI](../android/tv/src/bundle/README.md#connect-a-tv) to save a
+Use the Throwback CLI to save a
 test device as `test-tv`. From the repository root, compare the local debug
 build and the official release with the installed app.
 

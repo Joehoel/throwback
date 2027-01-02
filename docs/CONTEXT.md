@@ -1,7 +1,7 @@
 # Throwback
 
 De familie bekijkt Foto’s uit OneDrive via de Fotoshow op Android TV. De optionele
-[Throwback CLI](../android/tv/src/bundle/README.md) bedient de Fotoshow rechtstreeks
+Throwback CLI bedient de Fotoshow rechtstreeks
 of via een lokale MCP-server. Voor het beheer van de Bibliotheek is er een
 [aparte MCP-server](design/mcp-server.md). De TV-app werkt zelfstandig.
 

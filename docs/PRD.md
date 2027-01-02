@@ -33,7 +33,7 @@ De familie heeft tienduizenden foto's, gecureerd met titels en jaartallen. De sc
 
 De [ADR's](adr/README.md) leggen de dragende beslissingen vast. Het
 [ontwerp van de Fotoshow](design/fotoshow.md) beschrijft de speler en de fotobronnen.
-Distributie loopt via GitHub-releases en de [Throwback CLI](../android/tv/src/bundle/README.md). Geen Play Store.
+Distributie loopt via GitHub-releases. Geen Play Store.
 
 ## Risico's & mitigaties
 

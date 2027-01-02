@@ -42,7 +42,7 @@ class ReleasePolicyTest {
 
     @Test
     fun `signing secrets and publishing permissions stay in separate jobs`() {
-        assertEquals(setOf("verify", "cli", "device", "sign", "publish"), jobs.keys)
+        assertEquals(setOf("verify", "device", "sign", "publish"), jobs.keys)
         assertEquals(mapOf("contents" to "read"), workflow["permissions"])
         assertFalse("secrets." in workflow.filterKeys { it != "jobs" }.toString())
         val sign = jobs["sign"] as Mapping
@@ -55,8 +55,7 @@ class ReleasePolicyTest {
         assertEquals(emptyMap<String, String>(), sign["permissions"])
         assertFalse("checkout@" in sign.toString())
         assertFalse("gradlew" in sign.toString())
-        assertEquals("verify", (jobs["cli"] as Mapping)["needs"])
-        assertEquals(listOf("verify", "sign", "cli"), publish["needs"])
+        assertEquals(listOf("verify", "sign"), publish["needs"])
         assertEquals(mapOf("contents" to "write"), publish["permissions"])
         val release = publish.steps().single { "gh release create" in it["run"].toString() }
         val env = release["env"] as Mapping
@@ -64,7 +63,8 @@ class ReleasePolicyTest {
         assertEquals(expression("needs.verify.outputs.tag_object"), env["TAG_OBJECT"])
         val script = release["run"] as String
         assertTrue("--verify-tag" in script)
-        assertTrue("desktop/throwback-*.zip" in script)
+        assertTrue("throwback-\$TAG.apk" in script)
+        assertFalse(".zip" in script)
         assertTrue("\$TAG_OBJECT" in script.substringBefore("gh release create"))
         for ((name, value) in jobs) {
             val job = value as Mapping
@@ -72,7 +72,7 @@ class ReleasePolicyTest {
                 assertFalse("$name has an environment", "environment" in job)
                 assertFalse("$name references secrets", "secrets." in job.toString())
             }
-            if (name in setOf("verify", "cli", "device")) assertFalse("permissions" in job)
+            if (name in setOf("verify", "device")) assertFalse("permissions" in job)
         }
     }
 }
