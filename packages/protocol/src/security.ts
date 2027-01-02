@@ -1,4 +1,4 @@
-import { Context, type Redacted, Schema } from "effect"
+import { Array as Arr, Context, type Redacted, Schema } from "effect"
 import { HttpApiMiddleware, HttpApiSecurity } from "effect/http-api"
 
 import { errors } from "./errors.ts"
@@ -12,6 +12,11 @@ export const Scope = Schema.Literals([
 ])
 
 export type Scope = typeof Scope.Type
+
+export const GrantedScopes = Schema.Array(Scope).check(
+  Schema.isUnique(),
+  Schema.makeFilter((values) => Arr.contains(values, "library:read")),
+)
 
 export class BearerToken extends Context.Service<BearerToken, Redacted.Redacted<string>>()(
   "@throwback/protocol/security/BearerToken",

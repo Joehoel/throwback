@@ -28,6 +28,7 @@ export const workerConfig = () =>
       },
       DB: { type: "d1" },
       LIBRARY_LIMIT: { namespace: String(library.namespaceId), simple: library.simple, type: "rate-limit" },
+      OAUTH_KV: { type: "kv" },
     },
     manifest: {
       mainModule: "worker.js",

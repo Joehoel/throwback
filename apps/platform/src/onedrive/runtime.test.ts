@@ -3,58 +3,14 @@ import { NodeServices } from "@effect/platform-node"
 import { expect, makeMethods, test } from "@effect/vitest"
 import { Array as Arr, Effect, Layer, Record, Schedule, Schema, String as Str } from "effect"
 import { Miniflare, Response as WorkerResponse, type Request as WorkerRequest } from "miniflare"
-import { build } from "vite-plus"
 
 import { encode, json, origin, readBody } from "../api.fixture.ts"
 import { migrate, workerConfig } from "../data/database.fixture.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
 import { Photos, Source, SyncRun } from "../protocol/library.ts"
 import { Preview } from "../protocol/onedrive.ts"
+import { manifest, platformBundle } from "../worker.fixture.ts"
 import { bindings, microsoft } from "./drive.fixture.ts"
-
-const manifest = (
-  mainModule: string,
-  scripts: ReadonlyArray<{ readonly content: string; readonly path: string }>,
-) => ({
-  mainModule,
-  modules: Record.fromIterableWith(scripts, ({ content, path }) => [
-    path,
-    { contents: content, type: "esm" as const },
-  ]),
-})
-
-const platformBundle = Effect.gen(function* () {
-  const output = yield* Effect.promise(() =>
-    build({
-      build: {
-        lib: { entry: import.meta.dirname + "/../worker.ts", formats: ["es"] },
-        minify: false,
-        target: "esnext",
-        write: false,
-      },
-      configFile: false,
-      envFile: false,
-      logLevel: "silent",
-    }),
-  )
-
-  const result = Arr.isArray(output) ? output[0] : output
-
-  if (!("output" in result)) {
-    return yield* Effect.die("Expected a Worker bundle")
-  }
-
-  const chunks = Arr.filter(result.output, (chunk) => chunk.type === "chunk")
-  const entries = Arr.filter(chunks, (chunk) => chunk.isEntry)
-
-  if (entries.length !== 1 || chunks.length !== result.output.length) {
-    return yield* Effect.die("Expected one Worker entry and JavaScript modules")
-  }
-
-  const scripts = Arr.map(chunks, ({ code, fileName }) => ({ content: code, path: fileName }))
-
-  return { ...workerConfig(), manifest: manifest(entries[0].fileName, scripts) }
-})
 
 const modules = Schema.decodeUnknownEffect(
   Schema.NonEmptyArray(Schema.Struct({ content: Schema.String, path: Schema.String })),
@@ -83,13 +39,13 @@ const workflowManifest = Effect.gen(function* () {
 
   const scripts = yield* modules(Arr.filter(files, (file) => Str.endsWith(file.path, ".js")))
 
-  return manifest(scripts[0].path, scripts)
+  return manifest({ mainModule: scripts[0].path, scripts })
 })
 
 const workers = Effect.gen(function* () {
   const services = yield* Layer.build(NodeServices.layer)
 
-  return yield* Effect.all({ config: platformBundle, workflow: workflowManifest }, { concurrency: 2 }).pipe(
+  return yield* Effect.all({ config: platformBundle(), workflow: workflowManifest }, { concurrency: 2 }).pipe(
     Effect.provideContext(services),
   )
 }).pipe(Effect.scoped)

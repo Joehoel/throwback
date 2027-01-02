@@ -3,6 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/htt
 
 import { account } from "./protocol/account.ts"
 import { library } from "./protocol/library-api.ts"
+import { oauth } from "./protocol/oauth.ts"
 import { onedrive } from "./protocol/onedrive.ts"
 import { registration } from "./protocol/registration.ts"
 import { authentication } from "./protocol/session.ts"
@@ -27,6 +28,7 @@ export const api = HttpApi.make("throwback").add(
   authentication,
   account,
   tokens,
+  oauth,
   onedrive,
   library,
 )

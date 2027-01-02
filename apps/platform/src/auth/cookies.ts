@@ -46,3 +46,4 @@ const secret = (key: string, maxAge: Duration.Duration) => {
 export const challengeCookie = secret("__Host-throwback-challenge", challengeLifetime)
 export const takeChallengeCookie = challengeCookie.read.pipe(Effect.tap(challengeCookie.clear))
 export const sessionCookie = secret("__Host-throwback-session", sessionLifetime)
+export const consentCookie = secret("__Host-throwback-consent", challengeLifetime)
