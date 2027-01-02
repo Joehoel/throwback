@@ -13,6 +13,7 @@ import { TokenLimit } from "./http/security.ts"
 import { failure } from "./library/boundary.ts"
 import { StartSync } from "./library/runs.ts"
 import { contentType, requestLimit } from "./limits.ts"
+import { metadata, resourcePath } from "./oauth/resource.ts"
 import { metadataPath, protocol, tokenPath } from "./oauth/server.ts"
 import { oauth } from "./protocol/oauth.ts"
 import { onedrive } from "./protocol/onedrive.ts"
@@ -46,10 +47,15 @@ export const serve = Effect.fn("Platform.serve")(function* (
   const versioned = pathname === prefix || Str.startsWith(pathname, prefix + "/")
   const authorization = pathname === oauth.endpoints.authorize.path
   const endpoint = pathname === metadataPath || pathname === tokenPath
+  const resource = pathname === resourcePath
   const writing = !versioned && !endpoint && request.method !== "GET"
 
-  if ((endpoint || authorization) && origin !== AUTH_ORIGIN) {
+  if ((versioned || resource || endpoint || authorization) && origin !== AUTH_ORIGIN) {
     return new Response(null, { headers: noStore, status: 404 })
+  }
+
+  if (resource) {
+    return metadata({ method: request.method, origin })
   }
 
   if (writing) {
@@ -110,7 +116,9 @@ export const serve = Effect.fn("Platform.serve")(function* (
         pathname === documentation.path ? documentation.serve(request) : publicHandler(services)(request),
       ),
       Effect.catch(problem),
-      Effect.flatMap(publicResponse),
+      Effect.flatMap((response) =>
+        publicResponse(response, { origin: AUTH_ORIGIN, supplied: request.headers.has("Authorization") }),
+      ),
     )
   }
 

@@ -9,7 +9,7 @@ import { authenticate } from "../auth/bearer.ts"
 import { CurrentPrincipal } from "../library/access.ts"
 import type { LibraryError } from "../library/boundary.ts"
 import { library } from "../library/operations.ts"
-import { authorization, TokenLimit } from "./security.ts"
+import { authorization, invalidToken, TokenLimit } from "./security.ts"
 
 const errors = {
   AccessDenied: Problem.Forbidden,
@@ -25,7 +25,7 @@ const principal = Effect.gen(function* () {
 
   const { id, principal } = yield* authenticate(credential).pipe(
     Effect.mapError((error) =>
-      error._tag === "Unauthorized" ? Problem.InvalidToken.make({}) : Problem.Unavailable.make({}),
+      error._tag === "Unauthorized" ? invalidToken() : Problem.Unavailable.make({}),
     ),
   )
 

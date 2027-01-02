@@ -5,6 +5,7 @@ import { exampleId, examples, requests } from "./examples.ts"
 import { limit, defaultLimit } from "./pagination.ts"
 import { revision } from "./photo.ts"
 import { PhotoQuery } from "./photos.ts"
+import type { Scope } from "./security.ts"
 
 const parameters = {
   limit: { ...Schema.toJsonSchemaDocument(limit).schema, default: defaultLimit, examples: [25] },
@@ -84,6 +85,8 @@ export const documentOperation = (operation: Partial<OpenApi.OpenAPISpecOperatio
 
   responses[401].headers = challenge
 
+  responses[403].headers = challenge
+
   responses[429].headers = retry
 
   responses[503].headers = retry
@@ -103,39 +106,56 @@ const openResponse = (schema: unknown): void => {
   }
 }
 
-export const allowResponseExtensions = (spec: Partial<OpenApi.OpenAPISpec>) => {
-  const { components, paths } = spec
+const scopes = {
+  "groups:write": "Create, update and remove photo groups",
+  "library:read": "Read sources, photo metadata including locations, and groups",
+  "metadata:write": "Correct photo titles, locations and orientations",
+  "previews:read": "View photo previews",
+  "sync:write": "Start source synchronization",
+} satisfies Record<Scope, string>
 
-  if (components === undefined || paths === undefined) {
-    return spec
-  }
+export const documentApi =
+  (urls: { authorizationUrl: string; tokenUrl: string }) => (spec: Partial<OpenApi.OpenAPISpec>) => {
+    const { components, paths } = spec
 
-  const inputs = MutableHashSet.empty<string>()
-
-  const onReference = (ref: string) => {
-    const name = Str.replace(ref, "#/components/schemas/", "")
-    const schema = components.schemas[name]
-
-    if (schema !== undefined && !MutableHashSet.has(inputs, name)) {
-      MutableHashSet.add(inputs, name)
-
-      JsonSchema.fromSchemaOpenApi3_1(schema, { onReference })
+    if (components === undefined || paths === undefined) {
+      return spec
     }
-  }
 
-  for (const path of Record.values(paths)) {
-    for (const action of [path.post, path.put, path.patch, path.delete]) {
-      for (const media of Record.values(action?.requestBody?.content ?? {})) {
-        JsonSchema.fromSchemaOpenApi3_1(media.schema, { onReference })
+    Object.assign(components.securitySchemes, {
+      oauth: {
+        description: "Registered clients only. Use PKCE S256 and the absolute /api/v1 URL as resource.",
+        flows: { authorizationCode: { ...urls, scopes } },
+        type: "oauth2",
+      },
+    })
+
+    const inputs = MutableHashSet.empty<string>()
+
+    const onReference = (ref: string) => {
+      const name = Str.replace(ref, "#/components/schemas/", "")
+      const schema = components.schemas[name]
+
+      if (schema !== undefined && !MutableHashSet.has(inputs, name)) {
+        MutableHashSet.add(inputs, name)
+
+        JsonSchema.fromSchemaOpenApi3_1(schema, { onReference })
       }
     }
-  }
 
-  for (const [name, schema] of Record.toEntries(components.schemas)) {
-    if (!MutableHashSet.has(inputs, name)) {
-      openResponse(schema)
+    for (const path of Record.values(paths)) {
+      for (const action of [path.post, path.put, path.patch, path.delete]) {
+        for (const media of Record.values(action?.requestBody?.content ?? {})) {
+          JsonSchema.fromSchemaOpenApi3_1(media.schema, { onReference })
+        }
+      }
     }
-  }
 
-  return spec
-}
+    for (const [name, schema] of Record.toEntries(components.schemas)) {
+      if (!MutableHashSet.has(inputs, name)) {
+        openResponse(schema)
+      }
+    }
+
+    return spec
+  }

@@ -1,11 +1,11 @@
 import { Problem } from "@throwback/protocol/errors"
 import { Authorization, BearerToken } from "@throwback/protocol/security"
-import { Context, Effect, Layer, Redacted, Schema, Record } from "effect"
+import { Context, Effect, Layer, Redacted, Record } from "effect"
 import { HttpServerRequest, HttpServerRespondable } from "effect/http"
 import { HttpApiError } from "effect/http-api"
 
+import { isCredential } from "../auth/bearer.ts"
 import { contentType } from "../limits.ts"
-import { secret } from "../protocol/tokens.ts"
 
 type Limited = InstanceType<typeof Problem.RateLimited | typeof Problem.Unavailable>
 
@@ -13,14 +13,18 @@ export class TokenLimit extends Context.Service<TokenLimit, (id: string) => Effe
   "@throwback/platform/http/security/TokenLimit",
 ) {}
 
-const valid = Schema.is(secret)
+export const invalidToken = () =>
+  Problem.InvalidToken.make({
+    detail: "Send an OAuth access token or a personal access token in the Bearer authorization header.",
+  })
+
 const invalid = HttpApiError.BadRequestProblem.make({ detail: "Request validation failed" })
 
 export const authorization = Layer.succeed(Authorization, {
   personalToken: (operation, { credential, endpoint }) =>
     Effect.gen(function* () {
-      if (!credential.pipe(Redacted.value, valid)) {
-        return yield* Problem.InvalidToken.make({})
+      if (!credential.pipe(Redacted.value, isCredential)) {
+        return yield* invalidToken()
       }
 
       const request = yield* HttpServerRequest.HttpServerRequest

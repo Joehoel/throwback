@@ -11,7 +11,7 @@ import {
 import { CorrectPhoto } from "./correction.ts"
 import { bodyErrors, Problem } from "./errors.ts"
 import { ChangeGroup, CreateGroup, Group, GroupDetails, GroupQuery, Groups } from "./groups.ts"
-import { allowResponseExtensions, documentOperation } from "./openapi.ts"
+import { documentApi, documentOperation } from "./openapi.ts"
 import { id, PhotoDetails, revision, Thumbnail } from "./photo.ts"
 import { PhotoQuery, Photos } from "./photos.ts"
 import { Authorization, RequiredScope, type Scope } from "./security.ts"
@@ -19,17 +19,21 @@ import { Source } from "./sources.ts"
 import { SyncRun } from "./sync.ts"
 
 export const prefix = "/api/v1"
+export const oauthEndpoints = { authorizationUrl: "/oauth/authorize", tokenUrl: "/oauth/token" } as const
 const params = { id }
 
-const operation = (summary: string, description: string, scope: Scope = "library:read") =>
-  OpenApi.annotations({
+const operation = (summary: string, description: string, scope: Scope = "library:read") => {
+  const scopes = scope === "library:read" ? [scope] : ["library:read", scope]
+
+  return OpenApi.annotations({
     description:
       description +
       (scope === "library:read" ? " Requires library:read." : " Requires library:read and " + scope + "."),
-    override: { "x-throwback-scopes": scope === "library:read" ? [scope] : ["library:read", scope] },
+    override: { security: [{ personalToken: [] }, { oauth: scopes }], "x-throwback-scopes": scopes },
     summary,
     transform: documentOperation,
   }).pipe(Context.add(RequiredScope, scope))
+}
 
 const sources = HttpApiGroup.make("sources").add(
   HttpApiEndpoint.get("list", "/sources", { success: Schema.Array(Source) }).annotateMerge(
@@ -145,13 +149,13 @@ export const publicApi = HttpApi.make("throwback-public")
   .annotateMerge(
     OpenApi.annotations({
       description:
-        "Search, group and curate your personal photo library. Create a personal access token in your account and send it as a Bearer token. Browser sessions are not accepted. " +
+        "Search, group and curate your personal photo library. Use a Bearer token from a registered OAuth client (authorization code with S256 PKCE) or create a personal access token in your account. Browser sessions are not accepted. " +
         "Times expressed as integers are Unix seconds. Ignore additional fields in responses. Send JSON bodies of at most 64 KiB. " +
         "Request validation can return an input error before the token and its permissions have been verified. " +
-        "Rate limits apply per IP and per token. On 429 or 503, wait for the number of seconds in Retry-After.",
+        "Rate limits apply per IP and per personal token or OAuth connection. On 429 or 503, wait for the number of seconds in Retry-After.",
       servers: [{ url: "/" }],
       title: "Throwback API",
-      transform: allowResponseExtensions,
+      transform: documentApi(oauthEndpoints),
       version: "1.0.0",
     }),
   )

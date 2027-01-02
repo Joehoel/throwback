@@ -1,3 +1,4 @@
+import { oauthEndpoints } from "@throwback/protocol"
 import { id } from "@throwback/protocol/photo"
 import { GrantedScopes } from "@throwback/protocol/security"
 import { Schema } from "effect"
@@ -27,7 +28,7 @@ const params = { id }
 const empty = Schema.Struct({})
 
 export const oauth = HttpApiGroup.make("oauth").add(
-  HttpApiEndpoint.get("authorize", "/oauth/authorize"),
+  HttpApiEndpoint.get("authorize", oauthEndpoints.authorizationUrl),
   HttpApiEndpoint.post("open", "/api/oauth/requests/:id/open", {
     error,
     params,
