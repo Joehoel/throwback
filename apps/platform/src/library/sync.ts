@@ -3,7 +3,6 @@ import { Base64Url } from "effect/encoding"
 
 import { hash } from "../auth/crypto.ts"
 import type { SyncInput } from "../protocol/sync.ts"
-import type { AccountSession } from "../sources/session.ts"
 import { failure } from "./boundary.ts"
 import { catalog, type Catalog } from "./catalogs.ts"
 import { PhotoSources } from "./provider.ts"
@@ -117,11 +116,10 @@ export const advance = Effect.fn("Library.advance")(function* (scan: Catalog) {
 })
 
 export const syncStep = Effect.fn("Library.syncStep")(function* (
-  session: AccountSession,
   sourceId: string,
   { checkpoint, restart = false }: typeof SyncInput.Type,
 ) {
-  const scan = yield* catalog(session, sourceId)
+  const scan = yield* catalog(sourceId)
 
   if (scan.runId !== null || checkpoint !== scan.checkpoint) {
     return yield* failure("Stale")

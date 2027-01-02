@@ -1,8 +1,7 @@
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 
-import { owner } from "../data/database.ts"
-import type { AccountSession } from "../sources/session.ts"
+import { ActiveAccount } from "./access.ts"
 import { decode, failure, databaseError } from "./boundary.ts"
 import { PhotoSources, Selection } from "./provider.ts"
 
@@ -16,13 +15,9 @@ const decodeReference = decode(
   }),
 )
 
-export const preview = Effect.fn("Library.preview")(function* (
-  session: AccountSession,
-  id: string,
-  revision: number,
-) {
+export const preview = Effect.fn("Library.preview")(function* (id: string, revision: number) {
   const sql = yield* SqlClient
-  const account = yield* owner(session.token)
+  const account = yield* ActiveAccount
 
   const [row] =
     yield* sql`SELECT account_id AS accountId, provider, source_id AS sourceId, collection_id AS collectionId, connection_id AS connectionId,

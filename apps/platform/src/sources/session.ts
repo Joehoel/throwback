@@ -25,3 +25,6 @@ export type SourceAccount = Pick<SourceSession, "accountId" | "provider">
 
 export const sourceSession = (provider: string) =>
   Effect.map(accountSession, (session) => ({ ...session, provider }))
+
+export const sessionAuthority = ({ token }: AccountSession) =>
+  ({ account: owner(token), scopes: "full" }) as const

@@ -442,3 +442,36 @@ it.live(
       expect(Arr.map((yield* library.photos()).photos, (item) => item.name)).toEqual([picture(1).name])
     }),
 )
+
+it.live("discards a thumbnail if the session was revoked during download", ({ db, drive, library }) =>
+  Effect.gen(function* () {
+    yield* library.scan()
+
+    const [photo] = (yield* library.photos()).photos
+
+    drive.responders.set("/preview", () =>
+      db`DELETE FROM sessions`.pipe(
+        Effect.orDie,
+        Effect.as(
+          new Response(new Uint8Array([255, 216, 255, 217]), { headers: { "Content-Type": "image/jpeg" } }),
+        ),
+      ),
+    )
+
+    expect((yield* library.preview(photo.id, photo.revision)).status).toBe(409)
+  }),
+)
+
+it.live(
+  "discards a page if the session was revoked during manual sync",
+  ({ db, drive, library, withDatabase }) =>
+    Effect.gen(function* () {
+      drive.responders.set("/items/camera/children", () =>
+        db`DELETE FROM sessions`.pipe(Effect.orDie, Effect.as(Response.json({ value: [picture(2)] }))),
+      )
+
+      expect((yield* library.sync()).status).toBe(409)
+
+      yield* checkRows("photos", 0)
+    }).pipe(withDatabase),
+)

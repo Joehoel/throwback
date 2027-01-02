@@ -2,9 +2,8 @@ import { Context, Duration, Effect, Schedule, Schema } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { identifier } from "../auth/crypto.ts"
-import { owner } from "../data/database.ts"
 import { SyncRun, type SyncInput, type SyncFailure } from "../protocol/sync.ts"
-import type { AccountSession } from "../sources/session.ts"
+import { ActiveAccount } from "./access.ts"
 import { decode, failure, databaseError, type LibraryError } from "./boundary.ts"
 import { connectedCatalogs } from "./catalogs.ts"
 import { logOutcome, syncLog } from "./telemetry.ts"
@@ -28,9 +27,9 @@ const readCurrent = decode(
   }),
 )
 
-const latest = Effect.fnUntraced(function* (token: Uint8Array, sourceId: string) {
+const latest = Effect.fnUntraced(function* (sourceId: string) {
   const sql = yield* SqlClient
-  const account = yield* owner(token)
+  const account = yield* ActiveAccount
 
   return sql`SELECT r.id, r.initial_checkpoint AS initial, c.checkpoint, r.restart, r.status, r.error, r.pages, r.changed,
              r.updated_at <= unixepoch()-${inactivity} AS overdue,
@@ -39,11 +38,8 @@ const latest = Effect.fnUntraced(function* (token: Uint8Array, sourceId: string)
       WHERE s.account_id = (${account}) AND s.source_id = ${sourceId}`
 })
 
-export const syncStatus = Effect.fn("Library.syncStatus")(function* (
-  { token }: AccountSession,
-  sourceId: string,
-) {
-  const status = yield* latest(token, sourceId)
+export const syncStatus = Effect.fn("Library.syncStatus")(function* (sourceId: string) {
+  const status = yield* latest(sourceId)
   const [row] = yield* status.pipe(databaseError)
 
   if (row === undefined) {
@@ -54,14 +50,14 @@ export const syncStatus = Effect.fn("Library.syncStatus")(function* (
 })
 
 export const startSync = Effect.fn("Library.startSync")(function* (
-  session: AccountSession,
   sourceId: string,
-  { checkpoint, restart = false }: typeof SyncInput.Type,
+  options?: typeof SyncInput.Type,
 ) {
+  const { checkpoint, restart = false } = options ?? {}
   const id = yield* identifier
 
   const sql = yield* SqlClient
-  const account = yield* owner(session.token)
+  const account = yield* ActiveAccount
 
   const [, [row]] = yield* sql
     .batch([
@@ -69,15 +65,18 @@ export const startSync = Effect.fn("Library.startSync")(function* (
         SELECT c.id, ${id}, c.connection_id, c.checkpoint, ${Number(restart)}, 'queued', unixepoch()
         FROM photo_catalogs c JOIN connected_sources s
           ON s.connection_id = c.connection_id AND s.collection_id = c.collection_id
-        WHERE c.checkpoint = ${checkpoint} AND s.source_id = ${sourceId}
+        WHERE s.source_id = ${sourceId} ${checkpoint === undefined ? sql`` : sql`AND c.checkpoint = ${checkpoint}`}
           AND s.account_id = (${account})
         ON CONFLICT(catalog_id) DO UPDATE SET id = excluded.id, connection_id = excluded.connection_id,
-          initial_checkpoint = excluded.initial_checkpoint, restart = excluded.restart, status = 'queued',
+          initial_checkpoint = excluded.initial_checkpoint, restart = CASE
+            WHEN ${Number(checkpoint === undefined)} = 1 AND
+              (error = 'RestartRequired' OR (restart AND initial_checkpoint = excluded.initial_checkpoint))
+            THEN 1 ELSE excluded.restart END, status = 'queued',
           error = NULL, updated_at = unixepoch(), started_at = unixepoch(), part = 0, recoveries = 0,
           pages = 0, changed = 0, received = 0, removed = 0
         WHERE connection_id <> excluded.connection_id OR status IN ('failed','completed')
           OR (excluded.restart AND (initial_checkpoint <> excluded.initial_checkpoint OR NOT restart))`,
-      yield* latest(session.token, sourceId),
+      yield* latest(sourceId),
     ])
     .pipe(databaseError)
 
@@ -99,7 +98,7 @@ export const startSync = Effect.fn("Library.startSync")(function* (
 
   const resume = overdue && current.status === "running" && checkpoint === latestCheckpoint && !restart
 
-  if (!resume && (initial !== checkpoint || requestedRestart !== restart)) {
+  if (checkpoint !== undefined && !resume && (initial !== checkpoint || requestedRestart !== restart)) {
     return yield* failure("Stale")
   }
 

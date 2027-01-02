@@ -3,7 +3,6 @@ import { SqlClient } from "effect/sql/SqlClient"
 import type { Fragment } from "effect/sql/Statement"
 
 import { identifier } from "../auth/crypto.ts"
-import { owner } from "../data/database.ts"
 import { failure, databaseError, decode, json } from "./boundary.ts"
 import type { Catalog } from "./catalogs.ts"
 import type { Asset } from "./provider.ts"
@@ -203,7 +202,7 @@ const membership = Effect.fnUntraced(function* (current: Fragment, scan: Catalog
 })
 
 export const persist = Effect.fn("Library.persist")(function* (scan: Catalog, step: Step) {
-  const { checkpoint, id, runId, source, token } = scan
+  const { account, checkpoint, id, runId, source } = scan
   const nonce = yield* identifier
   const completeDelta = step.kind === "changes" && !step.more
   const key = step.kind === "verify" || (step.kind === "page" && step.restart) ? null : step.key
@@ -219,8 +218,8 @@ export const persist = Effect.fn("Library.persist")(function* (scan: Catalog, st
       AND connection_id = ${source.connectionId} AND status IN ('queued','running')`
 
   const grant =
-    token !== null
-      ? sql`account_id = (${yield* owner(token)}) AND NOT EXISTS (${active})`
+    account !== null
+      ? sql`account_id = (${account}) AND NOT EXISTS (${active})`
       : sql`account_id = ${source.accountId} AND (${active} AND part = ${scan.part}) = ${runId}`
 
   const update = yield* checkpointUpdate(scan, step)
@@ -254,7 +253,7 @@ export const persist = Effect.fn("Library.persist")(function* (scan: Catalog, st
           WHERE id=${runId} AND catalog_id=${current}`)
   }
 
-  if (token !== null) {
+  if (account !== null) {
     writes.push(sql`DELETE FROM photo_sync_runs WHERE catalog_id = ${current}`)
   }
 
