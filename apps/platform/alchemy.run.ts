@@ -1,4 +1,5 @@
 import { RateLimit, Website, providers, state } from "@alchemy.run/cloudflare"
+import { Namespace } from "@alchemy.run/cloudflare/KV"
 import { AlchemyContext, localState, Stack } from "alchemy"
 import { Effect, Layer } from "effect"
 
@@ -20,13 +21,17 @@ export default Stack(
     const sync = yield* LibrarySync
 
     const site = yield* Website.Vite("Platform", {
-      assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
+      assets: {
+        notFoundHandling: "single-page-application",
+        runWorkerFirst: ["/api/*", "/oauth/*", "/.well-known/oauth-authorization-server"],
+      },
       dev: { port: 1337, strictPort: true },
       domain,
       env: {
         AUTH_LIMIT: RateLimit("AUTH_LIMIT", authentication),
         DB: database,
         LIBRARY_LIMIT: RateLimit("LIBRARY_LIMIT", library),
+        OAUTH_KV: yield* Namespace("OAuth"),
         SYNC: sync,
         ...(yield* sourceBindings),
       },

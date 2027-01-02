@@ -1,5 +1,5 @@
 import { toRpcAsync } from "@alchemy.run/cloudflare/Workers/RpcAsync"
-import type { D1Database, RateLimit, Service } from "@cloudflare/workers-types"
+import type { D1Database, ExecutionContext, RateLimit, Service } from "@cloudflare/workers-types"
 import { prefix } from "@throwback/protocol"
 import { Context, Effect, Layer, Record, String as Str, HashSet } from "effect"
 import { HttpIncomingMessage } from "effect/http"
@@ -13,6 +13,8 @@ import { TokenLimit } from "./http/security.ts"
 import { failure } from "./library/boundary.ts"
 import { StartSync } from "./library/runs.ts"
 import { contentType, requestLimit } from "./limits.ts"
+import { metadataPath, protocol, tokenPath } from "./oauth/server.ts"
+import { oauth } from "./protocol/oauth.ts"
 import { onedrive } from "./protocol/onedrive.ts"
 import { authentication } from "./protocol/session.ts"
 import { providers, type ProviderBindings } from "./providers.ts"
@@ -33,12 +35,22 @@ const browsing = HashSet.fromIterable<string>([
   onedrive.endpoints.select.path,
 ])
 
-export const serve = Effect.fn("Platform.serve")(function* (request: Request, bindings: Bindings) {
+export const serve = Effect.fn("Platform.serve")(function* (
+  request: Request,
+  bindings: Bindings,
+  ctx?: ExecutionContext,
+) {
   const { AUTH_LIMIT, AUTH_ORIGIN, DB, LIBRARY_LIMIT, SYNC } = bindings
   const { origin, pathname } = new URL(request.url)
   const library = Str.startsWith(pathname, "/api/library/") || HashSet.has(browsing, pathname)
   const versioned = pathname === prefix || Str.startsWith(pathname, prefix + "/")
-  const writing = !versioned && request.method !== "GET"
+  const authorization = pathname === oauth.endpoints.authorize.path
+  const endpoint = pathname === metadataPath || pathname === tokenPath
+  const writing = !versioned && !endpoint && request.method !== "GET"
+
+  if ((endpoint || authorization) && origin !== AUTH_ORIGIN) {
+    return new Response(null, { headers: noStore, status: 404 })
+  }
 
   if (writing) {
     if (request.headers.get("Origin") !== AUTH_ORIGIN || origin !== AUTH_ORIGIN) {
@@ -52,7 +64,12 @@ export const serve = Effect.fn("Platform.serve")(function* (request: Request, bi
 
   const ip = request.headers.get("CF-Connecting-IP") ?? "local"
 
-  if (library || (writing && pathname !== authentication.endpoints.logout.path)) {
+  if (
+    library ||
+    authorization ||
+    pathname === tokenPath ||
+    (writing && pathname !== authentication.endpoints.logout.path)
+  ) {
     const limiter = library ? LIBRARY_LIMIT : AUTH_LIMIT
 
     const { success } = yield* Effect.promise(() => limiter.limit({ key: ip }))
@@ -78,6 +95,14 @@ export const serve = Effect.fn("Platform.serve")(function* (request: Request, bi
   )
 
   const services = providers(bindings).pipe(Layer.provideMerge([database(DB), Layer.succeedContext(context)]))
+
+  if (endpoint) {
+    return yield* services.pipe(
+      Layer.build,
+      Effect.flatMap((context) => Effect.provideContext(protocol(request, ctx), context)),
+      Effect.scoped,
+    )
+  }
 
   if (versioned) {
     return yield* enforce(LIBRARY_LIMIT, "v1:ip:" + ip).pipe(
@@ -107,5 +132,6 @@ export const serve = Effect.fn("Platform.serve")(function* (request: Request, bi
 })
 
 export default {
-  fetch: (request: Request, bindings: Bindings) => Effect.runPromise(serve(request, bindings)),
+  fetch: (request: Request, bindings: Bindings, ctx?: ExecutionContext) =>
+    Effect.runPromise(serve(request, bindings, ctx)),
 }
