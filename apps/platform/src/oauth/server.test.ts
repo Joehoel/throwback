@@ -151,6 +151,29 @@ it.live("rejects a wrong verifier and a replayed authorization code", ({ client,
 )
 
 it.live(
+  "refuses to activate a grant revoked by a replay between the KV write and the D1 commit",
+  ({ client, database: { withDatabase }, grant }) =>
+    Effect.gen(function* () {
+      const { id } = yield* grant("g")
+      const event = { clientId: client.id, grantId: "grant-1", grantType: "authorization_code", userId: id }
+      const first = yield* exchange
+      const replay = yield* exchange
+
+      yield* first.prepare(event)
+
+      yield* replay.revoke(id, event.grantId)
+
+      const result = yield* Effect.flip(first.finish(new Response()))
+
+      expect(result).toBe("invalid_grant")
+
+      const retry = yield* Effect.flip(first.prepare(event))
+
+      expect(retry).toBe("invalid_grant")
+    }).pipe(withDatabase),
+)
+
+it.live(
   "commits once after KV succeeds, keeps a failed write retryable, and enforces idle expiry",
   ({ client, database: { db, withDatabase }, grant }) =>
     Effect.gen(function* () {

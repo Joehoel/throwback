@@ -1,6 +1,7 @@
 import { Button, Heading, Link, Notice } from "@throwback/ui"
 
 import { AccountPage } from "../../feature/accounts/accounts.component.ts"
+import { AppsPage } from "../../feature/apps/apps.component.ts"
 import { Platform } from "../../feature/connection/connection.component.ts"
 import { ConsentPage } from "../../feature/consent/consent.component.ts"
 import { OneDrivePage } from "../../feature/onedrive/onedrive.component.ts"
@@ -52,6 +53,13 @@ export const view = Application.view((h, { account, notice, route, status }) => 
 
   return Routes.match(route, {
     Account: member,
+    Apps: () => {
+      if (status !== "ready" || account === null) {
+        return pending()
+      }
+
+      return AppsPage(h, { key, onEmit: Message.Saved, props: {} })
+    },
     ChangeName: member,
     Consent: ({ params }) => {
       if (status !== "ready" || account === null) {

@@ -4,6 +4,7 @@ import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { sessionCookie } from "../auth/cookies.ts"
 import { api } from "../contract.ts"
 import { getAccount } from "../data/sessions.ts"
+import { listConnections, revokeConnection } from "../oauth/connections.ts"
 import { changesFor } from "./changes.ts"
 import { authorize, enroll, reauthenticate } from "./enrollment.ts"
 
@@ -11,6 +12,8 @@ const changes = Effect.flatMap(sessionCookie.read, changesFor)
 
 export const accountHandlers = HttpApiBuilder.group(api, "account", (routes) =>
   routes
+    .handle("listConnections", listConnections)
+    .handle("revokeConnection", ({ params }) => revokeConnection(params.id))
     .handle(
       "listPasskeys",
       Effect.fn("Account.listPasskeys")(function* () {

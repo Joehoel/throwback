@@ -40,5 +40,10 @@ export const exchange = Effect.gen(function* () {
   const finish = (response: Response) =>
     response.ok ? Ref.get(commit).pipe(Effect.flatten, Effect.as(response)) : Effect.succeed(response)
 
-  return { finish, prepare }
+  const revoke = (id: string, grantId: string) =>
+    sql`DELETE FROM oauth_connections WHERE id=${id} AND (grant_id IS NULL OR grant_id=${grantId})`.pipe(
+      Effect.asVoid,
+    )
+
+  return { finish, prepare, revoke }
 })

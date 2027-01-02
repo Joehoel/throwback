@@ -1,7 +1,7 @@
 import type { ExecutionContext, KVNamespace } from "@cloudflare/workers-types"
 import { oauthEndpoints, prefix } from "@throwback/protocol"
 import { Scope } from "@throwback/protocol/security"
-import { Context, Duration, Effect } from "effect"
+import { Context, Duration, Effect, String as Str } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiError } from "effect/http-api"
 
@@ -21,6 +21,23 @@ export const tokenPath = oauthEndpoints.tokenUrl
 const failure = (status: number, error: string) =>
   Response.json({ error }, { headers: { "Cache-Control": "no-store" }, status })
 
+const tokenStorage = (kv: KVNamespace, revoke: (id: string, grantId: string) => Promise<void>) =>
+  ({
+    delete: (key) => {
+      const [kind, id, grantId] = Str.split(key, ":")
+
+      if (kind === "grant" && id !== undefined && grantId !== undefined) {
+        return revoke(id, grantId).then(() => kv.delete(key))
+      }
+
+      return kv.delete(key)
+    },
+    get: kv.get.bind(kv),
+    getWithMetadata: kv.getWithMetadata.bind(kv),
+    list: kv.list.bind(kv),
+    put: kv.put.bind(kv),
+  }) satisfies KVNamespace
+
 export const issuer = Effect.gen(function* () {
   const kv = yield* OAuthStorage
 
@@ -32,7 +49,7 @@ export const issuer = Effect.gen(function* () {
   const origin = yield* Origin
   const resource = origin + prefix
   const env = { OAUTH_KV: kv }
-  const { finish, prepare } = yield* exchange
+  const { finish, prepare, revoke } = yield* exchange
   const context = yield* Effect.context<never>()
   const run = Effect.runPromiseWith(context)
 
@@ -63,7 +80,8 @@ export const issuer = Effect.gen(function* () {
   const fetch = (request: Request, ctx?: ExecutionContext) =>
     Effect.tryPromise({
       catch: () => "temporarily_unavailable" as const,
-      try: () => server.fetch(request, env, ctx),
+      try: () =>
+        server.fetch(request, { OAUTH_KV: tokenStorage(kv, (id, grantId) => run(revoke(id, grantId))) }, ctx),
     }).pipe(Effect.flatMap(finish))
 
   const validate = (token: string) =>

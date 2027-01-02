@@ -1,15 +1,15 @@
-import { Array as Arr, Duration, Effect, Redacted, Schema } from "effect"
+import { Duration, Effect, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql/SqlClient"
 
-import { sessionCookie } from "../auth/cookies.ts"
 import { hash } from "../auth/crypto.ts"
 import { api } from "../contract.ts"
-import { databaseError, decodeRow, owner } from "../data/database.ts"
+import { databaseError, decodeRow } from "../data/database.ts"
 import type { Assertion } from "../protocol/passkeys.ts"
 import { PersonalToken } from "../protocol/tokens.ts"
+import { queryAsOwner } from "./identity.ts"
 import { options, verifyIssue } from "./token-challenge.ts"
 
 const scopes = Schema.fromJsonString(PersonalToken.fields.scopes)
@@ -19,21 +19,13 @@ const decode = decodeRow(row)
 const decodeList = decodeRow(Schema.Array(row))
 
 const list = Effect.fn("Tokens.list")(function* () {
-  const session = yield* sessionCookie.read
-  const account = yield* owner(session)
   const sql = yield* SqlClient
 
-  const [active, rows] = yield* sql
-    .batch([
-      account,
+  const rows = yield* queryAsOwner(
+    (account) =>
       sql`SELECT id, name, scopes, created_at AS createdAt, expires_at AS expiresAt FROM personal_tokens
       WHERE account_id = (${account}) AND expires_at > unixepoch() ORDER BY created_at DESC, id`,
-    ])
-    .pipe(databaseError)
-
-  if (Arr.isReadonlyArrayEmpty(active)) {
-    return yield* HttpApiError.Unauthorized.make({})
-  }
+  )
 
   return yield* decodeList(rows)
 })
@@ -72,17 +64,11 @@ const issue = Effect.fn("Tokens.issue")(function* (assertion: typeof Assertion.T
 })
 
 const revoke = Effect.fn("Tokens.revoke")(function* (id: string) {
-  const session = yield* sessionCookie.read
-  const account = yield* owner(session)
   const sql = yield* SqlClient
 
-  const [active] = yield* sql
-    .batch([account, sql`DELETE FROM personal_tokens WHERE account_id = (${account}) AND id = ${id}`])
-    .pipe(databaseError)
-
-  if (Arr.isReadonlyArrayEmpty(active)) {
-    return yield* HttpApiError.Unauthorized.make({})
-  }
+  yield* queryAsOwner(
+    (account) => sql`DELETE FROM personal_tokens WHERE account_id = (${account}) AND id = ${id}`,
+  )
 })
 
 export const tokenHandlers = HttpApiBuilder.group(api, "tokens", (routes) =>

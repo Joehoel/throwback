@@ -1,6 +1,7 @@
 import type { Props } from "@weft/design-system/recipe"
 import { getRecipeClasses } from "@weft/engine-html-css/classes"
 import { Function } from "effect"
+import type { Renderer } from "effect/ui"
 import type { Html } from "effect/ui/html"
 
 import { heading, text } from "./typography.recipe.ts"
@@ -32,7 +33,10 @@ export const Text = Function.dual<
   typeof renderText
 >(2, renderText)
 
-type NoticeProps = Content & { readonly tone: "error" | "success" | "muted" }
+type NoticeProps = Content & {
+  readonly focusTarget?: Renderer.Ref<HTMLParagraphElement>
+  readonly tone: "error" | "success" | "muted"
+}
 
 const renderNotice = <M>(h: Html.H<M>, props: NoticeProps) => {
   let role: "status" | "alert" = "status"
@@ -41,7 +45,13 @@ const renderNotice = <M>(h: Html.H<M>, props: NoticeProps) => {
     role = "alert"
   }
 
-  return Text(h, { ...props, size: "detail" }).attr("role", role)
+  const notice = Text(h, { children: props.children, size: "detail", tone: props.tone }).attr("role", role)
+
+  if (props.focusTarget !== undefined) {
+    return notice.attr("tabindex", "-1").ref(props.focusTarget)
+  }
+
+  return notice
 }
 
 export const Notice = Function.dual<
