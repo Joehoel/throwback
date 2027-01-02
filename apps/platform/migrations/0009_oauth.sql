@@ -1,11 +1,14 @@
 CREATE TABLE oauth_requests (
   id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(16)))),
   browser_hash BLOB UNIQUE NOT NULL CHECK (length(browser_hash) = 32),
+  session_hash BLOB REFERENCES sessions(token_hash) ON DELETE CASCADE,
   url TEXT NOT NULL CHECK (length(url) BETWEEN 1 AND 8192),
   expires_at INTEGER NOT NULL
 ) STRICT;
 
 CREATE INDEX oauth_requests_expiry ON oauth_requests(expires_at);
+
+CREATE INDEX oauth_requests_session ON oauth_requests(session_hash);
 
 CREATE TABLE oauth_connections (
   id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(16)))),

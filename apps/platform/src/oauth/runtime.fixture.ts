@@ -1,15 +1,25 @@
 import { test } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, String as Str } from "effect"
 import { Miniflare } from "miniflare"
 import { calculatePKCECodeChallenge, generateRandomCodeVerifier } from "oauth4webapi"
 
-import { origin, readBody } from "../api.fixture.ts"
-import { migrate } from "../data/database.fixture.ts"
+import { assertion, signed } from "../account/assertion.fixture.ts"
+import { encode, origin, readBody } from "../api.fixture.ts"
+import { migrate, singleText } from "../data/database.fixture.ts"
+import { createAccount } from "../data/sessions.fixture.ts"
+import { Consent, RequestId, Redirect } from "../protocol/oauth.ts"
 import { platformBundle } from "../worker.fixture.ts"
 
 const readClient = readBody(
   Schema.Struct({ clientId: Schema.NonEmptyString, clientSecret: Schema.NonEmptyString }),
 )
+
+const readConsent = readBody(Consent)
+export const readRedirect = readBody(Redirect)
+const requestId = Schema.decodeUnknownEffect(RequestId)
+
+const cookie = (response: { headers: Pick<Headers, "get"> }) =>
+  Str.split(response.headers.get("Set-Cookie") ?? "", ";")[0]
 
 export const oauthTest = test
   .extend("config", { scope: "file" }, () => Effect.runPromise(platformBundle("/oauth/client.fixture.ts")))
@@ -78,4 +88,66 @@ export const oauthTest = test
         token,
       }
     }).pipe(Effect.runPromise),
+  )
+  .extend("post", ({ client, request }) =>
+    Effect.fnUntraced(function* (path: string, payload: unknown, cookies: string) {
+      const body = yield* encode(payload)
+
+      return yield* request(path, {
+        body,
+        headers: {
+          "CF-Connecting-IP": client.id,
+          "Content-Type": "application/json",
+          Cookie: cookies,
+          Origin: origin,
+        },
+        method: "POST",
+      })
+    }),
+  )
+  .extend("start", ({ client, post, request }) =>
+    Effect.fnUntraced(function* (session: string) {
+      const response = yield* request("/oauth/authorize?" + client.params.toString(), {
+        headers: { "CF-Connecting-IP": client.id },
+      })
+
+      const id = yield* requestId(Str.replace(response.headers.get("Location") ?? "", "/connect/", ""))
+      const browser = cookie(response)
+      const path = "/api/oauth/requests/" + id + "/"
+      const cookies = session + "; " + browser
+
+      const send = (step: string, payload: unknown = {}, headers = cookies) =>
+        post(path + step, payload, headers)
+
+      const sign = Effect.fnUntraced(function* (credential: string, scopes: ReadonlyArray<string>) {
+        const options = yield* send("options", { scopes })
+        const proof = yield* assertion(credential, options).pipe(signed)
+
+        const headers = cookies + "; " + cookie(options)
+
+        return { approve: () => send("approve", proof, headers), headers, proof }
+      })
+
+      return { browser, cookies, id, send, sign }
+    }),
+  )
+  .extend(
+    "grant",
+    ({ database: { db, withDatabase }, start }) =>
+      (letter: string, selection?: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const account = yield* createAccount(letter)
+          const { send, sign } = yield* start(account.cookie)
+          const consent = yield* send("open").pipe(Effect.flatMap(readConsent))
+          const { approve } = yield* sign(account.id, selection ?? consent.scopes)
+          const { redirectTo } = yield* approve().pipe(Effect.flatMap(readRedirect))
+
+          const id = yield* singleText(
+            db`SELECT id FROM oauth_connections WHERE account_id=${account.accountId}`,
+          )
+
+          const code = new URL(redirectTo).searchParams.get("code") ?? ""
+
+          return { accountId: account.accountId, code, id, session: account.cookie }
+        }).pipe(withDatabase),
   )

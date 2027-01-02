@@ -3,6 +3,7 @@ import { Array as Arr, Schema, String as Str } from "effect"
 import { Command } from "effect/ui"
 import { HtmlSubscription } from "effect/ui/html"
 
+import { toggleScope } from "../../platform/application/access.define.ts"
 import { CopyToken, RequestTokens } from "./tokens.command.ts"
 import { Action, Message, Outcome, Tokens, type Model } from "./tokens.define.ts"
 import { view } from "./tokens.view.ts"
@@ -101,17 +102,7 @@ export const TokensPage = Tokens.make({
 
         return $.evolve({ busy: true, error: "" }).run(request(Action.Revoke({ id: confirming })))
       },
-      Toggle: ({ scope }) => {
-        if (scope === "library:read") {
-          return $.model
-        }
-
-        if (Arr.contains(scopes, scope)) {
-          return $.evolve({ scopes: Arr.filter(scopes, (value) => value !== scope) })
-        }
-
-        return $.evolve({ scopes: Arr.append(scopes, scope) })
-      },
+      Toggle: ({ scope }) => $.evolve({ scopes: toggleScope({ scope, scopes }) }),
       Visibility: ({ visible }) => {
         if (visible || secret === null) {
           return $.model

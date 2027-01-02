@@ -1,3 +1,4 @@
+import { RequestId } from "@throwback/platform/oauth"
 import { ItemId, Month } from "@throwback/platform/onedrive"
 import { CredentialId } from "@throwback/platform/passkeys"
 import { Schema } from "effect"
@@ -6,6 +7,7 @@ import { Route } from "effect/ui"
 export const Routes = Route.union({
   Account: Route.make("/account"),
   ChangeName: Route.make("/account/name"),
+  Consent: Route.make("/connect/:id", { params: { id: RequestId } }),
   Login: Route.make("/"),
   NewPasskey: Route.make("/account/passkeys/new"),
   NotFound: Route.make("/*"),
@@ -30,11 +32,12 @@ export const Guest = Routes.subset(["Login", "Register"])
 export const Member = Routes.subset(["Account", "ChangeName", "NewPasskey", "Passkey", "Sessions"])
 
 export const Drive = Routes.subset(["OneDrive", "OneDriveFolders", "OneDriveDisconnect"])
-export const Protected = Schema.Union([Member, Drive, Routes.subset(["Tokens"])])
+export const Protected = Schema.Union([Member, Drive, Routes.subset(["Consent", "Tokens"])])
 
 export const titles = {
   Account: "Account",
   ChangeName: "Naam wijzigen",
+  Consent: "App koppelen",
   Login: "Inloggen",
   NewPasskey: "Passkey toevoegen",
   NotFound: "Pagina niet gevonden",

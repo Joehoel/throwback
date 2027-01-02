@@ -2,19 +2,22 @@ import { Array as Arr, Duration, Effect, Schema } from "effect"
 import { HttpApiError } from "effect/http-api"
 import { SqlSchema } from "effect/sql"
 import { SqlClient } from "effect/sql/SqlClient"
+import type { Fragment } from "effect/sql/Statement"
 
 import { prove, requestOptions } from "../auth/assertion.ts"
 import { challengeCookie, sessionCookie, takeChallengeCookie } from "../auth/cookies.ts"
 import { challengeLifetime } from "../auth/policy.ts"
 import { authorized, databaseError, owner } from "../data/database.ts"
+import { Choice, RequestId } from "../protocol/oauth.ts"
 import type { Assertion } from "../protocol/passkeys.ts"
 import { TokenRequest } from "../protocol/tokens.ts"
 import { identity } from "./identity.ts"
 
-const settings = Schema.fromJsonString(TokenRequest)
+const decision = Schema.Struct({ requestId: RequestId, ...Choice.fields })
+const settings = Schema.fromJsonString(Schema.Union([TokenRequest, decision]))
 const encode = Schema.encodeEffect(settings)
 
-export const options = Effect.fn("Tokens.options")(function* (input: typeof TokenRequest.Type) {
+export const options = Effect.fn("Tokens.options")(function* (input: typeof settings.Type) {
   const session = yield* sessionCookie.read
   const { credentials } = yield* identity(session)
   const result = yield* requestOptions(credentials)
@@ -61,5 +64,16 @@ export const verifyIssue = Effect.fn("Tokens.verifyIssue")(function* (assertion:
   const { accountId } = yield* identity(session)
   const proof = yield* prove(assertion, request.challenge, accountId)
 
-  return { proof, session, settings: request.settings }
+  const sql = yield* SqlClient
+  const account = yield* owner(session)
+
+  const verified = sql`SELECT account_id FROM passkeys WHERE account_id = (${account}) AND account_id = ${proof.accountId}
+    AND credential_id = ${proof.id} AND public_key = ${proof.publicKey} AND counter = ${proof.counter}`
+
+  const recordUse = (
+    created: Fragment,
+  ) => sql`UPDATE passkeys SET last_used_at = unixepoch(), counter = ${proof.newCounter}
+        WHERE credential_id = ${proof.id} AND EXISTS (${created})`
+
+  return { account, recordUse, settings: request.settings, verified }
 })

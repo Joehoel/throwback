@@ -1,8 +1,10 @@
 import { type PersonalToken, Scope, TokenRequest } from "@throwback/platform/tokens"
 import { Button, Choice, Form, Heading, HStack, Link, Notice, Text, TextField, VStack } from "@throwback/ui"
-import { Array as Arr, DateTime, Redacted, flow } from "effect"
+import { Array as Arr, Redacted } from "effect"
 import type { Html } from "effect/ui/html"
 
+import { date, rights } from "../../platform/application/access.define.ts"
+import { scopeChoices } from "../../platform/application/access.view.ts"
 import { accountPage, accountPanel, accountRow } from "../../platform/application/layout.view.ts"
 import { Routes } from "../../platform/routing/routes.define.ts"
 import { Message, type Model, Tokens } from "./tokens.define.ts"
@@ -10,19 +12,6 @@ import { Message, type Model, Tokens } from "./tokens.define.ts"
 type H = Html.H<typeof Message.Type>
 
 type State = typeof Model.Type
-
-const rights = {
-  "groups:write": "Groepen beheren",
-  "library:read": "Bronnen, fotogegevens en groepen lezen",
-  "metadata:write": "Fotogegevens corrigeren",
-  "previews:read": "Fotovoorbeelden bekijken",
-  "sync:write": "Synchronisatie starten",
-} satisfies Record<Scope, string>
-
-const date = flow(
-  DateTime.fromEpochSeconds,
-  DateTime.formatIntl(new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium", timeStyle: "short" })),
-)
 
 const settings = (h: H, { busy, days, name, scopes }: State) =>
   accountPanel({
@@ -53,22 +42,12 @@ const settings = (h: H, { busy, days, name, scopes }: State) =>
             ),
             wrap: true,
           }),
-          VStack(h, {
-            children: [
-              Text(h, { children: "Toegang tot je bibliotheek", weight: "strong" }),
-              ...Arr.map(Scope.literals, (scope) =>
-                Choice(h, {
-                  checked: Arr.contains(scopes, scope),
-                  disabled: busy || scope === "library:read",
-                  label: rights[scope],
-                  name: "scope",
-                  onChange: Message.Toggle({ scope }),
-                  type: "checkbox",
-                  value: scope,
-                }),
-              ),
-            ],
-            gap: "xs",
+          scopeChoices({
+            available: Scope.literals,
+            busy,
+            h,
+            selected: scopes,
+            toggle: (scope) => Message.Toggle({ scope }),
           }),
           Button(h, {
             busy,

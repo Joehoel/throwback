@@ -7,6 +7,8 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { RequestAccount, RestoreSession } from "../../feature/accounts/accounts.command.ts"
 import { Outcome } from "../../feature/accounts/accounts.define.ts"
 import { CheckDatabase } from "../../feature/connection/connection.command.ts"
+import { RequestConsent } from "../../feature/consent/consent.command.ts"
+import { Outcome as ConsentResult } from "../../feature/consent/consent.define.ts"
 import { RequestDrive } from "../../feature/onedrive/onedrive.command.ts"
 import { Outcome as DriveResult } from "../../feature/onedrive/onedrive.define.ts"
 import { RequestTokens } from "../../feature/tokens/tokens.command.ts"
@@ -24,6 +26,13 @@ const application = (url: string, initial: typeof account | null = null) =>
     Router.memory({ restore: false, routes: Routes, url }),
     CheckDatabase.toLayer(() => Effect.succeed({ checkedAt: 1_700_000_000 })),
     RestoreSession.toLayer(() => Effect.succeed(initial)),
+    RequestConsent.toLayer(() =>
+      Effect.succeed(
+        ConsentResult.Loaded({
+          request: { account: "Ada", host: "client.test", name: "Executor", scopes: ["library:read"] },
+        }),
+      ),
+    ),
     RequestTokens.toLayer(() => Effect.succeed(TokenResult.Loaded({ tokens: [] }))),
     RequestDrive.toLayer(() =>
       Effect.succeed(DriveResult.Connection({ connection: { _tag: "Disconnected" } })),
@@ -260,6 +269,30 @@ layer(application("/register"))((it) => {
       expect(cancelled).toBe(true)
 
       yield* play.expect(HtmlLocator.label("Uitnodigingscode")).toHaveValue("")
+    }),
+  )
+})
+
+const consentUrl = "/connect/" + Str.repeat("a", 32)
+
+layer(application(consentUrl))((it) => {
+  it.effect("returns to the same consent request after login without granting access", () =>
+    Effect.gen(function* () {
+      const router = yield* Router.Router
+      const play = yield* open()
+
+      expect(router.location().url).toBe("/")
+
+      yield* play.expect(button("Toestaan met passkey")).toBeAbsent()
+
+      yield* play.click(button("Inloggen met passkey"))
+
+      expect(router.location().url).toBe(consentUrl)
+      expect(play.root.head().title).toBe("App koppelen – Throwback")
+
+      yield* play.expect(button("Toestaan met passkey")).toExist()
+
+      yield* play.expect(Locator.text("Executor vraagt toegang")).toExist()
     }),
   )
 })

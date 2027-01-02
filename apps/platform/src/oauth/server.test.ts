@@ -3,12 +3,10 @@ import { Effect, Schema, String as Str } from "effect"
 
 import { json, origin, readBody } from "../api.fixture.ts"
 import { hash } from "../auth/crypto.ts"
-import { createAccount } from "../data/sessions.fixture.ts"
 import { exchange } from "./exchange.ts"
 import { oauthTest } from "./runtime.fixture.ts"
 
 const authorize = "/oauth/authorize?"
-const readRedirect = readBody(Schema.Struct({ redirectTo: Schema.String }))
 
 const tokens = readBody(
   Schema.Struct({
@@ -19,28 +17,7 @@ const tokens = readBody(
   }),
 )
 
-const it = makeMethods(
-  oauthTest.extend(
-    "grant",
-    ({ client, database: { db, withDatabase }, request }) =>
-      (letter: string) =>
-        Effect.gen(function* () {
-          const { accountId } = yield* createAccount(letter)
-          const id = Str.repeat(letter, 32)
-
-          yield* db`INSERT INTO oauth_connections (id,account_id,client_id,name,scopes,expires_at)
-      VALUES (${id},${accountId},${client.id},'Executor','["library:read","previews:read"]',unixepoch()+300)`
-
-          const result = yield* request("/fixture/" + id + "?" + client.params.toString()).pipe(
-            Effect.flatMap(readRedirect),
-          )
-
-          const code = new URL(result.redirectTo).searchParams.get("code") ?? ""
-
-          return { accountId, code, id }
-        }).pipe(withDatabase),
-  ),
-)
+const it = makeMethods(oauthTest)
 
 it.beforeAll(({ database }) => database.runtime.ready)
 

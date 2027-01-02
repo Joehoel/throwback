@@ -1,13 +1,12 @@
 import { GrantedScopes } from "@throwback/protocol/security"
 import { Duration, Effect, Schema } from "effect"
 import { HttpServerResponse } from "effect/http"
-import { HttpApiBuilder, HttpApiError } from "effect/http-api"
+import { HttpApiError } from "effect/http-api"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { consentCookie } from "../auth/cookies.ts"
 import { isToken } from "../auth/crypto.ts"
 import { challengeLifetime, Origin } from "../auth/policy.ts"
-import { api } from "../contract.ts"
 import { databaseError, decodeRow } from "../data/database.ts"
 import { issuer, sdk } from "./server.ts"
 
@@ -18,7 +17,7 @@ const invalid = HttpServerResponse.text("Ongeldig verzoek om toegang.", { status
 const validScopes = Schema.is(GrantedScopes)
 const decodeRequest = decodeRow(Schema.Struct({ id: Schema.NonEmptyString }))
 
-const inspect = Effect.fn("OAuth.inspect")(function* (url: string) {
+export const inspect = Effect.fn("OAuth.inspect")(function* (url: string) {
   const params = new URL(url).searchParams
 
   if (url.length > 8192 || new Set(params.keys()).size !== params.size) {
@@ -45,9 +44,11 @@ const inspect = Effect.fn("OAuth.inspect")(function* (url: string) {
   if (!validScopes(info.scope)) {
     return yield* Effect.fail(redirect(authorizationErrorRedirect(info, "invalid_scope")))
   }
+
+  return { api: server.api, info, scopes: info.scope }
 })
 
-const begin = Effect.fn("OAuth.begin")(
+export const begin = Effect.fn("OAuth.begin")(
   function* (path: string) {
     const origin = yield* Origin
     const url = new URL(path, origin).href
@@ -76,8 +77,4 @@ const begin = Effect.fn("OAuth.begin")(
       HttpServerResponse.isHttpServerResponse(error) ? error : HttpServerResponse.empty({ status: 503 }),
     onSuccess: (response) => response,
   }),
-)
-
-export const oauthHandlers = HttpApiBuilder.group(api, "oauth", (routes) =>
-  routes.handleRaw("authorize", ({ request }) => begin(request.url)),
 )

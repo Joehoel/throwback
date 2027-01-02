@@ -39,9 +39,13 @@ const list = Effect.fn("Tokens.list")(function* () {
 })
 
 const issue = Effect.fn("Tokens.issue")(function* (assertion: typeof Assertion.Type) {
-  const { proof, session, settings } = yield* verifyIssue(assertion)
+  const { account, recordUse, settings, verified } = yield* verifyIssue(assertion)
+
+  if ("requestId" in settings) {
+    return yield* HttpApiError.Unauthorized.make({})
+  }
+
   const sql = yield* SqlClient
-  const account = yield* owner(session)
   const grants = yield* encode(settings.scopes).pipe(databaseError)
   const random = yield* SecureRandom.SecureRandom
   const bytes = yield* random.randomBytes(32)
@@ -54,12 +58,9 @@ const issue = Effect.fn("Tokens.issue")(function* (assertion: typeof Assertion.T
       sql`DELETE FROM personal_tokens WHERE account_id = (${account}) AND expires_at <= unixepoch()`,
       sql`INSERT INTO personal_tokens (account_id, name, scopes, token_hash, expires_at)
         SELECT p.account_id, ${settings.name}, ${grants}, ${digest}, unixepoch()+${lifetime}
-        FROM passkeys p WHERE p.account_id = (${account}) AND p.account_id = ${proof.accountId}
-          AND p.credential_id = ${proof.id} AND p.public_key = ${proof.publicKey} AND p.counter = ${proof.counter}
-          AND (SELECT count(*) FROM personal_tokens WHERE account_id = p.account_id) < 20
+        FROM (${verified}) p WHERE (SELECT count(*) FROM personal_tokens WHERE account_id = p.account_id) < 20
         RETURNING id, name, scopes, created_at AS createdAt, expires_at AS expiresAt`,
-      sql`UPDATE passkeys SET last_used_at = unixepoch(), counter = ${proof.newCounter}
-        WHERE credential_id = ${proof.id} AND EXISTS (SELECT 1 FROM personal_tokens WHERE token_hash = ${digest})`,
+      recordUse(sql`SELECT 1 FROM personal_tokens WHERE token_hash = ${digest}`),
     ])
     .pipe(databaseError)
 
