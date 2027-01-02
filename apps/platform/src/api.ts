@@ -13,7 +13,7 @@ import { publicRoutes } from "./http/handlers.ts"
 import type { TokenLimit } from "./http/security.ts"
 import { libraryHandlers } from "./library/handlers.ts"
 import type { StartSync } from "./library/runs.ts"
-import { oauthHandlers } from "./oauth/authorize.ts"
+import { oauthHandlers } from "./oauth/consent.ts"
 import { driveHandlers } from "./onedrive/handlers.ts"
 import type { providers } from "./providers.ts"
 

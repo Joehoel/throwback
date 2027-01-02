@@ -6,6 +6,7 @@
     "./contract": "./src/contract.ts",
     "./library": "./src/protocol/library.ts",
     "./library/service": "./src/library/service.ts",
+    "./oauth": "./src/protocol/oauth.ts",
     "./onedrive": "./src/protocol/onedrive.ts",
     "./passkeys": "./src/protocol/passkeys.ts",
     "./tokens": "./src/protocol/tokens.ts"
