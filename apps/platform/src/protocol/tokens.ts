@@ -1,16 +1,11 @@
 import { id } from "@throwback/protocol/photo"
-import { Scope } from "@throwback/protocol/security"
-import { Array as Arr, Schema } from "effect"
+import { GrantedScopes as scopes } from "@throwback/protocol/security"
+import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 
 import { Assertion, Name, RequestOptions } from "./passkeys.ts"
 
 export { Scope } from "@throwback/protocol/security"
-
-const scopes = Schema.Array(Scope).check(
-  Schema.isUnique(),
-  Schema.makeFilter((values) => Arr.contains(values, "library:read")),
-)
 
 export const TokenRequest = Schema.Struct({ days: Schema.Literals([7, 30, 90]), name: Name, scopes })
 

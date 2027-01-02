@@ -118,7 +118,9 @@ export const serve = Effect.fn("Platform.serve")(function* (
 
   const headers = new Headers(response.headers)
 
-  if (!response.ok) {
+  const keepBody = response.ok || (authorization && response.status === 400)
+
+  if (!keepBody) {
     headers.delete("Content-Length")
 
     headers.delete("Content-Type")
@@ -128,7 +130,7 @@ export const serve = Effect.fn("Platform.serve")(function* (
     headers.set(name, value)
   }
 
-  return new Response(response.ok ? response.body : null, { headers, status: response.status })
+  return new Response(keepBody ? response.body : null, { headers, status: response.status })
 })
 
 export default {

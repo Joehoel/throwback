@@ -1,3 +1,4 @@
+import { GrantedScopes } from "@throwback/protocol/security"
 import { Duration, Effect, Schema } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiError } from "effect/http-api"
@@ -8,25 +9,24 @@ import { isToken } from "../auth/crypto.ts"
 import { challengeLifetime, Origin } from "../auth/policy.ts"
 import { api } from "../contract.ts"
 import { databaseError, decodeRow } from "../data/database.ts"
-import { PersonalToken } from "../protocol/tokens.ts"
 import { issuer, sdk } from "./server.ts"
 
 const redirect = (url: string) =>
   HttpServerResponse.redirect(url, { headers: { "Referrer-Policy": "no-referrer" }, status: 303 })
 
 const invalid = HttpServerResponse.text("Ongeldig verzoek om toegang.", { status: 400 })
-const validScopes = Schema.is(PersonalToken.fields.scopes)
+const validScopes = Schema.is(GrantedScopes)
 const decodeRequest = decodeRow(Schema.Struct({ id: Schema.NonEmptyString }))
 
 const inspect = Effect.fn("OAuth.inspect")(function* (url: string) {
-  const server = yield* issuer
-  const { AuthorizationError, authorizationErrorRedirect } = yield* sdk
-  const request = new Request(url)
   const params = new URL(url).searchParams
 
   if (url.length > 8192 || new Set(params.keys()).size !== params.size) {
     return yield* Effect.fail(invalid)
   }
+
+  const server = yield* issuer
+  const { AuthorizationError, authorizationErrorRedirect } = yield* sdk
 
   const info = yield* Effect.tryPromise({
     catch: (error) =>
@@ -35,7 +35,7 @@ const inspect = Effect.fn("OAuth.inspect")(function* (url: string) {
           ? invalid
           : redirect(error.redirectTo)
         : HttpApiError.ServiceUnavailable.make({}),
-    try: () => server.api.parseAuthRequest(request),
+    try: () => server.api.parseAuthRequest(new Request(url)),
   })
 
   if (info.state === "" || !isToken(info.codeChallenge) || info.codeChallengeMethod !== "S256") {

@@ -2,7 +2,9 @@ import { expect, makeMethods } from "@effect/vitest"
 import { Effect, Schema, String as Str } from "effect"
 
 import { json, origin, readBody } from "../api.fixture.ts"
+import { hash } from "../auth/crypto.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
+import { exchange } from "./exchange.ts"
 import { oauthTest } from "./runtime.fixture.ts"
 
 const authorize = "/oauth/authorize?"
@@ -66,7 +68,7 @@ it.live("publishes the issuer, supported scopes and grants without exposing regi
 
 it.live(
   "binds the request to this browser and never redirects to untrusted callbacks",
-  ({ client, request }) =>
+  ({ client, database: { db, withDatabase }, request }) =>
     Effect.gen(function* () {
       const path = authorize + client.params.toString()
       const result = yield* request(path)
@@ -75,6 +77,16 @@ it.live(
       expect(result.headers.get("Location")).toMatch(/^\/connect\/[0-9a-f]{32}$/)
       expect(result.headers.get("Set-Cookie")).toMatch(/^__Host-throwback-consent=.+HttpOnly/)
       expect(result.headers.get("Cache-Control")).toBe("no-store")
+
+      const cookie = Str.split(result.headers.get("Set-Cookie") ?? "", ";")[0]
+      const token = Str.replace(cookie, "__Host-throwback-consent=", "")
+      const digest = yield* hash(token).pipe(withDatabase)
+      const pendingId = Str.replace(result.headers.get("Location") ?? "", "/connect/", "")
+
+      const [bound] =
+        yield* db`SELECT 1 FROM oauth_requests WHERE id = ${pendingId} AND browser_hash = ${digest}`
+
+      expect(bound).toBeDefined()
 
       const mismatch = new URLSearchParams(client.params)
 
@@ -89,6 +101,10 @@ it.live(
 
         expect(rejected.status).toBe(400)
         expect(rejected.headers.has("Location")).toBe(false)
+
+        const message = yield* Effect.promise(() => rejected.text())
+
+        expect(message).toBe("Ongeldig verzoek om toegang.")
       }
     }),
 )
@@ -164,4 +180,56 @@ it.live("rejects a wrong verifier and a replayed authorization code", ({ client,
 
     expect(replay.status).toBe(400)
   }),
+)
+
+it.live(
+  "commits once after KV succeeds, keeps a failed write retryable, and enforces idle expiry",
+  ({ client, database: { db, withDatabase }, grant }) =>
+    Effect.gen(function* () {
+      const { id } = yield* grant("f")
+      const event = { clientId: client.id, grantId: "grant-1", grantType: "authorization_code", userId: id }
+      const first = yield* exchange
+
+      yield* first.prepare(event)
+
+      yield* first.finish(new Response(null, { status: 429 }))
+
+      const retry = yield* exchange
+      const parallel = yield* exchange
+
+      yield* retry.prepare(event)
+
+      yield* parallel.prepare(event)
+
+      yield* retry.finish(new Response())
+
+      const duplicate = yield* Effect.flip(parallel.finish(new Response()))
+
+      expect(duplicate).toBe("invalid_grant")
+
+      const [active] =
+        yield* db`SELECT 1 FROM oauth_connections WHERE id=${id} AND expires_at = renewed_at + 7776000`
+
+      expect(active).toBeDefined()
+
+      yield* db`UPDATE oauth_connections SET created_at=unixepoch()-100,expires_at=unixepoch()+20 WHERE id=${id}`
+
+      const renew = yield* exchange
+      const refresh = { ...event, grantType: "refresh_token" }
+
+      yield* renew.prepare(refresh)
+
+      yield* renew.finish(new Response())
+
+      const [extended] =
+        yield* db`SELECT 1 FROM oauth_connections WHERE id=${id} AND expires_at > unixepoch()+7775900`
+
+      expect(extended).toBeDefined()
+
+      yield* db`UPDATE oauth_connections SET expires_at=unixepoch() WHERE id=${id}`
+
+      const expired = yield* Effect.flip(renew.prepare(refresh))
+
+      expect(expired).toBe("invalid_grant")
+    }).pipe(withDatabase),
 )
