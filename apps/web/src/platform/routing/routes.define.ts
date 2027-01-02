@@ -6,6 +6,7 @@ import { Route } from "effect/ui"
 
 export const Routes = Route.union({
   Account: Route.make("/account"),
+  Apps: Route.make("/account/apps"),
   ChangeName: Route.make("/account/name"),
   Consent: Route.make("/connect/:id", { params: { id: RequestId } }),
   Login: Route.make("/"),
@@ -32,10 +33,11 @@ export const Guest = Routes.subset(["Login", "Register"])
 export const Member = Routes.subset(["Account", "ChangeName", "NewPasskey", "Passkey", "Sessions"])
 
 export const Drive = Routes.subset(["OneDrive", "OneDriveFolders", "OneDriveDisconnect"])
-export const Protected = Schema.Union([Member, Drive, Routes.subset(["Consent", "Tokens"])])
+export const Protected = Schema.Union([Member, Drive, Routes.subset(["Apps", "Consent", "Tokens"])])
 
 export const titles = {
   Account: "Account",
+  Apps: "Gekoppelde apps",
   ChangeName: "Naam wijzigen",
   Consent: "App koppelen",
   Login: "Inloggen",

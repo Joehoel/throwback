@@ -15,6 +15,16 @@ export const Consent = Schema.Struct({
   scopes: GrantedScopes,
 })
 
+export const Connection = Schema.Struct({
+  createdAt: Schema.Int,
+  expiresAt: Schema.Int,
+  id,
+  lastUsedAt: Schema.NullOr(Schema.Int),
+  name: Name,
+  renewedAt: Schema.NullOr(Schema.Int),
+  scopes: GrantedScopes,
+})
+
 export const Choice = Schema.Struct({ scopes: GrantedScopes })
 export const Redirect = Schema.Struct({ redirectTo: Schema.NonEmptyString })
 

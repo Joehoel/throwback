@@ -20,6 +20,7 @@ CREATE TABLE oauth_connections (
   expires_at INTEGER NOT NULL CHECK (expires_at > created_at),
   grant_id TEXT,
   renewed_at INTEGER,
+  last_used_at INTEGER,
   CHECK ((grant_id IS NULL) = (renewed_at IS NULL))
 ) STRICT;
 

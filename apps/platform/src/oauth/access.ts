@@ -5,7 +5,7 @@ import { HttpApiError } from "effect/http-api"
 import { SqlSchema } from "effect/sql"
 import { SqlClient } from "effect/sql/SqlClient"
 
-import { authorized, decodeRow } from "../data/database.ts"
+import { authorized, databaseError, decodeRow } from "../data/database.ts"
 import { issuer } from "./server.ts"
 
 export const accessToken = Schema.String.check(
@@ -28,15 +28,23 @@ export const resolveAccess = Effect.fn("OAuth.resolveAccess")(function* (
   const active = sql`id=${userId} AND grant_id=${grantId} AND client_id=${clientId}
         AND expires_at>unixepoch() AND ${expiresAt}>unixepoch()`
 
+  const stale = sql`last_used_at IS NULL OR last_used_at < unixepoch() - 60`
+
   const lookup = SqlSchema.findOne({
-    execute: () => sql`SELECT scopes FROM oauth_connections WHERE ${active}`,
+    execute: () => sql`SELECT scopes, (${stale}) AS stale FROM oauth_connections WHERE ${active}`,
     Request: Schema.Void,
-    Result: Schema.Struct({ scopes: Schema.String }),
+    Result: Schema.Struct({ scopes: Schema.String, stale: Schema.BooleanFromBit }),
   })
 
   const row = yield* lookup().pipe(authorized)
   const granted = yield* decode(row.scopes)
   const scopes = Arr.intersection(granted, scope)
+
+  if (row.stale) {
+    yield* sql`UPDATE oauth_connections SET last_used_at=unixepoch() WHERE ${active} AND (${stale})`.pipe(
+      databaseError,
+    )
+  }
 
   const account = Effect.succeed(
     sql`SELECT account_id FROM oauth_connections WHERE ${active} AND scopes=${row.scopes}`,

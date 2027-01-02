@@ -4,6 +4,7 @@ import { Router } from "effect/ui"
 import { BrowserHost, BrowserRouter } from "effect/ui/html"
 
 import { accountCommands } from "./feature/accounts/accounts.command.ts"
+import { appCommands } from "./feature/apps/apps.command.ts"
 import { connectionCommands } from "./feature/connection/connection.command.ts"
 import { consentCommands } from "./feature/consent/consent.command.ts"
 import { driveCommands } from "./feature/onedrive/onedrive.command.ts"
@@ -18,6 +19,7 @@ if (root !== null) {
     Layer.provide([
       BrowserRouter.layer({ restore: false, routes: Routes }),
       accountCommands,
+      appCommands,
       consentCommands,
       driveCommands,
       tokenCommands,

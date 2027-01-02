@@ -6,6 +6,8 @@ import { Locator, TestHost } from "effect/ui/testing"
 
 import { RequestAccount, RestoreSession } from "../../feature/accounts/accounts.command.ts"
 import { Outcome } from "../../feature/accounts/accounts.define.ts"
+import { RequestApps } from "../../feature/apps/apps.command.ts"
+import { Outcome as AppsResult } from "../../feature/apps/apps.define.ts"
 import { CheckDatabase } from "../../feature/connection/connection.command.ts"
 import { RequestConsent } from "../../feature/consent/consent.command.ts"
 import { Outcome as ConsentResult } from "../../feature/consent/consent.define.ts"
@@ -26,6 +28,7 @@ const application = (url: string, initial: typeof account | null = null) =>
     Router.memory({ restore: false, routes: Routes, url }),
     CheckDatabase.toLayer(() => Effect.succeed({ checkedAt: 1_700_000_000 })),
     RestoreSession.toLayer(() => Effect.succeed(initial)),
+    RequestApps.toLayer(() => Effect.succeed(AppsResult.Loaded({ apps: [] }))),
     RequestConsent.toLayer(() =>
       Effect.succeed(
         ConsentResult.Loaded({
@@ -367,6 +370,25 @@ layer(
       yield* play.expect(HtmlLocator.role("status")).toHaveText("Je sessie is verlopen. Log opnieuw in.")
 
       yield* play.expect(button("OneDrive koppelen")).toBeAbsent()
+    }),
+  )
+})
+
+layer(application("/account/apps"))((it) => {
+  it.effect("restores the connected apps page only after signing in", () =>
+    Effect.gen(function* () {
+      const router = yield* Router.Router
+      const play = yield* open()
+      const empty = HtmlLocator.role("heading", { name: "Geen apps gekoppeld" })
+
+      yield* play.expect(empty).toBeAbsent()
+
+      yield* play.click(button("Inloggen met passkey"))
+
+      expect(router.location().url).toBe("/account/apps")
+      expect(play.root.head().title).toBe("Gekoppelde apps – Throwback")
+
+      yield* play.expect(empty).toExist()
     }),
   )
 })

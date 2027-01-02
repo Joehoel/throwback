@@ -1,20 +1,26 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
 
+import { Connection } from "./oauth.ts"
 import { Assertion, Attestation, CreationOptions, CredentialId, Name, RequestOptions } from "./passkeys.ts"
 import { Passkey } from "./session.ts"
 
-const error = [
-  HttpApiError.UnauthorizedNoContent,
-  HttpApiError.ConflictNoContent,
-  HttpApiError.ServiceUnavailableNoContent,
-]
+const sessionErrors = [HttpApiError.UnauthorizedNoContent, HttpApiError.ServiceUnavailableNoContent]
+const error = [...sessionErrors, HttpApiError.ConflictNoContent]
 
 const params = { id: CredentialId }
 
 export const account = HttpApiGroup.make("account").add(
+  HttpApiEndpoint.get("listConnections", "/api/account/connections", {
+    error: sessionErrors,
+    success: Schema.Array(Connection),
+  }),
+  HttpApiEndpoint.delete("revokeConnection", "/api/account/connections/:id", {
+    error: sessionErrors,
+    params: { id: Connection.fields.id },
+  }),
   HttpApiEndpoint.get("listPasskeys", "/api/account/passkeys", {
-    error: [HttpApiError.UnauthorizedNoContent, HttpApiError.ServiceUnavailableNoContent],
+    error: sessionErrors,
     success: Schema.Array(Passkey),
   }),
   HttpApiEndpoint.patch("rename", "/api/account", { error, payload: Schema.Struct({ displayName: Name }) }),
