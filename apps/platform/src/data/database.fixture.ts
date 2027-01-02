@@ -8,6 +8,7 @@ import type { Statement } from "effect/sql/Statement"
 import { Miniflare } from "miniflare"
 
 import { cryptography } from "../auth/crypto.ts"
+import { compatibility } from "../compatibility.ts"
 import { authentication, library } from "../limits.ts"
 import { database } from "./database.ts"
 
@@ -19,7 +20,7 @@ const migrations = import.meta.glob<string>("../../migrations/*.sql", {
 
 export const workerConfig = () =>
   ({
-    compatibilityDate: "2026-11-17",
+    ...compatibility,
     env: {
       AUTH_LIMIT: {
         namespace: String(authentication.namespaceId),

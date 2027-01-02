@@ -5,11 +5,12 @@ import { Array as Arr, Effect, Layer, Record, Schedule, Schema, String as Str } 
 import { Miniflare, Response as WorkerResponse, type Request as WorkerRequest } from "miniflare"
 
 import { encode, json, origin, readBody } from "../api.fixture.ts"
+import { manifest } from "../bundle.ts"
 import { migrate, workerConfig } from "../data/database.fixture.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
 import { Photos, Source, SyncRun } from "../protocol/library.ts"
 import { Preview } from "../protocol/onedrive.ts"
-import { manifest, platformBundle } from "../worker.fixture.ts"
+import { platformBundle } from "../worker.fixture.ts"
 import { bindings, microsoft } from "./drive.fixture.ts"
 
 const modules = Schema.decodeUnknownEffect(
