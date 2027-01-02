@@ -1,8 +1,9 @@
 import { Array as Arr } from "effect"
-import { Command } from "effect/ui"
+import { Command, Component } from "effect/ui"
+import { HtmlCommand } from "effect/ui/html"
 
 import { RequestApps } from "./apps.command.ts"
-import { Action, ConnectedApps, Message, Outcome } from "./apps.define.ts"
+import { Action, ConnectedApps, controls, Message, Outcome } from "./apps.define.ts"
 import { view } from "./apps.view.ts"
 
 const request = (action: typeof Action.Type) =>
@@ -25,8 +26,15 @@ export const AppsPage = ConnectedApps.make({
     }
 
     return Message.match(message, {
-      Cancel: () => $.evolve(idle),
-      Confirm: ({ id }) => $.evolve({ ...idle, confirming: id }),
+      Cancel: () => {
+        if (confirming === null) {
+          return $.model
+        }
+
+        return $.evolve(idle).run(HtmlCommand.focus(controls.revoke.at(confirming), () => Component.noop))
+      },
+      Confirm: ({ id }) =>
+        $.evolve({ ...idle, confirming: id }).run(HtmlCommand.focus(controls.cancel, () => Component.noop)),
       Failed: ({ reason }) => $.evolve({ busy: false, error: reason }),
       Load: () => $.evolve({ ...idle, busy: true }).run(request(Action.List())),
       Resolved: ({ outcome }) =>

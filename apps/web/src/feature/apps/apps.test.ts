@@ -1,11 +1,12 @@
 import { it } from "@effect/vitest"
 import { Effect, String as Str } from "effect"
+import { HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 
 import { RequestApps } from "./apps.command.ts"
 import { AppsPage } from "./apps.component.ts"
-import { Action, Outcome } from "./apps.define.ts"
+import { Action, controls, Outcome } from "./apps.define.ts"
 
 const app = {
   createdAt: 1_790_000_000,
@@ -20,7 +21,7 @@ const app = {
 const pending = { ...app, id: Str.repeat("b", 32), name: "Editor", renewedAt: null }
 const button = (name: string) => HtmlLocator.role("button", { name })
 const ask = button("Toegang van Executor intrekken")
-const confirm = button("Ja, toegang intrekken")
+const confirm = button("Ja, toegang intrekken voor Executor")
 const cancel = button("Annuleren")
 
 it.effect("displays the approved rights and asks before revoking just one app", () =>
@@ -39,12 +40,18 @@ it.effect("displays the approved rights and asks before revoking just one app", 
       .expect(confirm)
       .toBeAbsent()
       .click(ask)
+      .expectExact(HtmlCommand.Focus.make({ ref: controls.cancel }))
+      .resolve(HtmlCommand.Focus, { found: true })
       .expect(button("Toegang van Editor intrekken"))
       .toHaveAttribute("disabled")
       .click(cancel)
+      .expectExact(HtmlCommand.Focus)
+      .resolve(HtmlCommand.Focus, { found: true })
       .expect(confirm)
       .toBeAbsent()
       .click(ask)
+      .expectExact(HtmlCommand.Focus.make({ ref: controls.cancel }))
+      .resolve(HtmlCommand.Focus, { found: true })
       .click(confirm)
       .expectExact(RequestApps.make({ action: Action.Revoke({ id: app.id }) }))
       .expect(cancel)

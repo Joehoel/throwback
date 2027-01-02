@@ -163,6 +163,29 @@ it.live(
 )
 
 it.live(
+  "keeps authorized reads available if only the activity update fails",
+  ({ apps, client, database: { db, withDatabase }, grant }) =>
+    Effect.gen(function* () {
+      const { code, id, session } = yield* grant("g")
+      const issued = yield* client.exchange(code).pipe(Effect.flatMap(tokens))
+
+      yield* db`CREATE TRIGGER unavailable_activity BEFORE UPDATE OF last_used_at ON oauth_connections
+      BEGIN SELECT RAISE(FAIL,'busy'); END`
+
+      expect((yield* apps.sources(issued.access_token)).status).toBe(200)
+
+      const [active] = yield* apps.list(session)
+
+      expect(active.lastUsedAt).toBeNull()
+      expect((yield* apps.revoke(session, id)).status).toBe(204)
+      expect((yield* apps.sources(issued.access_token)).status).toBe(401)
+    }).pipe(
+      Effect.ensuring(db`DROP TRIGGER IF EXISTS unavailable_activity`.pipe(Effect.orDie)),
+      withDatabase,
+    ),
+)
+
+it.live(
   "hides expired grants and refuses to renew them",
   ({ apps, client, database: { db, withDatabase }, grant }) =>
     Effect.gen(function* () {

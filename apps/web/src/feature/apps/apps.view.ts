@@ -6,7 +6,7 @@ import type { Html } from "effect/ui/html"
 import { date, rights } from "../../platform/application/access.define.ts"
 import { accountPage, accountPanel } from "../../platform/application/layout.view.ts"
 import { Routes } from "../../platform/routing/routes.define.ts"
-import { ConnectedApps, Message, type Model } from "./apps.define.ts"
+import { ConnectedApps, controls, Message, type Model } from "./apps.define.ts"
 
 type H = Html.H<typeof Message.Type>
 
@@ -35,7 +35,7 @@ const revoke = (h: H, { busy, confirming, error }: State, { id, name }: App) => 
       label: "Toegang intrekken",
       onPress: Message.Confirm({ id }),
       tone: "danger",
-    })
+    }).ref(controls.revoke.at(id))
   }
 
   return VStack(h, {
@@ -44,8 +44,16 @@ const revoke = (h: H, { busy, confirming, error }: State, { id, name }: App) => 
         children: name + " verliest direct toegang via deze koppeling. Opnieuw koppelen kan met je passkey.",
       }),
       error !== "" && Notice(h, { children: error, tone: "error" }),
-      Button(h, { busy, label: "Ja, toegang intrekken", onPress: Message.Revoke(), tone: "danger" }),
-      Button(h, { disabled: busy, label: "Annuleren", onPress: Message.Cancel(), tone: "quiet" }),
+      Button(h, {
+        accessibleLabel: "Ja, toegang intrekken voor " + name,
+        busy,
+        label: "Ja, toegang intrekken",
+        onPress: Message.Revoke(),
+        tone: "danger",
+      }),
+      Button(h, { disabled: busy, label: "Annuleren", onPress: Message.Cancel(), tone: "quiet" }).ref(
+        controls.cancel,
+      ),
     ],
   })
 }

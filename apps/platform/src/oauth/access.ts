@@ -5,7 +5,7 @@ import { HttpApiError } from "effect/http-api"
 import { SqlSchema } from "effect/sql"
 import { SqlClient } from "effect/sql/SqlClient"
 
-import { authorized, databaseError, decodeRow } from "../data/database.ts"
+import { authorized, decodeRow } from "../data/database.ts"
 import { issuer } from "./server.ts"
 
 export const accessToken = Schema.String.check(
@@ -42,7 +42,7 @@ export const resolveAccess = Effect.fn("OAuth.resolveAccess")(function* (
 
   if (row.stale) {
     yield* sql`UPDATE oauth_connections SET last_used_at=unixepoch() WHERE ${active} AND (${stale})`.pipe(
-      databaseError,
+      Effect.ignore,
     )
   }
 
