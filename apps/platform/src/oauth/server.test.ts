@@ -135,7 +135,7 @@ it.live(
 it.live("rejects a wrong verifier and a replayed authorization code", ({ client, grant }) =>
   Effect.gen(function* () {
     const { code } = yield* grant("e")
-    const invalid = yield* client.exchange(code, Str.repeat("x", 43))
+    const invalid = yield* client.exchange(code, { codeVerifier: Str.repeat("x", 43) })
 
     expect(invalid.status).toBe(400)
 

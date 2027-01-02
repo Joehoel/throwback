@@ -1,5 +1,16 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Config, Console, Effect, FileSystem, Layer, Path, Redacted, Schema, String as Str } from "effect"
+import {
+  Config,
+  Console,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Path,
+  Redacted,
+  Schema,
+  String as Str,
+} from "effect"
 import { Miniflare } from "miniflare"
 
 import { workerManifest } from "./src/bundle.ts"
@@ -82,11 +93,15 @@ export const prepareClient = Effect.fn("OAuth.prepareClient")(function* (options
   const secret = yield* serialize(client)
   const exclusive = { flag: "wx", mode: 0o600 } as const
 
-  yield* fs.makeDirectory(directory, { mode: 0o700 })
-
-  yield* fs.writeFileString(path.join(directory, "client.json"), secret, exclusive)
-
-  yield* fs.writeFileString(path.join(directory, "kv.json"), kv, exclusive)
+  yield* Effect.acquireUseRelease(
+    fs.makeDirectory(directory, { mode: 0o700 }),
+    () =>
+      fs
+        .writeFileString(path.join(directory, "kv.json"), kv, exclusive)
+        .pipe(Effect.andThen(fs.writeFileString(path.join(directory, "client.json"), secret, exclusive))),
+    (_, exit) =>
+      Exit.isSuccess(exit) ? Effect.void : fs.remove(directory, { recursive: true }).pipe(Effect.orDie),
+  )
 }, Effect.scoped)
 
 if (import.meta.main) {

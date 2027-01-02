@@ -1,9 +1,9 @@
 import { NodeServices } from "@effect/platform-node"
 import { expect, makeMethods } from "@effect/vitest"
-import { Effect, FileSystem, Layer, Schema } from "effect"
+import { Effect, Exit, FileSystem, Layer, Schema, String as Str } from "effect"
 
 import { prepareClient } from "./oauth.run.ts"
-import { oauthTest } from "./src/oauth/runtime.fixture.ts"
+import { oauthTest, tokens } from "./src/oauth/runtime.fixture.ts"
 
 const it = makeMethods(oauthTest)
 const redirect = "https://executor.test/api/oauth/callback"
@@ -26,15 +26,18 @@ it.beforeAll(({ database }) => database.runtime.ready)
 
 it.live(
   "prepares a private client and a separate import usable by the real authorization server",
-  ({ client, database: { runtime }, request }) =>
+  ({ client, database: { runtime }, grant, request }) =>
     Effect.gen(function* () {
       const services = yield* Layer.build(NodeServices.layer)
       const fs = yield* Effect.provideContext(FileSystem.FileSystem, services)
       const parent = yield* fs.makeTempDirectoryScoped()
       const directory = parent + "/executor"
 
-      const generate = (uri: string) =>
-        Effect.provideContext(prepareClient({ directory, name, redirect: uri }), services)
+      const generate = (uri: string, filesystem = fs) =>
+        prepareClient({ directory, name, redirect: uri }).pipe(
+          Effect.provideService(FileSystem.FileSystem, filesystem),
+          Effect.provideContext(services),
+        )
 
       for (const uri of [
         "http://client.test",
@@ -44,6 +47,14 @@ it.live(
       ]) {
         yield* Effect.flip(generate(uri))
       }
+
+      const interrupted = yield* generate(redirect, {
+        ...fs,
+        writeFileString: (file, value, options) =>
+          Str.endsWith(file, "/client.json") ? Effect.interrupt : fs.writeFileString(file, value, options),
+      }).pipe(Effect.exit)
+
+      expect(Exit.hasInterrupts(interrupted)).toBe(true)
 
       const exists = yield* fs.exists(directory)
 
@@ -75,7 +86,10 @@ it.live(
 
       client.params.set("redirect_uri", redirect)
 
-      expect((yield* start()).headers.get("Location")).toMatch(/^\/connect\//)
+      const { code } = yield* grant("e", ["library:read"])
+      const issued = yield* client.exchange(code, { credentials }).pipe(Effect.flatMap(tokens))
+
+      expect(issued.scope).toBe("library:read")
 
       yield* Effect.flip(generate(redirect))
 

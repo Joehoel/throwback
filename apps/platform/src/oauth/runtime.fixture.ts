@@ -71,11 +71,11 @@ export const oauthTest = test
         state: "opaqueState",
       })
 
-      const token = (values: Record<string, string>) =>
+      const token = (values: Record<string, string>, credentials = client) =>
         request("/oauth/token", {
           body: new URLSearchParams(values).toString(),
           headers: {
-            Authorization: "Basic " + btoa(client.clientId + ":" + client.clientSecret),
+            Authorization: "Basic " + btoa(credentials.clientId + ":" + credentials.clientSecret),
             "Content-Type": "application/x-www-form-urlencoded",
           },
           method: "POST",
@@ -83,14 +83,17 @@ export const oauthTest = test
 
       return {
         callback,
-        exchange: (code: string, codeVerifier = verifier) =>
-          token({
-            code,
-            code_verifier: codeVerifier,
-            grant_type: "authorization_code",
-            redirect_uri: callback,
-            resource,
-          }),
+        exchange: (code: string, options?: { codeVerifier?: string; credentials?: typeof client }) =>
+          token(
+            {
+              code,
+              code_verifier: options?.codeVerifier ?? verifier,
+              grant_type: "authorization_code",
+              redirect_uri: params.get("redirect_uri") ?? callback,
+              resource,
+            },
+            options?.credentials,
+          ),
         id: client.clientId,
         params,
         resource,
