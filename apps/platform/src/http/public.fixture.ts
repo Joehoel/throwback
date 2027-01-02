@@ -1,5 +1,6 @@
 import type { Scope } from "@throwback/protocol/security"
 import { Effect, Redacted, String as Str } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { encode } from "../api.fixture.ts"
@@ -20,3 +21,12 @@ export const grant = Effect.fnUntraced(function* (
 
   return { authorization: "Bearer " + token, token: Redacted.make(token) }
 })
+
+export const transport = (send: (r: Request) => Effect.Effect<Response>) =>
+  HttpClient.make((request) =>
+    HttpClientRequest.toWeb(request).pipe(
+      Effect.orDie,
+      Effect.flatMap(send),
+      Effect.map((response) => HttpClientResponse.fromWeb(request, response)),
+    ),
+  )

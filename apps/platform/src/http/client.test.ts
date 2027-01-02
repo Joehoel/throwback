@@ -2,23 +2,17 @@ import { expect } from "@effect/vitest"
 import { prefix, publicApi } from "@throwback/protocol"
 import { RequiredScope, Scope } from "@throwback/protocol/security"
 import { Effect, type Redacted, Context } from "effect"
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient, type HttpApiEndpoint } from "effect/http-api"
 
 import { json, origin } from "../api.fixture.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
 import { it } from "../library/library.fixture.ts"
 import { picture } from "../onedrive/drive.fixture.ts"
-import { grant } from "./public.fixture.ts"
+import { grant, transport } from "./public.fixture.ts"
 
 const connect = (send: (r: Request) => Effect.Effect<Response>, token: Redacted.Redacted<string>) => {
-  const local = HttpClient.make((request) =>
-    HttpClientRequest.toWeb(request).pipe(
-      Effect.orDie,
-      Effect.flatMap(send),
-      Effect.map((response) => HttpClientResponse.fromWeb(request, response)),
-    ),
-  )
+  const local = transport(send)
 
   return HttpApiClient.makeWith(publicApi, {
     baseUrl: origin,
