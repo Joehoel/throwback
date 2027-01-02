@@ -4,6 +4,7 @@ import { Effect, Schema, String as Str } from "effect"
 
 import { hash } from "./auth/crypto.ts"
 import { databaseTest } from "./data/database.fixture.ts"
+import { authentication, library } from "./limits.ts"
 import { serve } from "./worker.ts"
 
 export const origin = "https://throwback.test"
@@ -19,26 +20,20 @@ export const readBody = <S extends Schema.Decoder<unknown>>(schema: S) => {
 
 export const json = readBody(Schema.Json)
 
+type Limits = { AUTH_LIMIT: RateLimit; LIBRARY_LIMIT: RateLimit }
+
 export const apiTest = databaseTest
-  .extend("request", ({ db, runtime }) =>
-    Effect.promise(() =>
-      runtime.getBindings<{
-        AUTH_LIMIT: RateLimit
-        LIBRARY_LIMIT: RateLimit
-      }>(),
-    ).pipe(
-      Effect.map(
-        ({ AUTH_LIMIT, LIBRARY_LIMIT }) =>
-          (path: string, init?: RequestInit) =>
-            serve(new Request(origin + path, init), {
-              AUTH_LIMIT,
-              AUTH_ORIGIN: origin,
-              DB: db.config.db,
-              LIBRARY_LIMIT,
-            }),
-      ),
-      Effect.runPromise,
-    ),
+  .extend("limits", ({ runtime }) => runtime.getBindings<Limits>())
+  .extend(
+    "request",
+    ({ db, limits: { AUTH_LIMIT, LIBRARY_LIMIT } }) =>
+      (path: string, init?: RequestInit) =>
+        serve(new Request(origin + path, init), {
+          AUTH_LIMIT,
+          AUTH_ORIGIN: origin,
+          DB: db.config.db,
+          LIBRARY_LIMIT,
+        }),
   )
   .extend(
     "submit",
@@ -68,3 +63,35 @@ export const apiTest = databaseTest
   )
 
 export const it = makeMethods(apiTest)
+
+const fixedWindow = (maximum: number) => {
+  const counts = new Map<string, number>()
+
+  return {
+    limit: ({ delta = 1, key }) => {
+      const count = counts.get(key) ?? 0
+
+      const success = count < maximum
+
+      if (success) {
+        counts.set(key, count + delta)
+      }
+
+      return Promise.resolve({ success })
+    },
+  } satisfies RateLimit
+}
+
+export const inOneWindow = makeMethods(
+  apiTest
+    .extend("limits", () => ({
+      AUTH_LIMIT: fixedWindow(authentication.simple.limit),
+      LIBRARY_LIMIT: fixedWindow(library.simple.limit),
+    }))
+    .extend(
+      "spendLibrary",
+      ({ limits }) =>
+        (key: string, delta: number) =>
+          Effect.promise(() => limits.LIBRARY_LIMIT.limit({ delta, key })),
+    ),
+)

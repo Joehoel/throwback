@@ -1,10 +1,9 @@
-import type { RateLimit } from "@cloudflare/workers-types"
 import { expect } from "@effect/vitest"
 import { prefix } from "@throwback/protocol"
 import { Scope } from "@throwback/protocol/security"
-import { Array as Arr, Effect, String as Str } from "effect"
+import { Effect, String as Str } from "effect"
 
-import { it, json, origin } from "../api.fixture.ts"
+import { inOneWindow, it, json, origin } from "../api.fixture.ts"
 import { checkRows, singleText } from "../data/database.fixture.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
 import { library } from "../limits.ts"
@@ -132,14 +131,10 @@ it.live(
     }).pipe(withDatabase),
 )
 
-it.live(
+inOneWindow.live(
   "enforces independent IP and token budgets and keeps error responses machine readable",
-  ({ db, request, runtime, withDatabase }) =>
+  ({ db, request, spendLibrary, withDatabase }) =>
     Effect.gen(function* () {
-      const { LIBRARY_LIMIT } = yield* Effect.promise(() =>
-        runtime.getBindings<{ LIBRARY_LIMIT: RateLimit }>(),
-      )
-
       const { accountId } = yield* createAccount("a")
       const { authorization } = yield* grant(accountId, "a")
       const id = yield* singleText(db`SELECT id FROM personal_tokens`)
@@ -147,15 +142,11 @@ it.live(
       const path = prefix + "/photos"
       const check = (ip: string) => request(path, { headers: { authorization, "CF-Connecting-IP": ip } })
 
-      const fill = Effect.fnUntraced(function* (key: string) {
-        yield* Effect.forEach(
-          Arr.range(1, library.simple.limit),
-          () => Effect.promise(() => LIBRARY_LIMIT.limit({ key })),
-          { concurrency: 10, discard: true },
-        )
-      })
+      yield* spendLibrary("v1:ip:" + ip, library.simple.limit - 1)
 
-      yield* fill("v1:ip:" + ip)
+      yield* spendLibrary("v1:token:" + id, library.simple.limit - 2)
+
+      expect((yield* check(ip)).status).toBe(200)
 
       const blockedIp = yield* check(ip)
 
@@ -163,8 +154,6 @@ it.live(
 
       expect(blockedIp.headers.get("Retry-After")).toBe("60")
       expect((yield* check("192.0.2.11")).status).toBe(200)
-
-      yield* fill("v1:token:" + id)
 
       const blockedToken = yield* check("192.0.2.12")
 
