@@ -1,7 +1,7 @@
+import { id } from "@throwback/protocol/photo"
 import { Context, Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 
-import { id } from "../protocol/photo.ts"
 import { databaseError, decode, type LibraryError } from "./boundary.ts"
 import { failSync, inactivity, type SyncPart } from "./runs.ts"
 import { syncLog } from "./telemetry.ts"

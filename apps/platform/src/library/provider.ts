@@ -1,6 +1,6 @@
+import { Photo, Thumbnail } from "@throwback/protocol/photo"
 import { Array as Arr, Context, Effect, Schema, Struct, HashSet } from "effect"
 
-import { Photo, Thumbnail } from "../protocol/photo.ts"
 import { decode, failure, type LibraryError } from "./boundary.ts"
 
 export const Selection = Schema.Struct({

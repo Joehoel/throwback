@@ -1,0 +1,23 @@
+{
+  "name": "@throwback/protocol",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/api.ts",
+    "./correction": "./src/correction.ts",
+    "./errors": "./src/errors.ts",
+    "./groups": "./src/groups.ts",
+    "./metadata": "./src/metadata.ts",
+    "./photo": "./src/photo.ts",
+    "./photos": "./src/photos.ts",
+    "./security": "./src/security.ts",
+    "./sources": "./src/sources.ts",
+    "./sync": "./src/sync.ts"
+  },
+  "dependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

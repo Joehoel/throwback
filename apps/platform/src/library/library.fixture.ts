@@ -1,12 +1,12 @@
 import { expect, makeMethods } from "@effect/vitest"
+import { Group, GroupDetails, type CreateGroup } from "@throwback/protocol/groups"
+import { PhotoDetails } from "@throwback/protocol/photo"
 import { Array as Arr, Effect, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 
 import { readBody } from "../api.fixture.ts"
 import { driveTest } from "../onedrive/drive.fixture.ts"
-import { Group, GroupDetails, type CreateGroup } from "../protocol/groups.ts"
 import { Photos, Source, SyncRun, SyncStep } from "../protocol/library.ts"
-import { PhotoDetails } from "../protocol/photo.ts"
 
 const read = <S extends Schema.Decoder<unknown>>(schema: S, status = 200) => {
   const decode = readBody(schema)

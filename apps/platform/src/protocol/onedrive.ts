@@ -1,7 +1,6 @@
+import { Thumbnail } from "@throwback/protocol/photo"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
-
-import { Thumbnail } from "./photo.ts"
 
 export const ItemId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9!_-]{1,256}$/))
 export const Month = Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/))

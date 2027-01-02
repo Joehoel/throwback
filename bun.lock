@@ -22,6 +22,7 @@
       "dependencies": {
         "@effect/sql-d1": "4.2.2",
         "@simplewebauthn/server": "14.2.1",
+        "@throwback/protocol": "workspace:*",
         "effect": "catalog:",
         "oauth4webapi": "3.8.9",
       },
@@ -84,6 +85,15 @@
         "@effect/platform-node": "catalog:",
         "@effect/vitest": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/protocol": {
+      "name": "@throwback/protocol",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
       },
     },
     "packages/ui": {
@@ -620,6 +630,8 @@
     "@throwback/entra": ["@throwback/entra@workspace:packages/entra"],
 
     "@throwback/platform": ["@throwback/platform@workspace:apps/platform"],
+
+    "@throwback/protocol": ["@throwback/protocol@workspace:packages/protocol"],
 
     "@throwback/tv-setup": ["@throwback/tv-setup@workspace:apps/tv-setup"],
 

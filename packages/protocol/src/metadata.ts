@@ -14,16 +14,18 @@ export const Orientation = Schema.Int.check(Schema.isBetween({ maximum: 8, minim
 export const Location = Schema.Struct({
   latitude: Schema.Finite.check(Schema.isBetween({ maximum: 90, minimum: -90 })),
   longitude: Schema.Finite.check(Schema.isBetween({ maximum: 180, minimum: -180 })),
-})
+}).annotate({ identifier: "Location" })
 
 export const Metadata = Schema.Struct({
   location: Schema.NullOr(Location),
   orientation: Schema.NullOr(Orientation),
   title: Schema.NullOr(Schema.String),
-})
+}).annotate({ identifier: "Metadata" })
 
 export const Correction = Schema.Struct({
   location: Schema.optionalKey(Location),
   orientation: Schema.optionalKey(Orientation),
   title: Schema.optionalKey(title),
-}).check(Schema.isMinProperties(1))
+})
+  .check(Schema.isMinProperties(1))
+  .annotate({ identifier: "Correction" })

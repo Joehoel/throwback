@@ -1,7 +1,7 @@
+import { id } from "@throwback/protocol/photo"
 import { Clock, Duration, Effect, MutableRef, Result, Schedule, Schema } from "effect"
 import { Activity, DurableClock, Workflow } from "effect/workflow"
 
-import { id } from "../protocol/photo.ts"
 import { SyncFailure } from "../protocol/sync.ts"
 import { LibraryError } from "./boundary.ts"
 import { handoffAt, RequestCount, requestLimit } from "./budget.ts"

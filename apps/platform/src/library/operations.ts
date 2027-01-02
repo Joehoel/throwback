@@ -1,9 +1,9 @@
+import { CorrectPhoto } from "@throwback/protocol/correction"
+import { ChangeGroup, CreateGroup, GroupQuery } from "@throwback/protocol/groups"
+import { id, revision } from "@throwback/protocol/photo"
 import { Effect, Schema } from "effect"
 
-import { CorrectPhoto } from "../protocol/correction.ts"
-import { ChangeGroup, CreateGroup, GroupQuery } from "../protocol/groups.ts"
 import { PhotoQuery, SyncInput } from "../protocol/library.ts"
-import { id, revision } from "../protocol/photo.ts"
 import type { AccountSession } from "../sources/session.ts"
 import { input } from "./boundary.ts"
 import { sources } from "./catalogs.ts"
