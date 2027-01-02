@@ -1,9 +1,10 @@
 import { expect } from "@effect/vitest"
 import { Effect } from "effect"
 
-import { it, origin, json } from "../api.fixture.ts"
+import { inOneWindow, it, origin, json } from "../api.fixture.ts"
 import { checkRows } from "../data/database.fixture.ts"
 import { createAccount } from "../data/sessions.fixture.ts"
+import { authentication } from "../limits.ts"
 
 const session = "/api/auth/session"
 const options = "/api/auth/login/options"
@@ -90,7 +91,7 @@ it.live(
     }).pipe(withDatabase),
 )
 
-it.live("limits repeated authentication requests without blocking logout", ({ request }) =>
+inOneWindow.live("limits repeated authentication requests without blocking logout", ({ request }) =>
   Effect.gen(function* () {
     const init = {
       body: "{}",
@@ -98,8 +99,8 @@ it.live("limits repeated authentication requests without blocking logout", ({ re
       method: "POST",
     }
 
-    for (let i = 0; i < 30; i++) {
-      yield* request("/api/auth/register/options", init)
+    for (let i = 0; i < authentication.simple.limit; i++) {
+      expect((yield* request("/api/auth/register/options", init)).status).not.toBe(429)
     }
 
     const limited = yield* request(options, init)

@@ -7,6 +7,7 @@ import { HttpIncomingMessage } from "effect/http"
 import type LibrarySync from "../sync.run.ts"
 import { handler, publicHandler } from "./api.ts"
 import { database } from "./data/database.ts"
+import { documentation } from "./http/reference.ts"
 import { enforce, problem, publicResponse } from "./http/responses.ts"
 import { TokenLimit } from "./http/security.ts"
 import { failure } from "./library/boundary.ts"
@@ -80,7 +81,9 @@ export const serve = Effect.fn("Platform.serve")(function* (request: Request, bi
 
   if (versioned) {
     return yield* enforce(LIBRARY_LIMIT, "v1:ip:" + ip).pipe(
-      Effect.andThen(publicHandler(services)(request)),
+      Effect.andThen(
+        pathname === documentation.path ? documentation.serve(request) : publicHandler(services)(request),
+      ),
       Effect.catch(problem),
       Effect.flatMap(publicResponse),
     )

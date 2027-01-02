@@ -17,7 +17,7 @@ const migrations = import.meta.glob<string>("../../migrations/*.sql", {
   query: "?raw",
 })
 
-export const workerConfig = (contents = "export default {}") =>
+export const workerConfig = () =>
   ({
     compatibilityDate: "2026-11-17",
     env: {
@@ -31,7 +31,7 @@ export const workerConfig = (contents = "export default {}") =>
     },
     manifest: {
       mainModule: "worker.js",
-      modules: { "worker.js": { contents, type: "esm" } },
+      modules: { "worker.js": { contents: "export default {}", type: "esm" } },
     },
     name: "throwback",
   }) as const

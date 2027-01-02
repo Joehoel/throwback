@@ -93,7 +93,9 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@effect/platform-bun": "catalog:",
         "@effect/vitest": "catalog:",
+        "@oasdiff/oasdiff": "1.47.0",
       },
     },
     "packages/ui": {
@@ -372,6 +374,18 @@
     "@nkzw/eslint-plugin": ["@nkzw/eslint-plugin@3.0.0", "", { "peerDependencies": { "eslint": ">= 9" }, "optionalPeers": ["eslint"] }, "sha512-J6Ms/OzUxx7BNBggCKOqFWbESgAJYjvXvekCjjpxVJA2fBv5xOsC5P+2WDYqQUMCvDOU3GxBgG/jrmbqf+/wQA=="],
 
     "@nkzw/oxlint-config": ["@nkzw/oxlint-config@4.2.1", "", { "dependencies": { "@nkzw/eslint-plugin": "^3.0.0", "eslint-plugin-no-only-tests": "^3.4.0" }, "peerDependencies": { "eslint-plugin-perfectionist": "^5.14.0", "oxlint": ">=1.94.0", "tsrs": ">=0.25.0-ts7.1.0-beta || ^7.1.0-beta.tsrs2", "vite-plus": ">=1.7.0" }, "optionalPeers": ["eslint-plugin-perfectionist", "oxlint", "tsrs", "vite-plus"] }, "sha512-I3AV7Bq8Ix4VoOj/u4BdBQOVcpEaKQe/jl/8djZXG5KYLG6/P9/eSQADKinj5NyAL6Eo9DRvU7frJi8jx47t6w=="],
+
+    "@oasdiff/oasdiff": ["@oasdiff/oasdiff@1.47.0", "", { "optionalDependencies": { "@oasdiff/oasdiff-darwin": "1.47.0", "@oasdiff/oasdiff-linux-arm64": "1.47.0", "@oasdiff/oasdiff-linux-x64": "1.47.0", "@oasdiff/oasdiff-win32-arm64": "1.47.0", "@oasdiff/oasdiff-win32-x64": "1.47.0" }, "bin": { "oasdiff": "bin/oasdiff.js" } }, "sha512-N8Vst4gL/i5DjViyOu9prE/AWXsbzBcY5qwPAjPECRAu+thgiJggebDdvvWeYx7ATVl5R8N8KeBWjZl3MKRC+A=="],
+
+    "@oasdiff/oasdiff-darwin": ["@oasdiff/oasdiff-darwin@1.47.0", "", { "os": "darwin", "cpu": [ "x64", "arm64", ] }, "sha512-MiIO61FtCJr8ZKt+EbZcNtYvgxkWEZkYXm4HlZwetZEIAloorXy8W/SoKny4NOGqU9WND7lvB5+d+g8qBwj2MQ=="],
+
+    "@oasdiff/oasdiff-linux-arm64": ["@oasdiff/oasdiff-linux-arm64@1.47.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-oBpKJH8wBxWbkbp38gRW/01+luBbIwVj3MwRa+b7g3BarZt+9o2oxwj/2CDPiC47SgyZnMjDMl5RJf0ZP/WGsA=="],
+
+    "@oasdiff/oasdiff-linux-x64": ["@oasdiff/oasdiff-linux-x64@1.47.0", "", { "os": "linux", "cpu": "x64" }, "sha512-KVyTq2yLUnU4yllg5KcnPVHwuh5pxyoCGDFYBQuSh3ToT9RJT8ecA0QG5AwBtL5yuvLh67s60hlYz47rSPIaHQ=="],
+
+    "@oasdiff/oasdiff-win32-arm64": ["@oasdiff/oasdiff-win32-arm64@1.47.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-5tymVlySzZWhpJ5UO30JKLP44hXKOb45fG6h3BrPpAtytSyaTHvND4Zhcw6+o7mMujl8W7fm5REmYLdYzbr1IQ=="],
+
+    "@oasdiff/oasdiff-win32-x64": ["@oasdiff/oasdiff-win32-x64@1.47.0", "", { "os": "win32", "cpu": "x64" }, "sha512-ca1KGyxye8CqvThKn9r/kmcVrForN/vmHCl37VxBYmXSJ2XToEgLilp/jnwzkqwAnUIBjoN3r4cO29l70Y89hw=="],
 
     "@oxc-parser/binding-android-arm-eabi": ["@oxc-parser/binding-android-arm-eabi@0.161.0", "", { "os": "android", "cpu": "arm" }, "sha512-7rZxHs0ZndC5wp8OAooueAJp+qMjycAvhGerKMg8Kc3y2x7pdvqJ6m9YxIwZ/cao0/w9R5/HL63zRMWrL7+PYQ=="],
 

@@ -12,6 +12,17 @@ import { Photos, Source, SyncRun } from "../protocol/library.ts"
 import { Preview } from "../protocol/onedrive.ts"
 import { bindings, microsoft } from "./drive.fixture.ts"
 
+const manifest = (
+  mainModule: string,
+  scripts: ReadonlyArray<{ readonly content: string; readonly path: string }>,
+) => ({
+  mainModule,
+  modules: Record.fromIterableWith(scripts, ({ content, path }) => [
+    path,
+    { contents: content, type: "esm" as const },
+  ]),
+})
+
 const platformBundle = Effect.gen(function* () {
   const output = yield* Effect.promise(() =>
     build({
@@ -29,11 +40,20 @@ const platformBundle = Effect.gen(function* () {
 
   const result = Arr.isArray(output) ? output[0] : output
 
-  if (!("output" in result) || result.output.length !== 1 || result.output[0].type !== "chunk") {
-    return yield* Effect.die("Expected one Worker module")
+  if (!("output" in result)) {
+    return yield* Effect.die("Expected a Worker bundle")
   }
 
-  return workerConfig(result.output[0].code)
+  const chunks = Arr.filter(result.output, (chunk) => chunk.type === "chunk")
+  const entries = Arr.filter(chunks, (chunk) => chunk.isEntry)
+
+  if (entries.length !== 1 || chunks.length !== result.output.length) {
+    return yield* Effect.die("Expected one Worker entry and JavaScript modules")
+  }
+
+  const scripts = Arr.map(chunks, ({ code, fileName }) => ({ content: code, path: fileName }))
+
+  return { ...workerConfig(), manifest: manifest(entries[0].fileName, scripts) }
 })
 
 const modules = Schema.decodeUnknownEffect(
@@ -63,13 +83,7 @@ const workflowManifest = Effect.gen(function* () {
 
   const scripts = yield* modules(Arr.filter(files, (file) => Str.endsWith(file.path, ".js")))
 
-  return {
-    mainModule: scripts[0].path,
-    modules: Record.fromIterableWith(scripts, ({ content, path }) => [
-      path,
-      { contents: content, type: "esm" as const },
-    ]),
-  }
+  return manifest(scripts[0].path, scripts)
 })
 
 const workers = Effect.gen(function* () {
@@ -177,6 +191,18 @@ const runtimeTest = test
 const it = makeMethods(runtimeTest)
 
 it.beforeAll(({ runtime }) => runtime.ready)
+
+it.live("loads the public contract and bundled Scalar module in workerd", ({ request }) =>
+  Effect.gen(function* () {
+    const schema = yield* request(origin + "/api/v1/openapi.json", {})
+    const docs = yield* request(origin + "/api/v1/docs", {})
+    const contract = yield* json(schema)
+    const page = yield* Effect.promise(() => docs.text())
+
+    expect(contract).toMatchObject({ info: { title: "Throwback API" }, openapi: "3.1.0" })
+    expect(page).toContain("window.Scalar.createApiReference")
+  }),
+)
 
 it.live(
   "indexes a drive via native RPC, recovers a lost dispatch on cron and reads the photo in workerd",

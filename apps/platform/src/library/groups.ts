@@ -1,4 +1,5 @@
 import { Group, GroupDetails, GroupQuery, ChangeGroup, CreateGroup } from "@throwback/protocol/groups"
+import { defaultLimit } from "@throwback/protocol/pagination"
 import { id as groupId, revision as groupRevision } from "@throwback/protocol/photo"
 import { Array as Arr, Effect, Order, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
@@ -55,7 +56,7 @@ export const groupsFor = Effect.gen(function* () {
     FROM photo_groups g WHERE g.account_id = (${account}) AND g.id = ${id}`
 
   const list = Effect.fn("Library.groups")(function* (query: typeof GroupQuery.Type) {
-    const { after = "", limit = 50 } = yield* listGroups(query)
+    const { after = "", limit = defaultLimit } = yield* listGroups(query)
 
     const results = yield* sql`SELECT ${summary} FROM photo_groups g WHERE g.account_id = (${account})
         AND g.id > ${after} ORDER BY g.id LIMIT ${limit + 1}`.pipe(databaseError)

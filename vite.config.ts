@@ -7,11 +7,17 @@ const ignorePatterns = ["android/**", "artwork/**", "docs/**", ".github/**"]
 
 const cache = { input: [{ auto: true }, "bun.lock"] }
 const check = "effect-tsgo vp check --deny-warnings --continue-on-error"
+const openapi = { cache: false, command: "bun script/openapi.ts", cwd: "packages/protocol" }
 const reed = "bun run reed check"
 const design = [reed, "vp test run packages/ui"]
 
 export default defineConfig({
-  fmt: { ignorePatterns, printWidth: 110, semi: false, sortImports: true },
+  fmt: {
+    ignorePatterns: [...ignorePatterns, "packages/protocol/openapi.json"],
+    printWidth: 110,
+    semi: false,
+    sortImports: true,
+  },
   lint: {
     env: nkzw.env,
     extends: [nkzw, { ...landmines, rules: map(landmines.rules, () => "error" as const) }],
@@ -31,15 +37,21 @@ export default defineConfig({
   },
   run: {
     tasks: {
+      "check-openapi": openapi,
       deploy: { cache: false, command: "bun run alchemy deploy --stage test", cwd: "apps/platform" },
       design: { cache: false, command: design },
       dev: { cache: false, command: "bun run alchemy dev", cwd: "apps/platform" },
       loom: { cache: false, command: "vp dev", cwd: "packages/ui" },
-      verify: { cache, command: [check, reed, "vp test run"] },
+      openapi: { ...openapi, command: openapi.command + " --write" },
+      verify: { cache, command: [check, reed, "vp test run"], dependsOn: ["check-openapi"] },
     },
   },
   staged: {
-    "{[+]reed/**,apps/**,packages/**,.vite-hooks/**,*.{ts,mjs,json,md,lock}}": () => [check, ...design],
+    "{[+]reed/**,apps/**,packages/**,.vite-hooks/**,*.{ts,mjs,json,md,lock}}": () => [
+      "vp run check-openapi",
+      check,
+      ...design,
+    ],
   },
   test: {
     projects: [

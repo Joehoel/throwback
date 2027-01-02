@@ -1,8 +1,7 @@
-import type { RateLimit } from "@cloudflare/workers-types"
 import { expect } from "@effect/vitest"
-import { Effect, Schema, String as Str, Array as Arr } from "effect"
+import { Effect, Schema, String as Str } from "effect"
 
-import { it, origin, json, encode } from "./api.fixture.ts"
+import { inOneWindow, it, origin, json, encode } from "./api.fixture.ts"
 import { Health } from "./contract.ts"
 import { decodeRow, databaseError } from "./data/database.ts"
 import { createAccount } from "./data/sessions.fixture.ts"
@@ -42,9 +41,9 @@ it.live("does not report a healthy connection for an empty query result", () =>
   }),
 )
 
-it.live(
+inOneWindow.live(
   "limits library traffic independently from login, including preview reads",
-  ({ request, runtime, withDatabase }) =>
+  ({ request, spendLibrary, withDatabase }) =>
     Effect.gen(function* () {
       const { cookie } = yield* createAccount("r")
 
@@ -71,19 +70,9 @@ it.live(
 
       expect((yield* request("/api/auth/login/options", submit)).status).toBe(200)
 
-      const { LIBRARY_LIMIT } = yield* Effect.promise(() =>
-        runtime.getBindings<{ LIBRARY_LIMIT: RateLimit }>(),
-      )
-
       const remaining = library.simple.limit - authentication.simple.limit - 2
 
-      const allowed = yield* Effect.forEach(
-        Array.from({ length: remaining }),
-        () => Effect.promise(() => LIBRARY_LIMIT.limit({ key: headers["CF-Connecting-IP"] })),
-        { concurrency: 8 },
-      )
-
-      expect(Arr.every(allowed, ({ success }) => success)).toBe(true)
+      yield* spendLibrary(headers["CF-Connecting-IP"], remaining)
 
       expect((yield* request(preview, { headers })).status).toBe(404)
 
