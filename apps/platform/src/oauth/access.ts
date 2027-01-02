@@ -1,3 +1,4 @@
+import type { ValidatedAccessToken } from "@cloudflare/workers-oauth-provider"
 import { GrantedScopes } from "@throwback/protocol/security"
 import { Array as Arr, Effect, Redacted, Schema, String as Str } from "effect"
 import { HttpApiError } from "effect/http-api"
@@ -13,19 +14,15 @@ export const accessToken = Schema.String.check(
 
 const decode = decodeRow(Schema.fromJsonString(GrantedScopes))
 
-export const authenticateOAuth = Effect.fn("OAuth.authenticate")(function* (
-  credential: Redacted.Redacted<string>,
+export const resolveAccess = Effect.fn("OAuth.resolveAccess")(function* (
+  {
+    clientId,
+    expiresAt,
+    scope,
+    userId,
+  }: Pick<ValidatedAccessToken<unknown>, "clientId" | "expiresAt" | "scope" | "userId">,
+  grantId: string,
 ) {
-  const server = yield* issuer
-  const token = Redacted.value(credential)
-  const validated = yield* server.validate(token)
-
-  if (validated === null) {
-    return yield* HttpApiError.Unauthorized.make({})
-  }
-
-  const { clientId, expiresAt, scope, userId } = validated
-  const grantId = Str.split(token, ":")[1]
   const sql = yield* SqlClient
 
   const active = sql`id=${userId} AND grant_id=${grantId} AND client_id=${clientId}
@@ -39,11 +36,25 @@ export const authenticateOAuth = Effect.fn("OAuth.authenticate")(function* (
 
   const row = yield* lookup().pipe(authorized)
   const granted = yield* decode(row.scopes)
-  const scopes = Arr.filter(granted, (right) => Arr.contains(scope, right))
+  const scopes = Arr.intersection(granted, scope)
 
   const account = Effect.succeed(
     sql`SELECT account_id FROM oauth_connections WHERE ${active} AND scopes=${row.scopes}`,
   )
 
   return { id: userId, principal: { account, scopes } }
+})
+
+export const authenticateOAuth = Effect.fn("OAuth.authenticate")(function* (
+  credential: Redacted.Redacted<string>,
+) {
+  const server = yield* issuer
+  const token = Redacted.value(credential)
+  const validated = yield* server.validate(token)
+
+  if (validated === null) {
+    return yield* HttpApiError.Unauthorized.make({})
+  }
+
+  return yield* resolveAccess(validated, Str.split(token, ":")[1])
 })

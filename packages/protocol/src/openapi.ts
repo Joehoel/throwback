@@ -60,9 +60,17 @@ const retry = {
   },
 }
 
-const challenge = {
-  "WWW-Authenticate": { required: true, schema: { examples: ['Bearer realm="Throwback"'], type: "string" } },
-}
+const challenge = (error: "invalid_token" | "insufficient_scope") => ({
+  "WWW-Authenticate": {
+    required: true,
+    schema: {
+      examples: [
+        `Bearer realm="Throwback", resource_metadata="https://throwback.dev/.well-known/oauth-protected-resource/api/v1", error="${error}"`,
+      ],
+      type: "string",
+    },
+  },
+})
 
 export const documentOperation = (operation: Partial<OpenApi.OpenAPISpecOperation>) => {
   const { operationId, requestBody, responses } = operation
@@ -83,9 +91,9 @@ export const documentOperation = (operation: Partial<OpenApi.OpenAPISpecOperatio
     }
   }
 
-  responses[401].headers = challenge
+  responses[401].headers = challenge("invalid_token")
 
-  responses[403].headers = challenge
+  responses[403].headers = challenge("insufficient_scope")
 
   responses[429].headers = retry
 

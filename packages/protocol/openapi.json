@@ -70,7 +70,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -91,7 +91,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -252,7 +252,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -273,7 +273,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -449,7 +449,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -470,7 +470,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -732,7 +732,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -753,7 +753,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -925,7 +925,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -946,7 +946,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -1113,7 +1113,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1134,7 +1134,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -1310,7 +1310,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1331,7 +1331,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -1541,7 +1541,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1562,7 +1562,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -1704,7 +1704,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1725,7 +1725,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -1923,7 +1923,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -1944,7 +1944,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -2103,7 +2103,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -2124,7 +2124,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }
@@ -2314,7 +2314,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"invalid_token\""
                   ],
                   "type": "string"
                 }
@@ -2335,7 +2335,7 @@
                 "required": true,
                 "schema": {
                   "examples": [
-                    "Bearer realm=\"Throwback\""
+                    "Bearer realm=\"Throwback\", resource_metadata=\"https://throwback.dev/.well-known/oauth-protected-resource/api/v1\", error=\"insufficient_scope\""
                   ],
                   "type": "string"
                 }

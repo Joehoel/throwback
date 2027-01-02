@@ -1,7 +1,9 @@
 import { expect, makeMethods } from "@effect/vitest"
+import { Scope } from "@throwback/protocol/security"
 import { Array as Arr, Effect, String as Str } from "effect"
 
 import { json, origin } from "../api.fixture.ts"
+import { resolveAccess } from "./access.ts"
 import { oauthTest, tokens } from "./runtime.fixture.ts"
 
 const it = makeMethods(oauthTest)
@@ -38,7 +40,7 @@ it.live("advertises only the canonical library resource in the Bearer challenge"
       authorization_servers: [origin],
       bearer_methods_supported: ["header"],
       resource: origin + "/api/v1",
-      scopes_supported: ["library:read"],
+      scopes_supported: Scope.literals,
     })
 
     expect((yield* request(discovery, { method: "HEAD" })).status).toBe(200)
@@ -110,35 +112,78 @@ it.live(
 )
 
 it.live(
-  "never lets the original refresh token extend access after a successor was used",
-  ({ client, grant, request }) =>
+  "rechecks account ownership, scopes and grant on every use of a resolved principal",
+  ({ client, database: { db, withDatabase }, grant }) =>
     Effect.gen(function* () {
-      const { code } = yield* grant("b", ["library:read"])
-      const first = yield* client.exchange(code).pipe(Effect.flatMap(tokens))
-      const renew = (token: string) => client.token({ grant_type: "refresh_token", refresh_token: token })
+      const { accountId, code, id } = yield* grant("c")
+      const { access_token } = yield* client.exchange(code).pipe(Effect.flatMap(tokens))
+      const [userId, grantId] = Str.split(access_token, ":")
+      const scope = ["library:read", "previews:read"]
 
-      const replies = yield* Effect.all([renew(first.refresh_token), renew(first.refresh_token)], {
-        concurrency: 2,
-      })
+      const { principal } = yield* resolveAccess(
+        { clientId: client.id, expiresAt: 4_102_444_800, scope, userId },
+        grantId,
+      )
 
-      const issued = Arr.filter(replies, (response) => response.ok)
+      const account = Effect.flatten(principal.account)
+      const active = yield* account
 
-      expect(issued.length).toBeGreaterThan(0)
+      expect(active).toEqual([{ account_id: accountId }])
 
-      const refreshed = yield* Effect.forEach(issued, tokens, { concurrency: 1 })
-      const next = yield* Effect.forEach(refreshed, (token) => renew(token.refresh_token), { concurrency: 1 })
-      const successors = Arr.filter(next, (response) => response.ok)
+      yield* db`UPDATE oauth_connections SET scopes='["library:read"]' WHERE id=${id}`
 
-      expect(successors).toHaveLength(1)
+      const narrowed = yield* account
 
-      const current = yield* tokens(successors[0])
+      expect(narrowed).toEqual([])
 
-      expect((yield* request(path, bearer(current.access_token))).status).toBe(200)
+      yield* db`UPDATE oauth_connections SET scopes='["library:read","previews:read"]',grant_id='replaced' WHERE id=${id}`
 
-      const replay = yield* renew(first.refresh_token)
-      const error = yield* json(replay)
+      const replaced = yield* account
 
-      expect(replay.status).toBe(400)
-      expect(error).toMatchObject({ error: "invalid_grant" })
-    }),
+      expect(replaced).toEqual([])
+
+      yield* db`UPDATE oauth_connections SET grant_id=${grantId} WHERE id=${id}`
+
+      const restored = yield* account
+
+      expect(restored).toEqual(active)
+
+      yield* db`DELETE FROM oauth_connections WHERE id=${id}`
+
+      const revoked = yield* account
+
+      expect(revoked).toEqual([])
+    }).pipe(withDatabase),
+)
+
+it.live("rejects the original refresh token once a later renewal has settled", ({ client, grant, request }) =>
+  Effect.gen(function* () {
+    const { code } = yield* grant("b", ["library:read"])
+    const first = yield* client.exchange(code).pipe(Effect.flatMap(tokens))
+    const renew = (token: string) => client.token({ grant_type: "refresh_token", refresh_token: token })
+
+    const replies = yield* Effect.all([renew(first.refresh_token), renew(first.refresh_token)], {
+      concurrency: 2,
+    })
+
+    const issued = Arr.filter(replies, (response) => response.ok)
+
+    expect(issued.length).toBeGreaterThan(0)
+
+    const refreshed = yield* Effect.forEach(issued, tokens, { concurrency: 1 })
+    const next = yield* Effect.forEach(refreshed, (token) => renew(token.refresh_token), { concurrency: 1 })
+    const successors = Arr.filter(next, (response) => response.ok)
+
+    expect(successors).toHaveLength(1)
+
+    const current = yield* tokens(successors[0])
+
+    expect((yield* request(path, bearer(current.access_token))).status).toBe(200)
+
+    const replay = yield* renew(first.refresh_token)
+    const error = yield* json(replay)
+
+    expect(replay.status).toBe(400)
+    expect(error).toMatchObject({ error: "invalid_grant" })
+  }),
 )

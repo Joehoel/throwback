@@ -1,4 +1,5 @@
 import { prefix } from "@throwback/protocol"
+import { Scope } from "@throwback/protocol/security"
 
 export const resourcePath = "/.well-known/oauth-protected-resource" + prefix
 
@@ -23,7 +24,7 @@ export const metadata = ({ method, origin }: { method: string; origin: string })
       bearer_methods_supported: ["header"],
       resource: origin + prefix,
       resource_name: "Throwback API",
-      scopes_supported: ["library:read"],
+      scopes_supported: Scope.literals,
     },
     { headers },
   )
