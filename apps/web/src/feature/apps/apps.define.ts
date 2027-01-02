@@ -5,7 +5,12 @@ import { Html } from "effect/ui/html"
 
 const { id } = Connection.fields
 const apps = Schema.Array(Connection)
-export const controls = { cancel: Html.ref("Cancel", "button"), revoke: Html.ref("Revoke", "button") }
+
+export const controls = {
+  cancel: Html.ref("Cancel", "button"),
+  notice: Html.ref("Notice", "p"),
+  revoke: Html.ref("Revoke", "button"),
+}
 
 export const Action = UiSchema.TaggedEnum({
   List: {},

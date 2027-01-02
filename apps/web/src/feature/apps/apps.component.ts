@@ -35,7 +35,15 @@ export const AppsPage = ConnectedApps.make({
       },
       Confirm: ({ id }) =>
         $.evolve({ ...idle, confirming: id }).run(HtmlCommand.focus(controls.cancel, () => Component.noop)),
-      Failed: ({ reason }) => $.evolve({ busy: false, error: reason }),
+      Failed: ({ reason }) => {
+        const failed = $.evolve({ busy: false, error: reason })
+
+        if (confirming === null) {
+          return failed
+        }
+
+        return failed.run(HtmlCommand.focus(controls.cancel, () => Component.noop))
+      },
       Load: () => $.evolve({ ...idle, busy: true }).run(request(Action.List())),
       Resolved: ({ outcome }) =>
         Outcome.match(outcome, {
@@ -50,7 +58,7 @@ export const AppsPage = ConnectedApps.make({
               ...idle,
               apps: Arr.filter(apps ?? [], (app) => app.id !== id),
               notice: "Toegang ingetrokken.",
-            }),
+            }).run(HtmlCommand.focus(controls.notice, () => Component.noop)),
         }),
       Revoke: () => {
         if (confirming === null || !Arr.some(apps ?? [], ({ id }) => id === confirming)) {

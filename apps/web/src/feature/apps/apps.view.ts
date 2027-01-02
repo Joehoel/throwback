@@ -140,7 +140,8 @@ export const view = ConnectedApps.view((h, model) =>
   accountPage({
     action: Link(h, { href: Routes.Account.href(), icon: "back", label: "Je account", tone: "quiet" }),
     children: [
-      model.notice !== "" && Notice(h, { children: model.notice, tone: "success" }),
+      model.notice !== "" &&
+        Notice(h, { children: model.notice, focusTarget: controls.notice, tone: "success" }),
       content(h, model),
     ],
     h,
