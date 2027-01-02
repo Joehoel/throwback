@@ -19,7 +19,7 @@ export const Redirect = Schema.Struct({ redirectTo: Schema.NonEmptyString })
 
 const error = [
   HttpApiError.UnauthorizedNoContent,
-  HttpApiError.ConflictNoContent,
+  HttpApiError.GoneNoContent,
   HttpApiError.ServiceUnavailableNoContent,
 ]
 
@@ -41,7 +41,7 @@ export const oauth = HttpApiGroup.make("oauth").add(
     success: RequestOptions,
   }),
   HttpApiEndpoint.post("approve", "/api/oauth/requests/:id/approve", {
-    error,
+    error: [...error, HttpApiError.ConflictNoContent],
     params,
     payload: Assertion,
     success: Redirect,

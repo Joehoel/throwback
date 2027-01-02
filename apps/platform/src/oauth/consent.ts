@@ -17,11 +17,11 @@ import { sdk } from "./server.ts"
 const decodeRequest = decodeRow(Schema.Struct({ url: Schema.NonEmptyString }))
 const encode = Schema.encodeEffect(Schema.fromJsonString(Consent.fields.scopes))
 const validName = Schema.is(Consent.fields.name)
-const conflict = () => HttpApiError.Conflict.make({})
+const gone = () => HttpApiError.Gone.make({})
 const unavailable = () => HttpApiError.ServiceUnavailable.make({})
 
 const pending = Effect.fn("OAuth.pending")(function* (id: string, mode: "open" | "bound") {
-  const browser = yield* consentCookie.read
+  const browser = yield* consentCookie.read.pipe(Effect.mapError(gone))
   const session = yield* sessionCookie.read
   const account = yield* owner(session)
   const sql = yield* SqlClient
@@ -37,13 +37,13 @@ const pending = Effect.fn("OAuth.pending")(function* (id: string, mode: "open" |
   ).pipe(databaseError)
 
   if (row === undefined) {
-    return yield* conflict()
+    return yield* gone()
   }
 
   const { url } = yield* decodeRequest(row)
 
   const parsed = yield* inspect(url).pipe(
-    Effect.mapError((error) => (Schema.is(HttpApiError.ServiceUnavailable)(error) ? error : conflict())),
+    Effect.mapError((error) => (Schema.is(HttpApiError.ServiceUnavailable)(error) ? error : gone())),
   )
 
   return { ...parsed, bound, session }
@@ -56,7 +56,7 @@ const clientName = Effect.fn("OAuth.clientName")(function* ({
   const client = yield* Effect.tryPromise({ catch: unavailable, try: () => api.lookupClient(info.clientId) })
 
   if (!validName(client?.clientName) || client.tokenEndpointAuthMethod !== "client_secret_basic") {
-    return yield* conflict()
+    return yield* gone()
   }
 
   return client.clientName
@@ -74,7 +74,7 @@ const select = Effect.fn("OAuth.select")(function* (requestId: string, { scopes 
   const request = yield* pending(requestId, "bound")
 
   if (!Arr.every(scopes, (scope) => Arr.contains(request.scopes, scope))) {
-    return yield* conflict()
+    return yield* gone()
   }
 
   return yield* options({ requestId, scopes })
@@ -94,20 +94,29 @@ const approve = Effect.fn("OAuth.approve")(function* (id: string, assertion: typ
   const sql = yield* SqlClient
   const created = sql`SELECT 1 FROM oauth_connections WHERE id = ${userId}`
 
+  const atCapacity = sql`SELECT 1 FROM oauth_connections WHERE account_id = (${account}) AND expires_at > unixepoch()
+        GROUP BY account_id HAVING count(*) >= 20`
+
   const [, inserted] = yield* sql
     .batch([
       sql`DELETE FROM oauth_connections WHERE account_id = (${account}) AND expires_at <= unixepoch()`,
       sql`INSERT INTO oauth_connections (id,account_id,client_id,name,scopes,expires_at)
       SELECT ${userId},p.account_id,${request.info.clientId},${name},${grants},unixepoch()+${Duration.toSeconds(challengeLifetime)}
       FROM (${verified}) p WHERE EXISTS (SELECT 1 FROM oauth_requests WHERE ${request.bound})
-      AND (SELECT count(*) FROM oauth_connections WHERE account_id = p.account_id) < 20 RETURNING id`,
+      AND NOT EXISTS (${atCapacity}) RETURNING id`,
       recordUse(created),
       sql`DELETE FROM oauth_requests WHERE id = ${id} AND EXISTS (${created})`,
     ])
     .pipe(databaseError)
 
   if (Arr.isReadonlyArrayEmpty(inserted)) {
-    return yield* conflict()
+    const [full] = yield* atCapacity.pipe(databaseError)
+
+    if (full !== undefined) {
+      return yield* HttpApiError.Conflict.make({})
+    }
+
+    return yield* gone()
   }
 
   yield* consentCookie.clear
@@ -132,7 +141,7 @@ const deny = Effect.fn("OAuth.deny")(function* (id: string) {
   const removed = yield* sql`DELETE FROM oauth_requests WHERE ${bound} RETURNING id`.pipe(databaseError)
 
   if (Arr.isReadonlyArrayEmpty(removed)) {
-    return yield* conflict()
+    return yield* gone()
   }
 
   yield* consentCookie.clear

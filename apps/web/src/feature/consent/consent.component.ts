@@ -37,9 +37,14 @@ export const ConsentPage = Authorization.make({
       Resolved: ({ outcome }) =>
         Outcome.match(outcome, {
           Closed: () => $.evolve({ pending: null, request: null }),
+          Expired: () =>
+            $.evolve({ pending: null, request: null }).emit({
+              account: null,
+              notice: "Je sessie is verlopen. Log opnieuw in.",
+            }),
           Loaded: ({ request }) => $.evolve({ pending: null, request }),
           Redirect: ({ redirectTo }) =>
-            $.evolve({ pending: "Redirect" }).run(
+            $.evolve({ pending: "Done", request: null }).run(
               Router.Load.make({ href: redirectTo }).pipe(Command.asNoop),
             ),
         }),

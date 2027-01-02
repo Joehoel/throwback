@@ -58,7 +58,7 @@ export const view = Application.view((h, { account, notice, route, status }) => 
         return pending()
       }
 
-      return ConsentPage(h, { key, props: params })
+      return ConsentPage(h, { key, onEmit: Message.Saved, props: params })
     },
     Login: guest,
     NewPasskey: member,

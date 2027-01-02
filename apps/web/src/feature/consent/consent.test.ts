@@ -80,6 +80,8 @@ it.effect("returns to the registered callback after an explicit denial", () =>
       .resolve(RequestConsent, Outcome.Redirect({ redirectTo: href }))
       .expectExact(Router.Load.make({ href }))
       .resolve(Router.Load, "navigated")
+      .expect(Locator.text("Je keuze is verwerkt. Je kunt dit venster sluiten."))
+      .toExist()
       .expect(approve)
       .toBeAbsent()
   }),

@@ -12,6 +12,7 @@ export const Action = UiSchema.TaggedEnum({
 
 export const Outcome = UiSchema.TaggedEnum({
   Closed: {},
+  Expired: {},
   Loaded: { request: Consent },
   Redirect: Redirect.fields,
 })
@@ -27,12 +28,13 @@ export const Message = UiSchema.TaggedEnum({
 
 export const Model = Schema.Struct({
   error: Schema.String,
-  pending: Schema.NullOr(Schema.Literals(["Open", "Approve", "Deny", "Redirect"])),
+  pending: Schema.NullOr(Schema.Literals(["Open", "Approve", "Deny", "Done"])),
   request: Schema.NullOr(Consent),
   scopes: Choice.fields.scopes,
 })
 
 export const Authorization = Html.component({
+  events: Schema.Struct({ account: Schema.Null, notice: Schema.String }),
   message: Message,
   model: Model,
   name: "Authorization",

@@ -33,6 +33,10 @@ const explain = (error: unknown) => {
     return error
   }
 
+  if (Schema.is(HttpApiError.Conflict)(error)) {
+    return "Je hebt al 20 koppelingen. Trek eerst de toegang van een andere app in."
+  }
+
   if (isRateLimited(error)) {
     return "Te veel pogingen. Wacht een minuut en probeer het opnieuw."
   }
@@ -46,7 +50,7 @@ export class RequestConsent extends Command.Service<RequestConsent>()("Consent/R
   success: Outcome,
 }) {}
 
-const closed = Schema.is(Schema.Union([HttpApiError.Conflict, HttpApiError.Unauthorized]))
+const checkSession = Schema.is(Schema.Union([HttpApiError.Gone, HttpApiError.Unauthorized]))
 
 export const consentCommands = RequestConsent.toLayer(
   Effect.map(
@@ -54,7 +58,21 @@ export const consentCommands = RequestConsent.toLayer(
     (client) =>
       ({ action, id }) =>
         request(client, id, action).pipe(
-          Effect.catchIf(closed, () => Effect.succeed(Outcome.Closed())),
+          Effect.catchIf(checkSession, (error) =>
+            Effect.gen(function* () {
+              const session = yield* client.authentication.session()
+
+              if (session === null) {
+                return Outcome.Expired()
+              }
+
+              if (error._tag === "Gone") {
+                return Outcome.Closed()
+              }
+
+              return yield* Effect.fail("Je passkey kon niet worden gecontroleerd. Probeer het opnieuw.")
+            }),
+          ),
           HttpApiClientError.wrap,
           Effect.mapError(explain),
         ),

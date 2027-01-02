@@ -11,8 +11,8 @@ const content = (h: Html.H<typeof Message.Type>, { error, pending, request, scop
     return Notice(h, { children: "Aanvraag controleren…", tone: "muted" })
   }
 
-  if (pending === "Redirect") {
-    return Notice(h, { children: "Je gaat terug naar de app…", tone: "muted" })
+  if (pending === "Done") {
+    return Notice(h, { children: "Je keuze is verwerkt. Je kunt dit venster sluiten.", tone: "success" })
   }
 
   if (request === null) {
