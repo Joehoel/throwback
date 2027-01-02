@@ -40,7 +40,7 @@ export const ConsentPage = Authorization.make({
           Expired: () =>
             $.evolve({ pending: null, request: null }).emit({
               account: null,
-              notice: "Je sessie is verlopen. Log opnieuw in.",
+              notice: "Je sessie is verlopen. Log opnieuw in en start de koppeling opnieuw in de app.",
             }),
           Loaded: ({ request }) => $.evolve({ pending: null, request }),
           Redirect: ({ redirectTo }) =>
