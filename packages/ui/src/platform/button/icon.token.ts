@@ -1,0 +1,31 @@
+import {
+  Add01Icon,
+  ArrowLeft02Icon,
+  ArrowRight01Icon,
+  ArrowRight02Icon,
+  Camera02Icon,
+  CloudIcon,
+  FingerPrintIcon,
+  Folder02Icon,
+  Logout01Icon,
+  PencilEdit01Icon,
+  RefreshIcon,
+  Search01Icon,
+  Unlink02Icon,
+} from "@hugeicons/core-free-icons"
+
+export const icons = {
+  back: ArrowLeft02Icon,
+  camera: Camera02Icon,
+  chevron: ArrowRight01Icon,
+  cloud: CloudIcon,
+  edit: PencilEdit01Icon,
+  fingerprint: FingerPrintIcon,
+  folder: Folder02Icon,
+  forward: ArrowRight02Icon,
+  logout: Logout01Icon,
+  plus: Add01Icon,
+  refresh: RefreshIcon,
+  search: Search01Icon,
+  unlink: Unlink02Icon,
+}

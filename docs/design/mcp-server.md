@@ -1,6 +1,6 @@
 # Foto’s nakijken met Throwback
 
-Met [throwback-photos](../../android/mcp) kan je eigen MCP-client de gekozen fotomap doorzoeken.
+Met throwback-photos kan je eigen MCP-client de gekozen fotomap doorzoeken.
 Je kunt ook de markeringen van de tv ophalen. De tv mag alleen lezen. Je kiest op de computer
 apart of de agent voorbeelden mag zien en of je na eigen controle wijzigingen wilt opslaan.
 
@@ -70,7 +70,7 @@ Druk binnen vijf seconden op **Terug** om de laatste markering ongedaan te maken
 Daarna kan de computer die markering ophalen. De tv bewaart openstaande overdrachten per
 account en map, ook bij een herstart. Ontkoppelen van het account op de tv wist ze.
 
-[Koppel de tv eenmalig](../../android/tv/src/bundle/README.md#connect-a-tv) en open Throwback
+Koppel de tv eenmalig en open Throwback
 op de voorgrond voor `import_marks`. Geef de opgeslagen tv-naam door, bijvoorbeeld `lounge`.
 De computer controleert elke foto binnen zijn eigen koppeling. Hij bevestigt alleen duurzaam
 opgeslagen markeringen. Bij een onderbreking kun je opnieuw importeren. Elke aanroep behandelt

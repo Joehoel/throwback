@@ -13,6 +13,21 @@ permissions:
   contents: read
 
 jobs:
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
+        with:
+          node-version: '24'
+          cache: true
+          run-install: |
+            args: ['--frozen-lockfile', '--ignore-scripts']
+      - run: bun run check
+      - run: vp build apps/web
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -36,14 +51,9 @@ jobs:
           # dists, evicted build-cache entries) so the Gradle home cache stays bounded over time.
           cache-cleanup: on-success
 
-      - name: Verify the repository, Android app and desktop bundle
+      - name: Verify the repository and Android app
         working-directory: android
         run: ./gradlew verify
-
-      - name: Smoke test the standalone CLI
-        run: |
-          unzip -q android/tv/build/distributions/throwback-*.zip -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/throwback/bin/throwback" devices --json | jq -e '.devices == []'
 
       - name: Test the shrunk release build on Android TV
         uses: ./.github/actions/device-tests
@@ -58,9 +68,7 @@ jobs:
             android/app/build/reports/tests/
             android/app/build/reports/androidTests/
             android/core/build/reports/tests/
-            android/mcp/build/reports/tests/
             android/onedrive/build/reports/tests/
             android/remote/build/reports/tests/
-            android/tv/build/reports/tests/
             android/app/build/reports/lint-results-*.html
           if-no-files-found: ignore

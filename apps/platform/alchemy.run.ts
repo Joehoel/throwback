@@ -1,0 +1,45 @@
+import { RateLimit, Website, providers, state } from "@alchemy.run/cloudflare"
+import { AlchemyContext, localState, Stack } from "alchemy"
+import { Effect, Layer } from "effect"
+
+import { Database, domain, observability, sourceBindings } from "./resources.ts"
+import { authentication, library } from "./src/limits.ts"
+import LibrarySync from "./sync.run.ts"
+
+export default Stack(
+  "Throwback",
+  {
+    providers: providers(),
+    state: AlchemyContext.pipe(
+      Effect.map(({ dev }) => (dev ? localState() : state({ workerName: "alchemy-state-store-throwback" }))),
+      Layer.unwrap,
+    ),
+  },
+  Effect.gen(function* () {
+    const database = yield* Database
+    const sync = yield* LibrarySync
+
+    const site = yield* Website.Vite("Platform", {
+      assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
+      dev: { port: 1337, strictPort: true },
+      domain,
+      env: {
+        AUTH_LIMIT: RateLimit("AUTH_LIMIT", authentication),
+        DB: database,
+        LIBRARY_LIMIT: RateLimit("LIBRARY_LIMIT", library),
+        SYNC: sync,
+        ...(yield* sourceBindings),
+      },
+      main: "../platform/src/worker.ts",
+      memo: {
+        include: ["**/!(*.test.ts)", "../../artwork/throwback*.svg"],
+        lockfile: true,
+      },
+      observability,
+      rootDir: "../web",
+      workersDev: false,
+    })
+
+    return { url: site.url }
+  }),
+)

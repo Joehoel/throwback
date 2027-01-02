@@ -1,0 +1,94 @@
+import { toRpcAsync } from "@alchemy.run/cloudflare/Workers/RpcAsync"
+import type { D1Database, RateLimit, Service } from "@cloudflare/workers-types"
+import { Context, Effect, Layer, Record, String as Str, HashSet } from "effect"
+import { HttpIncomingMessage } from "effect/http"
+
+import type LibrarySync from "../sync.run.ts"
+import { handler } from "./api.ts"
+import { database } from "./data/database.ts"
+import { failure } from "./library/boundary.ts"
+import { StartSync } from "./library/runs.ts"
+import { contentType, requestLimit } from "./limits.ts"
+import { onedrive } from "./protocol/onedrive.ts"
+import { authentication } from "./protocol/session.ts"
+import { providers, type ProviderBindings } from "./providers.ts"
+
+interface Bindings extends ProviderBindings {
+  AUTH_LIMIT: RateLimit
+  AUTH_ORIGIN: string
+  DB: D1Database
+  LIBRARY_LIMIT: RateLimit
+  SYNC?: Service
+}
+
+const noStore = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+
+const browsing = HashSet.fromIterable<string>([
+  onedrive.endpoints.folders.path,
+  onedrive.endpoints.preview.path,
+  onedrive.endpoints.select.path,
+])
+
+export const serve = Effect.fn("Platform.serve")(function* (request: Request, bindings: Bindings) {
+  const { AUTH_LIMIT, AUTH_ORIGIN, DB, LIBRARY_LIMIT, SYNC } = bindings
+  const { origin, pathname } = new URL(request.url)
+  const library = Str.startsWith(pathname, "/api/library/") || HashSet.has(browsing, pathname)
+  const writing = request.method !== "GET"
+
+  if (writing) {
+    if (request.headers.get("Origin") !== AUTH_ORIGIN || origin !== AUTH_ORIGIN) {
+      return new Response(null, { headers: noStore, status: 403 })
+    }
+
+    if (contentType(request.headers.get("Content-Type")) !== "application/json") {
+      return new Response(null, { headers: noStore, status: 415 })
+    }
+  }
+
+  if (library || (writing && pathname !== authentication.endpoints.logout.path)) {
+    const limiter = library ? LIBRARY_LIMIT : AUTH_LIMIT
+
+    const key = request.headers.get("CF-Connecting-IP") ?? "local"
+    const { success } = yield* Effect.promise(() => limiter.limit({ key }))
+
+    if (!success) {
+      return new Response(null, { headers: { ...noStore, "Retry-After": "60" }, status: 429 })
+    }
+  }
+
+  const context = Context.empty().pipe(
+    Context.add(
+      StartSync,
+      SYNC === undefined
+        ? null
+        : (id) =>
+            Effect.tryPromise({
+              catch: () => failure("Unavailable"),
+              try: () => toRpcAsync<LibrarySync>(SYNC).start(id),
+            }),
+    ),
+    Context.add(HttpIncomingMessage.MaxBodySize, requestLimit),
+  )
+
+  const services = providers(bindings).pipe(Layer.provideMerge([database(DB), Layer.succeedContext(context)]))
+
+  const response = yield* handler(services)(request)
+
+  const headers = new Headers(response.headers)
+
+  if (!response.ok) {
+    headers.delete("Content-Length")
+
+    headers.delete("Content-Type")
+  }
+
+  for (const [name, value] of Record.toEntries(noStore)) {
+    headers.set(name, value)
+  }
+
+  return new Response(response.ok ? response.body : null, { headers, status: response.status })
+})
+
+export default {
+  fetch: (request: Request, bindings: Bindings) => Effect.runPromise(serve(request, bindings)),
+}

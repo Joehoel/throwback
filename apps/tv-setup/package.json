@@ -1,0 +1,24 @@
+{
+  "name": "@throwback/tv-setup",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "vp run -w verify",
+    "lsp": "effect-tsgo tsrs --lsp --stdio"
+  },
+  "dependencies": {
+    "@alchemy.run/github": "2.0.0-beta.88",
+    "@distilled.cloud/azure": "1.0.0-rc.25",
+    "@distilled.cloud/github": "1.0.0-rc.25",
+    "@distilled.cloud/microsoft": "1.0.0-rc.25",
+    "@effect/platform-bun": "catalog:",
+    "@throwback/entra": "workspace:*",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "vitest": "catalog:"
+  }
+}

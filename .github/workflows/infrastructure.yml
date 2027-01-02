@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ['infra/**', '.github/workflows/infrastructure.yml']
+    paths: ['apps/tv-setup/**', 'packages/entra/**', '.github/workflows/infrastructure.yml']
   workflow_dispatch:
     inputs:
       apply:
@@ -15,10 +15,6 @@ on:
 permissions:
   contents: read
 
-defaults:
-  run:
-    working-directory: infra
-
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -26,14 +22,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
         with:
           node-version: '24'
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: infra/package.json
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run check
+          cache: true
+          run-install: |
+            args: ['--frozen-lockfile', '--ignore-scripts']
+      - run: vp exec effect-tsgo vp check --deny-warnings --continue-on-error apps/tv-setup packages/entra
+      - run: vp test run apps/tv-setup packages/entra
 
   deploy:
     needs: verify
@@ -52,13 +48,13 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version-file: infra/package.json
-      - run: bun install --production --frozen-lockfile --ignore-scripts
+          bun-version-file: package.json
+      - run: bun install --filter @throwback/tv-setup --production --frozen-lockfile --ignore-scripts
       - name: Check Entra registrations and apply only on push or request
+        working-directory: apps/tv-setup
         run: bun run alchemy.run.ts
         env:
           AZURE_TENANT_ID: ${{ vars.THROWBACK_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ vars.THROWBACK_DEPLOY_CLIENT_ID }}
           THROWBACK_TV_CLIENT_ID: ${{ vars.THROWBACK_TV_CLIENT_ID }}
-          THROWBACK_MCP_CLIENT_ID: ${{ vars.THROWBACK_MCP_CLIENT_ID }}
           APPLY: ${{ github.event_name == 'push' || inputs.apply }}

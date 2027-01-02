@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.effect.json",
+  "include": ["apps/**/*.ts", "packages/**/*.ts", "*.ts", "+reed/**/*.ts"]
+}

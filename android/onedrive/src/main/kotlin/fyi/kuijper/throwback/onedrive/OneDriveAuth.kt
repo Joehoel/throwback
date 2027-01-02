@@ -13,21 +13,12 @@ import java.io.IOException
  * OAuth 2.0 device authorization grant against the personal Microsoft account. No MSAL SDK needed —
  * two HTTP calls (devicecode + token) plus refresh.
  */
-class OneDriveAuth private constructor(val clientId: String, val writable: Boolean) {
-    internal val scope = if (writable) "Files.ReadWrite offline_access" else "Files.Read offline_access"
+class OneDriveAuth private constructor(val clientId: String) {
+    internal val scope = "Files.Read offline_access"
 
     companion object {
         private const val AUTHORITY = "https://login.microsoftonline.com/consumers/oauth2/v2.0"
-        val tv = OneDriveAuth(TV_CLIENT_ID, writable = false)
-        val originalTvId = LEGACY_TV_ID
-        val desktopId = MCP_CLIENT_ID.ifEmpty { null }
-
-        fun desktop(id: String, write: Boolean): OneDriveAuth {
-            val client = id.lowercase()
-            require(client.matches(Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")))
-            require(client != tv.clientId && client != LEGACY_TV_ID)
-            return OneDriveAuth(client, write)
-        }
+        val tv = OneDriveAuth(TV_CLIENT_ID)
     }
 
     data class DeviceCode(

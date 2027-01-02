@@ -37,4 +37,4 @@ Builds work without Azure access or Bun. To use your own OneDrive registrations,
 run `bun run setup` from the repository root. See [Microsoft Entra setup](docs/infrastructure.md)
 for existing IDs, a new tenant installation and optional GitHub Actions deployment.
 
-[CLI and MCP](android/tv/src/bundle/README.md) · [TV tests](docs/tv-testing.md) · [Releases](docs/release.md) · [Architecture](docs/adr/README.md)
+[TV tests](docs/tv-testing.md) · [Releases](docs/release.md) · [Architecture](docs/adr/README.md)

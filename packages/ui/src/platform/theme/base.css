@@ -1,0 +1,8 @@
+:root {
+  background-color: var(--tb-color-surface);
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+}

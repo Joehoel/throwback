@@ -1,0 +1,28 @@
+{
+  "name": "@throwback/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/main.ts",
+    "./vite": "./vite.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "6.0.2",
+    "@hugeicons/core-free-icons": "4.5.2",
+    "@weft/design-system": "https://pkg.pr.new/kndwin/weft/@weft/design-system@cfa5ad2db31d1b48a8c4ae76a5f1e75f7edbe8a3",
+    "@weft/engine-html-css": "https://pkg.pr.new/kndwin/weft/@weft/engine-html-css@cfa5ad2db31d1b48a8c4ae76a5f1e75f7edbe8a3",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/ui-devtools": "4.2.2",
+    "@effect/vitest": "catalog:",
+    "@weft/loom": "https://pkg.pr.new/kndwin/weft/@weft/loom@cfa5ad2db31d1b48a8c4ae76a5f1e75f7edbe8a3",
+    "@weft/theme-shadcn": "https://pkg.pr.new/kndwin/weft/@weft/theme-shadcn@cfa5ad2db31d1b48a8c4ae76a5f1e75f7edbe8a3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}
