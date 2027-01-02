@@ -503,6 +503,12 @@ it.live(
       expect((yield* drive.link()).headers.get("Location")).toBe(target + "different")
 
       for (const url of [
+        "https://westeurope1-mediap.svc.ms/transform/zip",
+        "https://other.svc.ms/transform/thumbnail",
+        "https://fake.westeurope1-mediap.svc.ms/transform/thumbnail",
+        "https://westeurope1-mediap.svc.ms.example.test/transform/thumbnail",
+        "https://user@westeurope1-mediap.svc.ms/transform/thumbnail",
+        "http://westeurope1-mediap.svc.ms/transform/thumbnail",
         "https://cdn.files.1drv.com.example.test/private",
         "https://user@cdn.files.1drv.com/private",
         "https://cdn.files.1drv.com:8443/private",

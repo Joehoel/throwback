@@ -71,7 +71,7 @@ export const microsoft = () => {
     const respond = responders.get(path)
 
     const token = url.hostname === "login.microsoftonline.com" && path === "/consumers/oauth2/v2.0/token"
-    const image = url.hostname === "cdn.files.1drv.com"
+    const image = url.hostname === "cdn.files.1drv.com" || url.hostname === "westeurope1-mediap.svc.ms"
 
     if (token) {
       const body = yield* Effect.promise(() => req.clone().text())

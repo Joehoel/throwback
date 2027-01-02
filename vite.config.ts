@@ -44,6 +44,7 @@ export default defineConfig({
       loom: { cache: false, command: "vp dev", cwd: "packages/ui" },
       openapi: { ...openapi, command: openapi.command + " --write" },
       verify: { cache, command: [check, reed, "vp test run"], dependsOn: ["check-openapi"] },
+      "verify-library": { cache: false, command: "bun verify-library.run.ts", cwd: "apps/platform" },
     },
   },
   staged: {

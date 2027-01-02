@@ -17,6 +17,9 @@ const hasCredentials = (url: URL) => Str.isNonEmpty(url.username) || Str.isNonEm
 export const isGraphUrl = (url: URL) =>
   url.origin === graph && Str.startsWith(url.pathname, "/v1.0/") && !hasCredentials(url)
 
+const isMediaThumbnail = (url: URL) =>
+  /^[a-z0-9]+-mediap\.svc\.ms$/u.test(url.hostname) && url.pathname === "/transform/thumbnail"
+
 export const thumbnailUrl = (link: string) => {
   const url = URL.parse(link)
 
@@ -25,7 +28,7 @@ export const thumbnailUrl = (link: string) => {
     url.protocol !== "https:" ||
     Str.isNonEmpty(url.port) ||
     hasCredentials(url) ||
-    !Arr.some(thumbnailHosts, (suffix) => Str.endsWith(url.hostname, suffix))
+    (!isMediaThumbnail(url) && !Arr.some(thumbnailHosts, (suffix) => Str.endsWith(url.hostname, suffix)))
   ) {
     return null
   }
