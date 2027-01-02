@@ -1,10 +1,10 @@
+import { CorrectPhoto } from "@throwback/protocol/correction"
+import { ChangeGroup, CreateGroup, Group, GroupDetails, GroupQuery } from "@throwback/protocol/groups"
+import { id, PhotoDetails, revision, Thumbnail } from "@throwback/protocol/photo"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 
-import { CorrectPhoto } from "./correction.ts"
-import { ChangeGroup, CreateGroup, Group, GroupDetails, GroupQuery } from "./groups.ts"
 import { Source, SyncInput, SyncRun, SyncStep, Photos, PhotoQuery } from "./library.ts"
-import { id, PhotoDetails, revision, Thumbnail } from "./photo.ts"
 
 const error = [
   HttpApiError.UnauthorizedNoContent,

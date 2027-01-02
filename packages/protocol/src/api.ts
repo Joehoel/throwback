@@ -1,0 +1,145 @@
+import { Context, Schema } from "effect"
+import {
+  HttpApi,
+  HttpApiEndpoint,
+  HttpApiGroup,
+  HttpApiMiddleware,
+  HttpApiSchema,
+  OpenApi,
+} from "effect/http-api"
+
+import { CorrectPhoto } from "./correction.ts"
+import { bodyErrors } from "./errors.ts"
+import { ChangeGroup, CreateGroup, Group, GroupDetails, GroupQuery, Groups } from "./groups.ts"
+import { id, PhotoDetails, revision, Thumbnail } from "./photo.ts"
+import { PhotoQuery, Photos } from "./photos.ts"
+import { Authorization, RequiredScope, type Scope } from "./security.ts"
+import { Source } from "./sources.ts"
+import { SyncRun } from "./sync.ts"
+
+export const prefix = "/api/v1"
+const params = { id }
+
+const operation = (summary: string, description: string, scope: Scope = "library:read") =>
+  OpenApi.annotations({
+    description:
+      description +
+      (scope === "library:read" ? " Requires library:read." : " Requires library:read and " + scope + "."),
+    override: { "x-throwback-scopes": scope === "library:read" ? [scope] : ["library:read", scope] },
+    summary,
+  }).pipe(Context.add(RequiredScope, scope))
+
+const sources = HttpApiGroup.make("sources").add(
+  HttpApiEndpoint.get("list", "/sources", { success: Schema.Array(Source) }).annotateMerge(
+    operation(
+      "List connected photo sources",
+      "Includes the selected folder and the most recent completed scan.",
+    ),
+  ),
+  HttpApiEndpoint.post("sync", "/sources/:id/sync", {
+    params,
+    success: SyncRun.pipe(HttpApiSchema.status(202)),
+  }).annotateMerge(
+    operation(
+      "Start a background sync",
+      "Returns the active run when one is in progress. Poll the same URL with GET.",
+      "sync:write",
+    ),
+  ),
+  HttpApiEndpoint.get("syncStatus", "/sources/:id/sync", {
+    params,
+    success: Schema.NullOr(SyncRun),
+  }).annotateMerge(
+    operation("Get sync status", "Returns the most recent run, or null before the first sync."),
+  ),
+)
+
+const photos = HttpApiGroup.make("photos").add(
+  HttpApiEndpoint.get("list", "/photos", { query: PhotoQuery, success: Photos }).annotateMerge(
+    operation(
+      "Search the library",
+      "Dates include from and exclude before. Pass next as after with unchanged filters until next is null. The default page size is 50.",
+    ),
+  ),
+  HttpApiEndpoint.get("get", "/photos/:id", { params, success: PhotoDetails }).annotateMerge(
+    operation("Get a photo", "Includes the original metadata, local corrections and effective values."),
+  ),
+  HttpApiEndpoint.get("preview", "/photos/:id/preview", {
+    params,
+    query: { revision },
+    success: Schema.Struct({ image: Thumbnail }).annotate({ identifier: "Preview" }),
+  }).annotateMerge(
+    operation(
+      "Get a photo preview",
+      "Returns a bounded image data URL or null if unavailable. Refresh the photo after a revision conflict.",
+      "previews:read",
+    ),
+  ),
+  HttpApiEndpoint.patch("correct", "/photos/:id/correction", {
+    error: bodyErrors,
+    params,
+    payload: CorrectPhoto,
+    success: PhotoDetails,
+  }).annotateMerge(
+    operation(
+      "Correct photo metadata",
+      "Only updates Throwback. Pass the current revision. Omitted fields are unchanged. Null clears a correction. Reviewed changes require reviewed=true when needsReview is set.",
+      "metadata:write",
+    ),
+  ),
+)
+
+const groups = HttpApiGroup.make("groups").add(
+  HttpApiEndpoint.get("list", "/groups", { query: GroupQuery, success: Groups }).annotateMerge(
+    operation("List groups", "Use next as after to request another page."),
+  ),
+  HttpApiEndpoint.get("get", "/groups/:id", { params, success: GroupDetails }).annotateMerge(
+    operation("Get a group", "Includes visible photo IDs and the number of unavailable members."),
+  ),
+  HttpApiEndpoint.post("create", "/groups", {
+    error: bodyErrors,
+    payload: CreateGroup,
+    success: Group.pipe(HttpApiSchema.status(201)),
+  }).annotateMerge(
+    operation(
+      "Create a group",
+      "Reuse the requestId with the same title and members when retrying.",
+      "groups:write",
+    ),
+  ),
+  HttpApiEndpoint.patch("change", "/groups/:id", {
+    error: bodyErrors,
+    params,
+    payload: ChangeGroup,
+    success: GroupDetails,
+  }).annotateMerge(
+    operation(
+      "Update a group",
+      "Use the current revision and supply a title or disjoint lists of photo IDs to add and remove.",
+      "groups:write",
+    ),
+  ),
+  HttpApiEndpoint.delete("remove", "/groups/:id", { params, query: { revision } }).annotateMerge(
+    operation(
+      "Delete a group",
+      "Removes the group at the given revision. Photos remain in the library.",
+      "groups:write",
+    ),
+  ),
+)
+
+export const publicApi = HttpApi.make("throwback-public")
+  .add(sources, photos, groups)
+  .prefix(prefix)
+  .annotate(HttpApi.QueryParseOptions, { onExcessProperty: "error" })
+  .annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
+  .middleware(HttpApiMiddleware.ProblemDetails)
+  .middleware(Authorization)
+  .annotateMerge(
+    OpenApi.annotations({
+      description:
+        "Search, group and curate your personal photo library. All times expressed as integers are Unix seconds.",
+      title: "Throwback API",
+      version: "1.0.0",
+    }),
+  )

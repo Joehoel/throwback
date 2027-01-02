@@ -1,11 +1,11 @@
+import { Group, GroupDetails, GroupQuery, ChangeGroup, CreateGroup } from "@throwback/protocol/groups"
+import { id as groupId, revision as groupRevision } from "@throwback/protocol/photo"
 import { Array as Arr, Effect, Order, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 import { SqlClient } from "effect/sql/SqlClient"
 
 import { hash, identifier } from "../auth/crypto.ts"
 import { owner } from "../data/database.ts"
-import { Group, GroupDetails, GroupQuery, ChangeGroup, CreateGroup } from "../protocol/groups.ts"
-import { id as groupId, revision as groupRevision } from "../protocol/photo.ts"
 import type { AccountSession } from "../sources/session.ts"
 import { decode, failure, input, databaseError, json } from "./boundary.ts"
 

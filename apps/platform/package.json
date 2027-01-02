@@ -12,6 +12,7 @@
   "dependencies": {
     "@effect/sql-d1": "4.2.2",
     "@simplewebauthn/server": "14.2.1",
+    "@throwback/protocol": "workspace:*",
     "effect": "catalog:",
     "oauth4webapi": "3.8.9"
   },

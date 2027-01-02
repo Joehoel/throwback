@@ -13,4 +13,4 @@ export const CorrectPhoto = Schema.Struct({
   ),
   reviewed: Schema.optionalKey(Schema.Boolean),
   revision,
-})
+}).annotate({ identifier: "CorrectPhoto" })

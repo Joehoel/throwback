@@ -1,9 +1,9 @@
+import { Day, Location, Orientation } from "@throwback/protocol/metadata"
+import { Photo } from "@throwback/protocol/photo"
 import { Array as Arr, Predicate, Schema, String as Str } from "effect"
 
 import type { Asset } from "../library/provider.ts"
-import { Day, Location, Orientation } from "../protocol/metadata.ts"
 import { ItemId } from "../protocol/onedrive.ts"
-import { Photo } from "../protocol/photo.ts"
 
 const optional = <S extends Schema.Top>(schema: S) => schema.pipe(Schema.NullOr, Schema.optionalKey)
 

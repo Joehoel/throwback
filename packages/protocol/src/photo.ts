@@ -25,13 +25,13 @@ export const Photo = Schema.Struct({
   revision,
   sourceId: id,
   width: dimension,
-})
+}).annotate({ identifier: "Photo" })
 
 export const PhotoDetails = Schema.Struct({
   ...Photo.fields,
   correction: Schema.NullOr(Correction),
   original: Metadata,
-})
+}).annotate({ identifier: "PhotoDetails" })
 
 export const Thumbnail = Schema.NullOr(
   Schema.String.check(
